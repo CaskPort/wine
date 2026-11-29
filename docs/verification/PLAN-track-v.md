@@ -469,6 +469,10 @@ dot (OpenAI 系エージェント) の #21〜#33 レビューを受けて合意�
   (現行 build.yml はコンパイル確認のみで artifact を出していない)。
 - M1b: その同一 tarball を展開して #30 の最低限を実行する
   (新規 prefix、32-bit PE、入力回帰)。これが通るまで公開しない。
+  入力回帰の最小セットは dot と合意済み (2026-11-29, #33):
+  (a) XTest 注入 → user32 メッセージ到達、(b) key down/up の
+  対称性、(c) US/JP 切替、(d) overlay 異常終了後の入力復帰。
+  Picasa 本体は M1b の必須にはしない (負の対照として別途記録)。
 - M1c: 同一 SHA-256 のファイルだけを公開する。公開直前に参照
   SHA と対象 run を検証し、古い run が nightly を巻き戻さない
   ようにする。provenance は digest に加えて repo / workflow /
