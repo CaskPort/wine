@@ -16,6 +16,11 @@ logs=$2
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 fixture="$root/fixtures/steam-virtual.umockdev"
 mkdir -p "$logs"
+# Prefixes live in a temp dir outside $logs: a Wine prefix's dosdevices
+# holds symlinks to the host side, so it must never be part of the
+# uploaded evidence.
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
 
 if ! command -v umockdev-run >/dev/null; then
     echo 'STEAMINPUT_PROBE status=SKIP missing=umockdev-run'
@@ -38,7 +43,7 @@ grep -Fx 'STEAMINPUT_FIXTURE status=PASS steam=1 pad=1' "$logs/fixture-precheck.
 run_one() {
     local tag=$1
     shift
-    local prefix="$logs/prefix-$tag"
+    local prefix="$work/prefix-$tag"
     timeout --kill-after=10s 90s env -u DISPLAY \
         WINEDEBUG=+winebus WINEDLLOVERRIDES='mscoree,mshtml=' WINEPREFIX="$prefix" "$@" \
         umockdev-run --device "$fixture" -- \

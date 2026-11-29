@@ -255,7 +255,13 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wow64-steaminput-log-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/wow64-steaminput-log/
+          # Whitelist only: prefixes live outside $logs, and nothing but
+          # logs and checksums may be uploaded (a Wine prefix's dosdevices
+          # holds symlinks to the host side).
+          path: |
+            ${{ runner.temp }}/wow64-steaminput-log/*.log
+            ${{ runner.temp }}/wow64-steaminput-log/tested-SHA256SUMS
+          if-no-files-found: error
           retention-days: 7
 
       - name: Compiler cache stats
