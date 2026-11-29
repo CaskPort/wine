@@ -63,16 +63,36 @@ stdbuf -oL xinput test-xi2 --root > "$logs/xinput-events.log" 2>&1 &
 raw=$!
 printf 'build\tscenario\ttest_result\n' > "$logs/summary.tsv"
 
+# xinput test-xi2 identifies the action in the header and the mouse button
+# separately as "detail: 1". Consume both matching raw records in order.
+raw_left_pair()
+{
+    awk '
+        /EVENT type / { event=0 }
+        /EVENT type [0-9]+ [(]RawButtonPress[)]/ { event=1 }
+        /EVENT type [0-9]+ [(]RawButtonRelease[)]/ { event=2 }
+        /^[[:space:]]*detail:[[:space:]]*1[[:space:]]*$/ {
+            if (event == 1) pressed=1
+            else if (event == 2 && pressed) paired=1
+        }
+        END { exit !paired }
+    ' "$1"
+}
+
 run_case()
 {
     local build=$1 install=$2 scenario=$3 dir="$logs/$1-$3"
-    local stdout="$dir/win32.log" window windows expected count first_line
+    local stdout="$dir/win32.log" window windows expected count first_line initial_line
     mkdir -p -- "$dir"
     current="$install/bin/wine"
     server="$install/bin/wineserver"
     prefix="$tmp/$build-$scenario"
     export WINEPREFIX="$prefix" WINELOADER="$current" WINESERVER="$server"
     [[ -x $current && -x $server ]] || return 2
+    printf '%s\n' prefix-bootstrap >> "$dir/stage.log"
+    timeout --kill-after=5s 90s env -u DISPLAY WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' \
+        "$current" cmd /d /c ver > "$dir/bootstrap.log" 2>&1 || return 2
+    printf '%s\n' launch-window >> "$dir/stage.log"
     "$current" "$exe" narrow-clip > "$stdout" 2> "$dir/wine-driver.log" &
     target=$!
     wait_for "$stdout" '^ready hwnd=' 90 || return 2
@@ -80,8 +100,15 @@ run_case()
         --name '^Wine fullscreen input probe$') || return 2
     window=${windows%%$'\n'*}
     timeout --kill-after=2s 10s xdotool windowfocus --sync "$window" || return 2
+    printf '%s\n' control-click >> "$dir/stage.log"
+    initial_line=$(wc -l < "$logs/xinput-events.log")
     xdotool mousemove 530 375 click 1 || return 2
     wait_for "$stdout" '^left-down count=1 pos=530,375 ' 8 || return 2
+    wait_for "$stdout" '^left-up count=1 ' 3 || return 2
+    sleep 0.25
+    tail -n "+$((initial_line + 1))" "$logs/xinput-events.log" > "$dir/raw-control.log"
+    raw_left_pair "$dir/raw-control.log" || return 3
+    printf '%s\n' open-menu >> "$dir/stage.log"
     xdotool mousemove 510 372 click 3 || return 2
     wait_for "$stdout" '^popup-open pos=510,372' 8 || return 2
     xwininfo -root -tree > "$dir/x11-when-open.log"
@@ -100,8 +127,9 @@ run_case()
     sleep 0.25
     first_line=$(wc -l < "$logs/xinput-events.log")
     xdotool mousemove 498 380 click 1 || return 2
-    sleep 0.15
+    sleep 0.35
     tail -n "+$((first_line + 1))" "$logs/xinput-events.log" > "$dir/raw-after-dismiss.log"
+    raw_left_pair "$dir/raw-after-dismiss.log" || return 3
     wait_for "$stdout" '^left-down count=[0-9]+ pos=498,380 ' 5 || return 1
     count=$(sed -nE 's/^left-down count=([0-9]+) pos=498,380 .*$/\1/p' "$stdout" | tail -n 1)
     [[ $count =~ ^[0-9]+$ ]] || return 1
@@ -119,6 +147,7 @@ for pair in stock cask; do
         case $rc in
             0) result=PASS ;;
             1) result=POST_DISMISS_CLICK_MISSING; status=1 ;;
+            3) result=MISSING_XINPUT_EVIDENCE; status=1 ;;
             *) result=SETUP_OR_CONTROL_FAILED; status=1 ;;
         esac
         printf '%s\t%s\t%s\n' "$pair" "$scenario" "$result" | tee -a "$logs/summary.tsv"
