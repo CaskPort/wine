@@ -49107,10 +49107,10 @@ index cf032cb3bf9ae08371f860d6d04796ae4f87dbdb..de6b9ad18fc9444b02ae1c69d42bd15a
      .pProcessEvents = X11DRV_ProcessEvents,
      .pReleaseDC = X11DRV_ReleaseDC,
 diff --git a/dlls/winex11.drv/keyboard.c b/dlls/winex11.drv/keyboard.c
-index 77907de2cb030be972d46960c912d8667c898cf0..8cb411fe93d96417bcb98ea5ca835d99d8b63072 100644
+index 77907de2cb030be972d46960c912d8667c898cf0..5a732798af9e09e531f6f5fc9f82c06034effccc 100644
 --- a/dlls/winex11.drv/keyboard.c
 +++ b/dlls/winex11.drv/keyboard.c
-@@ -1819,19 +1819,17 @@ static unsigned int detect_keyboard_layout( Display *display, XModifierKeymap *m
+@@ -1819,19 +1819,23 @@ static unsigned int detect_keyboard_layout( Display *display, XModifierKeymap *m
  	/* Allow both one-byte and two-byte national keysyms */
  	if ((keysym < 0x8000) && (keysym != ' '))
          {
@@ -49131,12 +49131,15 @@ index 77907de2cb030be972d46960c912d8667c898cf0..8cb411fe93d96417bcb98ea5ca835d99
 +            lenW = ntdll_umbstowcs(buf, len, bufW, ARRAY_SIZE(bufW));
 +            if (lenW < ARRAY_SIZE(bufW))
 +                bufW[lenW] = 0;
++            /* 0001 dropped the store into ckey[]; layout detection then
++             * compares against an all-zero table and never matches. */
++            ckey[keyc][i] = len ? buf[0] : keysym & 0xFF;
 +            TRACE("keycode %u, index %d, orig_keysym 0x%04lx, keysym 0x%04lx, buf %s, bufW %s\n",
 +                    keyc, i, orig_keysym, keysym, debugstr_a(buf), debugstr_w(bufW));
          }
--	else {
--	  ckey[keyc][i] = KEYBOARD_MapDeadKeysym(keysym);
--	}
+ 	else {
+ 	  ckey[keyc][i] = KEYBOARD_MapDeadKeysym(keysym);
+ 	}
        }
    }
  
