@@ -1,0 +1,47 @@
+name: Winebus synthetic enumeration
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/winebus-umockdev.yml'
+      - 'scripts/ci/winebus-mock/**'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-udev:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install runtime for synthetic udev fixtures only
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes umockdev libudev1
+
+      - name: Check control logic without touching devices
+        run: python3 scripts/ci/winebus-mock/test-umockdev-bridge.py
+
+      - name: Check positive and negative synthetic libudev controls
+        id: fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/winebus-umockdev.log"
+          sh scripts/ci/winebus-mock/run-umockdev-smoke.sh 2>&1 | tee "$log"
+          grep -Fx 'UMOCKDEV_BRIDGE status=PASS control_both=2 joystick_positive=1 non_joystick_excluded=1' "$log"
+          echo 'Mock enumeration bridge passed. Wine enumeration and real HID were not tested.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload synthetic-fixture evidence
+        if: ${{ always() && (steps.fixture.outcome == 'success' || steps.fixture.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: winebus-mock-bridge-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/winebus-umockdev.log
+          if-no-files-found: error
+          retention-days: 7
