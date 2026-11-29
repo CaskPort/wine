@@ -87,6 +87,16 @@ start_probe()
     local layout=$1
     prefix="$temp/prefix-$layout"
     export WINEPREFIX="$prefix"
+    # Isolate first-run graphical dialogs from the input fixture. PE boot is
+    # independently checked earlier; this still uses a fresh prefix per layout.
+    if ! env -u DISPLAY WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" \
+        timeout --kill-after=5s 120s "$wine" cmd /d /c ver \
+        > "$logs/bootstrap-$layout.log" 2>&1; then
+        cat -- "$logs/bootstrap-$layout.log" >&2
+        printf 'FAIL: pre-input prefix bootstrap (%s)\n' "$layout" >&2
+        return 1
+    fi
+    timeout --kill-after=3s 10s "$wineserver" -k >> "$logs/bootstrap-$layout.log" 2>&1 || true
     if [[ $layout == jp ]]; then
         setxkbmap -model jp106 -layout jp
     else
@@ -94,10 +104,14 @@ start_probe()
     fi
     log="$logs/input-$layout.log"
     driver_log="$logs/driver-$layout.log"
-    "$wine" "$temp/input.exe" > "$log" 2> "$driver_log" &
+    env WINEDLLOVERRIDES="mscoree,mshtml=" "$wine" "$temp/input.exe" > "$log" 2> "$driver_log" &
     target=$!
     children+=("$target")
-    wait_for "$target" "$log" window-ready:1 90
+    if ! wait_for "$target" "$log" window-ready:1 45; then
+        cat -- "$log" >&2
+        tail -n 20 "$driver_log" >&2
+        return 1
+    fi
     windows=$(timeout --kill-after=2s 15s xdotool search --sync --onlyvisible \
         --name '^CaskPort input smoke$')
     window=${windows%%$'\n'*}
