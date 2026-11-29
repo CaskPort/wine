@@ -11,7 +11,7 @@ on:
       - 'patches/**'
       - 'patches/series.conf'
       - 'scripts/apply-patches.sh'
-      - 'scripts/ci/package-wow64.sh'
+      - 'scripts/ci/**'
       - 'configure.ac'
       - 'dlls/**'
       - 'libs/**'
@@ -24,7 +24,7 @@ on:
       - 'patches/**'
       - 'patches/series.conf'
       - 'scripts/apply-patches.sh'
-      - 'scripts/ci/package-wow64.sh'
+      - 'scripts/ci/**'
       - 'configure.ac'
       - 'dlls/**'
       - 'libs/**'
@@ -158,12 +158,40 @@ jobs:
           bash scripts/ci/package-wow64.sh "$STAGE/usr" "$OUTPUT"
 
       - name: Upload unverified WOW64 candidate
+        id: wow64-candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wow64-candidate-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/wow64-candidate/
           compression-level: 0
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Download the exact candidate from this workflow
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.wow64-candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/wow64-downloaded
+
+      - name: Smoke PE32 and PE64 in fresh prefixes (M1b, boot only)
+        id: wow64-boot
+        shell: bash
+        timeout-minutes: 8
+        env:
+          ORIGINAL: ${{ runner.temp }}/wow64-candidate
+          DOWNLOADED: ${{ runner.temp }}/wow64-downloaded
+          LOGS: ${{ runner.temp }}/wow64-boot-log
+        run: |
+          set -euo pipefail
+          cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS"
+          bash scripts/ci/smoke-wow64-boot.sh "$DOWNLOADED" "$LOGS"
+
+      - name: Upload WOW64 boot evidence
+        if: ${{ always() && (steps.wow64-boot.outcome == 'success' || steps.wow64-boot.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wow64-boot-log-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-boot-log/
           retention-days: 7
 
       - name: Compiler cache stats
