@@ -199,6 +199,50 @@ jobs:
           path: ${{ runner.temp }}/wow64-boot-log/
           retention-days: 7
 
+      - name: Install isolated Xorg input test dependencies
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get install --yes xserver-xorg-core xserver-xorg-video-dummy \
+            fvwm xauth xdotool x11-utils x11-xkb-utils xkb-data
+          sudo install -d -o root -g root -m 1777 /tmp/.X11-unix
+
+      - name: Exercise X11 input on the same verified archive
+        id: wow64-x11
+        shell: bash
+        timeout-minutes: 8
+        env:
+          ORIGINAL: ${{ runner.temp }}/wow64-candidate
+          DOWNLOADED: ${{ runner.temp }}/wow64-downloaded
+          LOGS: ${{ runner.temp }}/wow64-x11-log
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d)
+          trap 'rm -rf -- "$root"' EXIT
+          mkdir -p -- "$LOGS"
+          {
+            cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS" || exit $?
+            (
+              cd -- "$DOWNLOADED"
+              test "$(wc -l < SHA256SUMS)" -eq 1 || exit $?
+              grep -Ex '[[:xdigit:]]{64}  wine-wow64\.tar\.zst' SHA256SUMS || exit $?
+              sha256sum --check --strict SHA256SUMS || exit $?
+              cp -- SHA256SUMS "$LOGS/tested-SHA256SUMS" || exit $?
+              tar --extract --zstd --no-same-owner --no-same-permissions \
+                --file wine-wow64.tar.zst --directory "$root"
+            ) || exit $?
+            bash scripts/ci/smoke-wow64-input.sh "$root" "$LOGS"
+          } 2>&1 | tee "$LOGS/x11-step.log"
+
+      - name: Upload Xorg input evidence
+        if: ${{ always() && (steps.wow64-x11.outcome == 'success' || steps.wow64-x11.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wow64-x11-log-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-x11-log/
+          retention-days: 7
+
       - name: Compiler cache stats
         if: always()
         shell: bash
