@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Read-only lexical triage, not an equivalence test or a patch generator."""
 import collections, csv, hashlib, json, pathlib, re
-root = pathlib.Path(__file__).resolve().parent.parent
+import argparse
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("workspace", nargs="?", default=".", type=pathlib.Path)
+root = parser.parse_args().workspace.resolve()
 audit = root / 'wine-11.23-kernel-context-audit'
 old = audit / 'graphics-hunks.tsv'
 patch = audit / 'patches/valve-graphics-wsi/0001-valve-graphics-wsi.patch'
