@@ -11,8 +11,6 @@ jobs:
   patch-text-audit:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    env:
-      AUDIT_JSON: ${{ runner.temp }}/deletion-audit.json
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -24,17 +22,17 @@ jobs:
 
       - name: Scan enabled patches (report-only findings)
         id: scan
-        run: python3 scripts/deletion-audit.py --output "$AUDIT_JSON"
+        run: python3 scripts/deletion-audit.py --output "$RUNNER_TEMP/deletion-audit.json"
 
       - name: Write scan summary
         if: ${{ always() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
         shell: bash
         run: |
           set -euo pipefail
-          test -s "$AUDIT_JSON"
+          test -s "$RUNNER_TEMP/deletion-audit.json"
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, os
-          with open(os.environ["AUDIT_JSON"], encoding="utf-8") as f:
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "deletion-audit.json"), encoding="utf-8") as f:
               obj = json.load(f)
           print("### Wine patch text audit (advisory)")
           count = obj["coverage"]
@@ -54,6 +52,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: patch-text-audit-${{ github.run_attempt }}
-          path: ${{ env.AUDIT_JSON }}
+          path: ${{ runner.temp }}/deletion-audit.json
           if-no-files-found: error
           retention-days: 7
