@@ -112,6 +112,19 @@ jobs:
             libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
             libgstreamer-plugins-base1.0-dev
 
+      - name: "Stage the pinned #48 control patch (this run only)"
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=b11013fc4d1bd897eb8bd6997aa822cd0ded1949
+          git fetch --no-tags --depth=1 origin "$ref"
+          patch=patches/ge-wine-wayland/0092-winebus-Implement-PROTON_NO_STEAMINPUT-support.patch
+          git show "$ref:$patch" > "$patch"
+          test "$(git hash-object "$patch")" = 0d87a30ae2ad7e93eca118305eb9102bc34f0be3
+          git add -- "$patch"
+          printf 'CONTROL_PATCH_SHA=%s\nPATCH_TREE_SHA=%s\n' "$ref" \
+            "$(git write-tree --prefix=patches/)" >> "$GITHUB_ENV"
+
       - name: Apply all patchsets
         shell: bash
         run: bash scripts/apply-patches.sh --all
@@ -153,9 +166,11 @@ jobs:
           set -euo pipefail
           mkdir -p "$STAGE"
           make -j"$(nproc)" install DESTDIR="$STAGE"
-          export PATCH_TREE_SHA="$(git rev-parse HEAD:patches)"
+          test -n "$CONTROL_PATCH_SHA"
+          test -n "$PATCH_TREE_SHA"
           export SERIES_SHA256="$(sha256sum patches/series.conf | cut -d ' ' -f 1)"
           bash scripts/ci/package-wow64.sh "$STAGE/usr" "$OUTPUT"
+          printf 'control_patch_source=%s\n' "$CONTROL_PATCH_SHA" >> "$OUTPUT/BUILD-INFO.txt"
 
       - name: Upload unverified WOW64 candidate
         id: wow64-candidate
@@ -241,6 +256,50 @@ jobs:
         with:
           name: wow64-x11-log-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/wow64-x11-log/
+          retention-days: 7
+
+      - name: Install winebus probe dependencies
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes umockdev libudev1
+
+      - name: Probe Steam virtual controller enumeration (#25/#48)
+        id: wow64-steaminput
+        shell: bash
+        timeout-minutes: 15
+        env:
+          ORIGINAL: ${{ runner.temp }}/wow64-candidate
+          DOWNLOADED: ${{ runner.temp }}/wow64-downloaded
+          LOGS: ${{ runner.temp }}/wow64-steaminput-log
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d)
+          trap 'rm -rf -- "$root"' EXIT
+          mkdir -p -- "$LOGS"
+          {
+            cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS" || exit $?
+            (
+              cd -- "$DOWNLOADED"
+              test "$(wc -l < SHA256SUMS)" -eq 1 || exit $?
+              grep -Ex '[[:xdigit:]]{64}  wine-wow64\.tar\.zst' SHA256SUMS || exit $?
+              sha256sum --check --strict SHA256SUMS || exit $?
+              cp -- SHA256SUMS "$LOGS/tested-SHA256SUMS" || exit $?
+              tar --extract --zstd --no-same-owner --no-same-permissions \
+                --file wine-wow64.tar.zst --directory "$root"
+            ) || exit $?
+            python3 scripts/ci/winebus-mock/test-steaminput-fixture.py 2>&1 | tee "$LOGS/unit-tests.log"
+            bash scripts/ci/winebus-mock/run-steaminput-probe.sh "$root" "$LOGS"
+          } 2>&1 | tee "$LOGS/steaminput-step.log"
+
+      - name: Upload winebus probe evidence
+        if: ${{ always() && (steps.wow64-steaminput.outcome == 'success' || steps.wow64-steaminput.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wow64-steaminput-log-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-steaminput-log/
           retention-days: 7
 
       - name: Compiler cache stats
