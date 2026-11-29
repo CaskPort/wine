@@ -1,0 +1,32 @@
+--- a/dlls/winex11.drv/keyboard.c
++++ b/dlls/winex11.drv/keyboard.c
+@@ -1819,17 +1819,19 @@
+ 	/* Allow both one-byte and two-byte national keysyms */
+ 	if ((keysym < 0x8000) && (keysym != ' '))
+         {
+-            char buf[32];
+-            WCHAR bufW[32];
+-            int len, lenW;
+-            KeySym orig_keysym = keysym;
+-            len = XkbTranslateKeySym(display, &keysym, 0, buf, sizeof(buf), NULL);
+-            lenW = ntdll_umbstowcs(buf, len, bufW, ARRAY_SIZE(bufW));
+-            if (lenW < ARRAY_SIZE(bufW))
+-                bufW[lenW] = 0;
+-            TRACE("keycode %u, index %d, orig_keysym 0x%04lx, keysym 0x%04lx, buf %s, bufW %s\n",
+-                    keyc, i, orig_keysym, keysym, debugstr_a(buf), debugstr_w(bufW));
++            if (!XkbTranslateKeySym(display, &keysym, 0, &ckey[keyc][i], 1, NULL))
++            {
++                TRACE("XKB could not translate keysym %04lx\n", keysym);
++                /* FIXME: query what keysym is used as Mode_switch, fill XKeyEvent
++                 * with appropriate ShiftMask and Mode_switch, use XLookupString
++                 * to get character in the local encoding.
++                 */
++                ckey[keyc][i] = keysym & 0xFF;
++            }
+         }
++	else {
++	  ckey[keyc][i] = KEYBOARD_MapDeadKeysym(keysym);
++	}
+       }
+   }
+ 
