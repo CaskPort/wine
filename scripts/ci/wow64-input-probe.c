@@ -38,13 +38,23 @@ int main(int argc, char **argv)
         for (;;) Sleep(INFINITE);
     }
 
+    report("entered-main", 1);
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = instance;
     window_class.lpszClassName = L"CaskPortInputSmoke";
-    if (!RegisterClassW(&window_class)) return 3;
+    if (!RegisterClassW(&window_class))
+    {
+        report("register-class-error", GetLastError());
+        return 3;
+    }
+    report("registered-class", 1);
     window = CreateWindowExW(0, window_class.lpszClassName, L"CaskPort input smoke",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE, 50, 50, 400, 250, NULL, NULL, instance, NULL);
-    if (!window) return 4;
+    if (!window)
+    {
+        report("create-window-error", GetLastError());
+        return 4;
+    }
     report("window-ready", 1);
 
     while ((result = GetMessageW(&message, NULL, 0, 0)) > 0)
