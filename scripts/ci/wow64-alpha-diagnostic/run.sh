@@ -37,12 +37,13 @@ env -u DISPLAY WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' timeout --kill-
     "$install/bin/wine" cmd /d /c ver >"$logs/bootstrap.log" 2>&1
 "$install/bin/wine" "$exe" >"$logs/win32.log" 2>"$logs/wine.log" &
 target=$!
+# Windows stdout uses CRLF; normalize the evidence copy for assertions.
 for _ in $(seq 1 100); do
-    if grep -qx visible "$logs/win32.log"; then break; fi
+    if grep -qx visible <(tr -d '\r' <"$logs/win32.log"); then break; fi
     if ! kill -0 "$target"; then break; fi
     sleep 0.2
 done
-grep -E '^ulw=1 .*bits=32$' "$logs/win32.log" && grep -qx visible "$logs/win32.log" ||
+grep -E '^ulw=1 .*bits=32$' <(tr -d '\r' <"$logs/win32.log") && grep -qx visible <(tr -d '\r' <"$logs/win32.log") ||
     { echo WIN32_API_OR_VISIBILITY_FAILED; exit 2; }
 grep -Eiq '(winex11\.drv|winex11.so)' "$logs/wine.log" || { echo X11_BACKEND_UNVERIFIED; exit 2; }
 xwininfo -root -tree >"$logs/x11-tree.log"
