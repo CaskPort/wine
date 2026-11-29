@@ -1,0 +1,14 @@
+# Wine-tkg as a model for patch selection
+
+Status: proposal for [Wine #33](https://github.com/FurDra64/wine/issues/33) and [runtime CI #30](https://github.com/FurDra64/wine/issues/30). No patch policy, build scripts, or production branches changed.
+
+[Wine-tkg](https://github.com/Frogging-Family/wine-tkg-git) is a configurable builder, not a requirement to fork its generated Wine tree. Its [prepare script](https://github.com/Frogging-Family/wine-tkg-git/blob/master/wine-tkg-git/wine-tkg-scripts/prepare.sh) checks upstream commit ancestry to decide whether to apply particular patches, and has special handling for staging on Valve sources. Its [advanced configuration](https://github.com/Frogging-Family/wine-tkg-git/blob/master/proton-tkg/proton-tkg-profiles/advanced-customization.cfg) supports source pins, staging configuration and exporting the changes generated at each patching stage. Selective pickup is useful; importing the entire default profile is not recommended.
+
+## Adaptation
+
+- Keep the existing dependency-ordered Wine stack and the current Wine/Proton ownership boundary. Pin WineHQ, and the precise Valve, GE and optional staging source revisions. Add per-group metadata where missing: origin, purpose, dependencies, supported bases, superseding upstream commit if known, and behavioral test. Proton consumes the verified Wine source revision, without duplicating its patch application.
+- Generate an auditable apply report for other agents. Separate applied, known superseded, experimental not selected, and blocked. An ancestry hit is evidence for a known upstream change, not proof of equivalent behavior; reverts and partial cherry-picks matter. A locally reverse-applicable hunk is a duplicate candidate only. A required group that conflicts or loses its dependency blocks the candidate, rather than silently dropping it.
+- First try the method in the isolated Wine 11.23 worktree on the current Valve graphics/WSI conflict frontier. Baseline A = pristine WineHQ; B = same base plus the smallest dependency-complete group; C = current/full stack once it is buildable. Do not add all of staging, rebase the whole stack, or replace the working packaging pipeline as part of this experiment.
+- Promotion requires behavioral tests on the exact artifact after extraction, not merely strict patch application or a successful compile. Exercise both PE32/PE64 launches and the affected subsystem. Keep Picasa outside-click and transparency separate; WineHQ reproduces the former under the tested X11 setup, so that test is not evidence of a Valve-port regression by itself. Add or use a graphics/WSI-specific test for the actual group. Record source and artifact hashes along with results.
+
+Borrow the selection and traceability model, and use a pinned Wine-tkg build as a comparison if useful. Do not treat a Wine-tkg profile as a drop-in replacement for this repository or a way to automatically repair semantic conflicts.
