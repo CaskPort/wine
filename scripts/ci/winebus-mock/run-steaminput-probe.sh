@@ -44,10 +44,16 @@ run_one() {
     local tag=$1
     shift
     local prefix="$work/prefix-$tag"
+    # bus_udev.c / main.c use WINE_DEFAULT_DEBUG_CHANNEL(hid), so the
+    # detected/ignoring/deferring TRACE lines need +hid (+winebus enables
+    # a channel these files never use). 124 = the 90s timeout fired.
+    local rc=0
     timeout --kill-after=10s 90s env -u DISPLAY \
-        WINEDEBUG=+winebus WINEDLLOVERRIDES='mscoree,mshtml=' WINEPREFIX="$prefix" "$@" \
+        WINEDEBUG=+hid WINEDLLOVERRIDES='mscoree,mshtml=' WINEPREFIX="$prefix" "$@" \
         umockdev-run --device "$fixture" -- \
-        "$wine" cmd /d /c ver >"$logs/wine-$tag.log" 2>&1 || true
+        "$wine" cmd /d /c ver >"$logs/wine-$tag.log" 2>&1 || rc=$?
+    echo "wine cmd exit code (124 = timeout): $rc" >> "$logs/wine-$tag.log"
+    echo "$rc" > "$logs/wine-$tag.exit"
     WINEPREFIX="$prefix" timeout --kill-after=5s 30s "$server" -k >/dev/null 2>&1 || true
 }
 
@@ -62,20 +68,26 @@ deferring_unset=$(count 'evdev /dev/input/event1: deferring' "$logs/wine-unset.l
 detected_set=$(count 'evdev /dev/input/event0: detected steam input virtual controller' "$logs/wine-set.log")
 ignoring_set=$(count 'evdev /dev/input/event0: ignoring steam input virtual controller' "$logs/wine-set.log")
 deferring_set=$(count 'evdev /dev/input/event1: deferring' "$logs/wine-set.log")
-winebus_unset=$(count 'trace:winebus' "$logs/wine-unset.log")
-winebus_set=$(count 'trace:winebus' "$logs/wine-set.log")
+hid_unset=$(count 'trace:hid' "$logs/wine-unset.log")
+hid_set=$(count 'trace:hid' "$logs/wine-set.log")
+rc_unset=$(cat "$logs/wine-unset.exit")
+rc_set=$(cat "$logs/wine-set.exit")
 
-printf 'unset: detected(event0)=%s ignoring(event0)=%s deferring(event1)=%s winebus_lines=%s\n' \
-    "$detected_unset" "$ignoring_unset" "$deferring_unset" "$winebus_unset"
-printf 'set:   detected(event0)=%s ignoring(event0)=%s deferring(event1)=%s winebus_lines=%s\n' \
-    "$detected_set" "$ignoring_set" "$deferring_set" "$winebus_set"
+printf 'unset: detected(event0)=%s ignoring(event0)=%s deferring(event1)=%s hid_lines=%s wine_exit=%s\n' \
+    "$detected_unset" "$ignoring_unset" "$deferring_unset" "$hid_unset" "$rc_unset"
+printf 'set:   detected(event0)=%s ignoring(event0)=%s deferring(event1)=%s hid_lines=%s wine_exit=%s\n' \
+    "$detected_set" "$ignoring_set" "$deferring_set" "$hid_set" "$rc_set"
 grep -h -F -e 'detected steam input virtual controller' -e 'ignoring steam input virtual controller' -e 'deferring' \
     "$logs/wine-unset.log" "$logs/wine-set.log" | sort | uniq -c | tee "$logs/verdict-lines.log" || true
 
-# A Wine run that produced no winebus output at all is a setup failure,
-# not a verdict about the filter.
-if (( winebus_unset == 0 || winebus_set == 0 )); then
-    echo 'STEAMINPUT_PROBE status=SETUP_FAIL reason=wine produced no winebus output (startup failure, not a filter verdict)'
+# A Wine run that did not complete, or produced no hid-channel output at
+# all, is a setup failure, not a verdict about the filter.
+if (( rc_unset != 0 || rc_set != 0 )); then
+    echo "STEAMINPUT_PROBE status=SETUP_FAIL reason=wine cmd exited non-zero (unset=$rc_unset set=$rc_set)"
+    exit 1
+fi
+if (( hid_unset == 0 || hid_set == 0 )); then
+    echo 'STEAMINPUT_PROBE status=SETUP_FAIL reason=wine produced no hid-channel output'
     exit 1
 fi
 
