@@ -4,7 +4,7 @@ These are isolated test results, not changes to the production stack or a releas
 
 ## Media Foundation: three-way allocator test
 
-Same WineHQ 11.23 base (`6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987`), same PE32 fixture and fresh prefixes in a Debian QEMU/Xvfb guest. Stock uses the original WineHQ binary; the combined candidate and its allocator variant use the EOF/replay fix. The allocator variant uses [GE 0140 at 60bac79](https://github.com/GloriousEggroll/proton-ge-custom/commit/60bac79e66893e4534bc0248e58508971817ff94) in place of the legacy allocator predicate.
+Same WineHQ 11.23 base (`6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987`), same PE32+ fixture and fresh prefixes in a Debian QEMU/Xvfb guest. Stock uses the original WineHQ binary; the combined candidate and its allocator variant use the EOF/replay fix. The allocator variant uses [GE 0140 at 60bac79](https://github.com/GloriousEggroll/proton-ge-custom/commit/60bac79e66893e4534bc0248e58508971817ff94) in place of the legacy allocator predicate.
 
 | Candidate | CAN_PROVIDE audio (caller sample / byte) | CAN_PROVIDE video (caller sample / byte) |
 |---|---|---|
@@ -14,7 +14,7 @@ Same WineHQ 11.23 base (`6a4bd25bb98dd0a840bef4a5ee8e8f4e07f3a987`), same PE32 f
 
 All variants booted and completed the fixture with no failures/skips (stock 1093 assertions; old and split 1063 each, each with 12 existing TODOs). In both media types the `PROVIDES_SAMPLES` control used no caller sample, and the no-flags control used a caller sample; both retained byte `a7`. The split also passed the separate EOF replay fixture (256 assertions, no failures/skips). The synthetic audio transform deliberately leaves a caller-provided sample unwritten; this is not a test of actual HereSphere, VRChat, a hardware device, or the D3D video path. Treat 0140 as a better candidate than the legacy predicate for this observed behavior, pending app-level validation.
 
-Fixture PE32 SHA-256: `9e4f3d765738ff62a1c8640f38d0108302cbbd000ae11cfd2f15807c84e286d1`. Split mf.dll under PE32 SHA-256: `706492113d6276e5d6fadc818dd144e2c3fa4e220d9d3adce2fad0e19c971016`.
+Fixture PE32+ SHA-256: `9e4f3d765738ff62a1c8640f38d0108302cbbd000ae11cfd2f15807c84e286d1`. Split x86_64 mf.dll SHA-256: `706492113d6276e5d6fadc818dd144e2c3fa4e220d9d3adce2fad0e19c971016`.
 
 ## Valve graphics/WSI: patch triage, not a runtime result
 
