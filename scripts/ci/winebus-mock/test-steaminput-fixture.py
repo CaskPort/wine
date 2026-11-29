@@ -135,5 +135,32 @@ class Tests(unittest.TestCase):
                       inputs["/devices/platform/caskport-ci-steam/usb1/1-2/1-2:1.0/input/input1"]["A"])
 
 
+    def test_verdict_matcher_uses_quoted_devnode(self):
+        # debugstr_a(devnode) wraps the node in double quotes; an unquoted
+        # pattern matches nothing even on a success log (dot, #49).
+        # The patterns are read out of the probe script so this test pins
+        # the script itself, not a copy of the strings.
+        script = Path(__file__).with_name("run-steaminput-probe.sh").read_text()
+        patterns = {}
+        for name in ("detected_unset", "ignoring_unset", "deferring_unset"):
+            m = __import__("re").search(
+                rf"^{name}=\$\(count '([^']+)'", script, __import__("re").MULTILINE)
+            self.assertIsNotNone(m, f"pattern for {name} not found in probe script")
+            patterns[name] = m.group(1)
+        samples = {
+            "detected_unset": '00dc:trace:hid:udev_add_device evdev "/dev/input/event0": detected steam input virtual controller',
+            "ignoring_unset": '00dc:trace:hid:udev_add_device evdev "/dev/input/event0": ignoring steam input virtual controller',
+            "deferring_unset": '00dc:trace:hid:udev_add_device evdev "/dev/input/event1": deferring 045e:028e to a different backend',
+        }
+        for name, pattern in patterns.items():
+            self.assertIn(pattern, samples[name],
+                          f"{name} pattern does not match the real quoted log line")
+            self.assertNotIn(pattern, samples[name].replace('"', ''),
+                             f"{name} pattern must contain the debugstr_a quotes")
+        self.assertIn("/dev/input/event0", patterns["detected_unset"])
+        self.assertIn("/dev/input/event0", patterns["ignoring_unset"])
+        self.assertIn("/dev/input/event1", patterns["deferring_unset"])
+
+
 if __name__ == "__main__":
     unittest.main()

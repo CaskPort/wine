@@ -62,12 +62,15 @@ run_one set env PROTON_NO_STEAMINPUT=1
 
 count() { grep -c -F "$1" "$2" || true; }
 # Each TRACE line carries its devnode, so tie every verdict to the fixture node.
-detected_unset=$(count 'evdev /dev/input/event0: detected steam input virtual controller' "$logs/wine-unset.log")
-ignoring_unset=$(count 'evdev /dev/input/event0: ignoring steam input virtual controller' "$logs/wine-unset.log")
-deferring_unset=$(count 'evdev /dev/input/event1: deferring' "$logs/wine-unset.log")
-detected_set=$(count 'evdev /dev/input/event0: detected steam input virtual controller' "$logs/wine-set.log")
-ignoring_set=$(count 'evdev /dev/input/event0: ignoring steam input virtual controller' "$logs/wine-set.log")
-deferring_set=$(count 'evdev /dev/input/event1: deferring' "$logs/wine-set.log")
+# debugstr_a(devnode) wraps the node in double quotes, so the real lines
+# are evdev "/dev/input/event0": detected ... -- an unquoted pattern
+# matches nothing, even on a success log (dot, #49 comment 7255856992).
+detected_unset=$(count 'evdev "/dev/input/event0": detected steam input virtual controller' "$logs/wine-unset.log")
+ignoring_unset=$(count 'evdev "/dev/input/event0": ignoring steam input virtual controller' "$logs/wine-unset.log")
+deferring_unset=$(count 'evdev "/dev/input/event1": deferring' "$logs/wine-unset.log")
+detected_set=$(count 'evdev "/dev/input/event0": detected steam input virtual controller' "$logs/wine-set.log")
+ignoring_set=$(count 'evdev "/dev/input/event0": ignoring steam input virtual controller' "$logs/wine-set.log")
+deferring_set=$(count 'evdev "/dev/input/event1": deferring' "$logs/wine-set.log")
 hid_unset=$(count 'trace:hid' "$logs/wine-unset.log")
 hid_set=$(count 'trace:hid' "$logs/wine-set.log")
 rc_unset=$(cat "$logs/wine-unset.exit")
