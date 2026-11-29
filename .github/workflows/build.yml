@@ -1,6 +1,6 @@
 name: build
 
-# Wine WOW64 ビルド検証 (合否のみ・成果物保存なし)。
+# Wine WOW64 ビルド検証 + 未検証の成果物保存 (公開なし)。
 # ubuntu-24.04 で全 patchset 適用 → configure --enable-archs=i386,x86_64 → make。
 
 on:
@@ -11,6 +11,7 @@ on:
       - 'patches/**'
       - 'patches/series.conf'
       - 'scripts/apply-patches.sh'
+      - 'scripts/ci/package-wow64.sh'
       - 'configure.ac'
       - 'dlls/**'
       - 'libs/**'
@@ -23,6 +24,7 @@ on:
       - 'patches/**'
       - 'patches/series.conf'
       - 'scripts/apply-patches.sh'
+      - 'scripts/ci/package-wow64.sh'
       - 'configure.ac'
       - 'dlls/**'
       - 'libs/**'
@@ -70,7 +72,7 @@ jobs:
           sudo dpkg --add-architecture i386
           sudo apt-get update
           sudo apt-get install -y \
-            ccache \
+            ccache zstd \
             gcc-multilib g++-multilib mingw-w64 \
             flex bison \
             libx11-dev libx11-dev:i386 \
@@ -130,7 +132,7 @@ jobs:
       - name: Configure (WOW64)
         shell: bash
         run: |
-          ./configure --enable-archs=i386,x86_64 --with-wayland \
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
             CC="ccache gcc" \
             x86_64_CC="ccache x86_64-w64-mingw32-gcc" \
             i386_CC="ccache i686-w64-mingw32-gcc"
@@ -141,6 +143,28 @@ jobs:
           ccache --zero-stats
           make -j"$(nproc)"
           test -s dlls/winewayland.drv/winewayland.so
+
+      - name: Package WOW64 candidate (M1a, not a release)
+        shell: bash
+        env:
+          STAGE: ${{ runner.temp }}/wow64-install
+          OUTPUT: ${{ runner.temp }}/wow64-candidate
+        run: |
+          set -euo pipefail
+          mkdir -p "$STAGE"
+          make -j"$(nproc)" install DESTDIR="$STAGE"
+          export PATCH_TREE_SHA="$(git rev-parse HEAD:patches)"
+          export SERIES_SHA256="$(sha256sum patches/series.conf | cut -d ' ' -f 1)"
+          bash scripts/ci/package-wow64.sh "$STAGE/usr" "$OUTPUT"
+
+      - name: Upload unverified WOW64 candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wow64-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Compiler cache stats
         if: always()
