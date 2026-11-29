@@ -143,6 +143,10 @@ if tr -d '\r' < "$log" | grep -Fx char:64 > /dev/null; then layout_rc=1; fi
 if (( layout_rc == 0 )); then
     printf 'PASS: XTest reaches user32, 2 down/up and US/JP fuzzy detection\n'
 fi
+if [[ "${CASKPORT_X11_SCENARIO:-all}" == keyboard-only ]]; then
+    echo "Overlay not run: dedicated #21 positive control"
+    exit "$layout_rc"
+fi
 
 "$wine" "$temp/input.exe" --overlay-owner > "$logs/overlay-owner.log" 2>&1 &
 owner=$!
