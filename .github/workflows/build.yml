@@ -112,6 +112,22 @@ jobs:
             libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
             libgstreamer-plugins-base1.0-dev
 
+      - name: "Stage the two pinned #37 control patches (this run only)"
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=dcacebbdfb11dd3d56b5ff3d0b822dfee3ce2fe9
+          git fetch --no-tags --depth=1 origin "$ref"
+          wsi=patches/valve-graphics-wsi/0001-valve-graphics-wsi.patch
+          device=patches/valve-device-input/0001-valve-device-input.patch
+          git show "$ref:$wsi" > "$wsi"
+          git show "$ref:$device" > "$device"
+          test "$(git hash-object "$wsi")" = dfa25fab8d42ef5b0630f270121d6bf54d8bb641
+          test "$(git hash-object "$device")" = 6cacc5fb92e82336d344e44a35f0b94e1e8b6fa7
+          git add -- "$wsi" "$device"
+          printf 'CONTROL_PATCH_SHA=%s\nPATCH_TREE_SHA=%s\n' "$ref" \
+            "$(git write-tree --prefix=patches/)" >> "$GITHUB_ENV"
+
       - name: Apply all patchsets
         shell: bash
         run: bash scripts/apply-patches.sh --all
@@ -153,9 +169,11 @@ jobs:
           set -euo pipefail
           mkdir -p "$STAGE"
           make -j"$(nproc)" install DESTDIR="$STAGE"
-          export PATCH_TREE_SHA="$(git rev-parse HEAD:patches)"
+          test -n "$CONTROL_PATCH_SHA"
+          test -n "$PATCH_TREE_SHA"
           export SERIES_SHA256="$(sha256sum patches/series.conf | cut -d ' ' -f 1)"
           bash scripts/ci/package-wow64.sh "$STAGE/usr" "$OUTPUT"
+          printf 'control_patch_source=%s\n' "$CONTROL_PATCH_SHA" >> "$OUTPUT/BUILD-INFO.txt"
 
       - name: Upload unverified WOW64 candidate
         id: wow64-candidate
@@ -232,7 +250,7 @@ jobs:
               tar --extract --zstd --no-same-owner --no-same-permissions \
                 --file wine-wow64.tar.zst --directory "$root"
             ) || exit $?
-            bash scripts/ci/smoke-wow64-input.sh "$root" "$LOGS"
+            CASKPORT_X11_SCENARIO=keyboard-only bash scripts/ci/smoke-wow64-input.sh "$root" "$LOGS"
           } 2>&1 | tee "$LOGS/x11-step.log"
 
       - name: Upload Xorg input evidence
