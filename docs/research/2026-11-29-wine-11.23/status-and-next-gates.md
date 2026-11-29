@@ -1,0 +1,14 @@
+# Wine 11.23 / GE-Proton verification handoff
+
+This bounded investigation ends with verified narrow results, not a full stack upgrade. Keep the existing Wine and Proton production branches and the Proton Wine pin unchanged. The WSI coordination under [Wine #33](https://github.com/FurDra64/wine/issues/33#issuecomment-7249253441) is separate.
+
+| Item | Verified | Still open |
+|---|---|---|
+| Picasa/X11 outside-click | Reproduced with exact 11.21 fork, its unpatched parent and stock 11.23 in the controlled guest; the small cursor grab-restoration prototype restored later clicks. Existing 9997f65 per-app GrabPointer=N worked in that guest. | Real desktop/input backend generalization and upstream review. |
+| Alpha | Stock native Wayland passed the synthetic per-pixel-alpha test. Actual Picasa in the tested configurations did not reach the layered-window API path. | Actual app transparency; not evidence of a blanket Wayland alpha failure. |
+| Media Foundation | [Allocator and replay comparison](allocator-and-wsi-checkpoint.md): GE 0140 maintained synthetic video-buffer behavior and corrected the unwritten audio buffer in the legacy path; 256 EOF replay assertions passed. | Real app/D3D validation; not a reason to copy the entire MF group. |
+| WoW64 | [Minimal two-file 11.23 candidate](README.md) built, packaged and passed targeted PE32 runtime tests, Picasa and the EOF fixture. | The full patch stack has **not** passed cumulative apply, build or runtime checks. No release from this investigation. |
+| Valve graphics/WSI | [Lexical triage](allocator-and-wsi-checkpoint.md): 47 neither-direction hunks plus 1 ambiguous; 3 have unique old replacement anchors but are not mechanically safe. [Stock X11 modeset baseline](wsi-mode-baseline.md) distinguishes native resize vs emulation. | Map exact Valve behavior group and dependencies, then test a coherent minimal candidate. Gamescope policy and graphics surface transitions remain untested. |
+| GE-Proton | Existing pinned baseline gate passed. Isolated retarget preview found 21 merge-tree conflicts (13 modify/delete for Wine-migrated files, 7 content, 1 gitlink). | Resolve only after full candidate Wine passes; do not re-import migrated patches or silently change its Wine gitlink. |
+
+Next developer step: reconstruct the verified cumulative pre-WSI tree at the recorded SHA, compare the exact Valve mode/surface behavior against stock, and run the minimum group through strict application and the same Xorg-dummy mode/input probe. Do not classify an unresolved hunk as absorbed from context matching alone. Keep any automatic publication gate separate from this research evidence. At the final check the active computer did not expose the previous local experiment files; source, evidence summaries and reproduced test behavior above are available on this branch.
