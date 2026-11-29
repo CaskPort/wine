@@ -104,6 +104,7 @@ jobs:
           i686-w64-mingw32-gcc -O2 "$fixture/fullscreen-input.c" \
             -o "$RUNNER_TEMP/menu-probe.exe" -luser32 -lgdi32
           export POINTER_CHILD="$RUNNER_TEMP/pointer-child"
+          export CASK_TEST_XVFB_INTERVENTION=1
           timeout --kill-after=20s 20m xvfb-run --auto-servernum --server-args='-screen 0 1024x768x24' \
             bash "$fixture/menu-dismiss-ab.sh" "$RUNNER_TEMP/stock-install/usr" \
             "$RUNNER_TEMP/cask-install" "$RUNNER_TEMP/menu-probe.exe" "$RUNNER_TEMP/menu-ab-logs" \

@@ -42,6 +42,11 @@ trap cleanup EXIT
 unset WAYLAND_DISPLAY WINEARCH WINEDLLOVERRIDES WINEDLLPATH WINELOADER WINESERVER
 unset WINE_WAYLAND_STEAM_OVERLAY_LAYER DISABLE_WINE_WAYLAND_STEAM_OVERLAY_LAYER
 export WINEDEBUG=-all,+event,+menu,+cursor
+if [[ ${GITHUB_ACTIONS:-} == true && ${CASK_TEST_XVFB_INTERVENTION:-} == 1 && ${DISPLAY:-} =~ ^:[0-9]+$ ]]; then
+    export CASK_PRIVATE_TEST_DISPLAY="$DISPLAY"
+else
+    unset CASK_PRIVATE_TEST_DISPLAY
+fi
 openbox --sm-disable > "$logs/wm.log" 2>&1 &
 wm=$!
 wait_for()
@@ -77,6 +82,15 @@ raw_left_pair()
         }
         END { exit !paired }
     ' "$1"
+}
+
+click_received()
+{
+    local log=$1 coords=$2 count
+    wait_for "$log" "^left-down count=[0-9]+ pos=$coords " 5 || return 1
+    count=$(sed -nE "s/^left-down count=([0-9]+) pos=$coords .*$/\\1/p" "$log" | tail -n 1)
+    [[ $count =~ ^[0-9]+$ ]] || return 1
+    wait_for "$log" "^left-up count=$count " 2
 }
 
 run_case()
@@ -139,10 +153,33 @@ run_case()
     sleep 0.35
     tail -n "+$((first_line + 1))" "$logs/xinput-events.log" > "$dir/raw-after-dismiss.log"
     raw_left_pair "$dir/raw-after-dismiss.log" || return 3
-    wait_for "$stdout" '^left-down count=[0-9]+ pos=498,380 ' 5 || return 1
-    count=$(sed -nE 's/^left-down count=([0-9]+) pos=498,380 .*$/\1/p' "$stdout" | tail -n 1)
-    [[ $count =~ ^[0-9]+$ ]] || return 1
-    wait_for "$stdout" "^left-up count=$count " 2 || return 1
+    if click_received "$stdout" 498,380; then return 0; fi
+
+    # Test a second click at another point with no state change. The actual
+    # intervention is only meaningful if two independent raw pairs are lost.
+    timeout 5s xdotool mousemove 494 382 || return 3
+    "$POINTER_CHILD" > "$dir/pointer-control.log" || return 3
+    first_line=$(wc -l < "$logs/xinput-events.log")
+    xdotool click 1 || return 3
+    sleep 0.35
+    tail -n "+$((first_line + 1))" "$logs/xinput-events.log" > "$dir/raw-control-retry.log"
+    raw_left_pair "$dir/raw-control-retry.log" || return 3
+    if click_received "$stdout" 494,382; then return 4; fi
+
+    local clip previous
+    clip=$(sed -nE 's/^xid=(0x[0-9a-f]+) class=InputOnly .* child=0x0$/\1/p' "$dir/pointer-control.log")
+    previous=$(sed -nE 's/^xid=(0x[0-9a-f]+) class=InputOnly .* child=0x0$/\1/p' "$dir/pointer-after.log")
+    [[ $clip =~ ^0x[0-9a-f]+$ && $clip == "$previous" ]] || return 5
+    "$POINTER_CHILD" unmap-fixture-inputonly "$clip" > "$dir/unmap.log" || return 5
+    timeout 5s xdotool mousemove 490 384 || return 5
+    "$POINTER_CHILD" > "$dir/pointer-recovery.log" || return 5
+    first_line=$(wc -l < "$logs/xinput-events.log")
+    xdotool click 1 || return 5
+    sleep 0.35
+    tail -n "+$((first_line + 1))" "$logs/xinput-events.log" > "$dir/raw-recovery.log"
+    raw_left_pair "$dir/raw-recovery.log" || return 5
+    if click_received "$stdout" 490,384; then return 6; fi
+    return 1
 }
 
 status=0
@@ -156,7 +193,10 @@ for pair in stock cask; do
         cleanup_case
         case $rc in
             0) result=PASS ;;
-            1) result=POST_DISMISS_CLICK_MISSING; status=1 ;;
+            1) result=MISSING_AFTER_VERIFIED_UNMAP; status=1 ;;
+            4) result=SECOND_CLICK_RECOVERED_WITHOUT_UNMAP; status=1 ;;
+            5) result=CLICK_LOST_UNMAP_OR_RECOVERY_UNVERIFIED; status=1 ;;
+            6) result=CLICK_RECOVERED_AFTER_UNMAP; status=1 ;;
             3) result=MISSING_XINPUT_EVIDENCE; status=1 ;;
             *) result=SETUP_OR_CONTROL_FAILED; status=1 ;;
         esac
