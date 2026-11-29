@@ -187,7 +187,7 @@ jobs:
           set -euo pipefail
           mkdir -p -- "$LOGS"
           {
-            cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS"
+            cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS" || exit $?
             bash scripts/ci/smoke-wow64-boot.sh "$DOWNLOADED" "$LOGS"
           } 2>&1 | tee "$LOGS/boot-step.log"
 
