@@ -172,6 +172,8 @@ jobs:
         with:
           artifact-ids: ${{ steps.wow64-candidate.outputs.artifact-id }}
           path: ${{ runner.temp }}/wow64-downloaded
+          # A one-element artifact-ids list still follows the multiple-artifact path.
+          merge-multiple: true
 
       - name: Smoke PE32 and PE64 in fresh prefixes (M1b, boot only)
         id: wow64-boot
@@ -183,8 +185,11 @@ jobs:
           LOGS: ${{ runner.temp }}/wow64-boot-log
         run: |
           set -euo pipefail
-          cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS"
-          bash scripts/ci/smoke-wow64-boot.sh "$DOWNLOADED" "$LOGS"
+          mkdir -p -- "$LOGS"
+          {
+            cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS"
+            bash scripts/ci/smoke-wow64-boot.sh "$DOWNLOADED" "$LOGS"
+          } 2>&1 | tee "$LOGS/boot-step.log"
 
       - name: Upload WOW64 boot evidence
         if: ${{ always() && (steps.wow64-boot.outcome == 'success' || steps.wow64-boot.outcome == 'failure') }}
