@@ -1,0 +1,1329 @@
+{
+  "patch_sha256": "5f44cf471a2576cd2eabdd2b0735d78f360336c93523542e5fa24960e63952ac",
+  "base_order": [
+    "WineHQ 11.23",
+    "fork merge pre-WSI",
+    "cumulative pre-WSI"
+  ],
+  "hunk_count": 550,
+  "counts": {
+    "manual": 45,
+    "unique-before-replacement": 3
+  },
+  "pending": [
+    {
+      "index": 28,
+      "path": "dlls/opengl32/thunks.c",
+      "header": "@@ -21187,26 +21187,6 @@ static void WINAPI glShaderOp3EXT( GLenum op, GLuint res, GLuint arg1, GLuint ar",
+      "prior": "ambiguous",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            1,
+            null
+          ],
+          [
+            1,
+            null
+          ],
+          [
+            1,
+            null
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 30,
+      "path": "dlls/opengl32/unix_private.h",
+      "header": "@@ -96,5 +96,6 @@ extern GLuint get_default_fbo( TEB *teb, GLenum target );",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 47,
+      "path": "dlls/opengl32/unix_wgl.c",
+      "header": "@@ -869,13 +954,25 @@ void pop_default_fbo( TEB *teb )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 48,
+      "path": "dlls/opengl32/unix_wgl.c",
+      "header": "@@ -924,12 +1021,46 @@ void resolve_default_fbo( TEB *teb, BOOL read )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 82,
+      "path": "dlls/win32u/clipping.c",
+      "header": "@@ -73,7 +73,11 @@ BOOL clip_device_rect( DC *dc, RECT *dst, const RECT *src )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 83,
+      "path": "dlls/win32u/clipping.c",
+      "header": "@@ -88,7 +92,11 @@ BOOL clip_visrect( DC *dc, RECT *dst, const RECT *src )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 85,
+      "path": "dlls/win32u/clipping.c",
+      "header": "@@ -118,7 +126,10 @@ void update_dc_clipping( DC * dc )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 86,
+      "path": "dlls/win32u/clipping.c",
+      "header": "@@ -204,7 +215,7 @@ INT WINAPI NtGdiExtSelectClipRgn( HDC hdc, HRGN rgn, INT mode )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 87,
+      "path": "dlls/win32u/clipping.c",
+      "header": "@@ -221,6 +232,9 @@ void set_visible_region( HDC hdc, HRGN hrgn, const RECT *vis_rect, const RECT *d",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 92,
+      "path": "dlls/win32u/d3dkmt.c",
+      "header": "@@ -2102,7 +2145,7 @@ NTSTATUS d3dkmt_destroy_resource( D3DKMT_HANDLE local )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 93,
+      "path": "dlls/win32u/d3dkmt.c",
+      "header": "@@ -2115,7 +2158,7 @@ D3DKMT_HANDLE d3dkmt_create_sync( int fd, D3DKMT_HANDLE *global )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 95,
+      "path": "dlls/win32u/dc.c",
+      "header": "@@ -153,6 +155,8 @@ static void free_dc_attr( DC_ATTR *dc_attr )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 96,
+      "path": "dlls/win32u/dc.c",
+      "header": "@@ -194,6 +198,8 @@ static void set_initial_dc_state( DC *dc )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 98,
+      "path": "dlls/win32u/dce.c",
+      "header": "@@ -32,6 +32,8 @@",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            1
+          ],
+          [
+            null,
+            1
+          ],
+          [
+            null,
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 102,
+      "path": "dlls/win32u/dce.c",
+      "header": "@@ -862,13 +898,13 @@ static void update_visible_region( struct dce *dce )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            null
+          ],
+          [
+            0,
+            null
+          ],
+          [
+            0,
+            null
+          ]
+        ],
+        [
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 103,
+      "path": "dlls/win32u/dce.c",
+      "header": "@@ -879,9 +915,27 @@ static void update_visible_region( struct dce *dce )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 104,
+      "path": "dlls/win32u/dce.c",
+      "header": "@@ -891,7 +945,7 @@ static void release_dce( struct dce *dce )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 158,
+      "path": "dlls/win32u/input.c",
+      "header": "@@ -2898,20 +2962,47 @@ BOOL WINAPI NtUserGetClipCursor( RECT *rect )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 162,
+      "path": "dlls/win32u/mapping.c",
+      "header": "@@ -190,6 +190,7 @@ BOOL dp_to_lp( DC *dc, POINT *points, INT count )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 164,
+      "path": "dlls/win32u/mapping.c",
+      "header": "@@ -274,6 +291,7 @@ void lp_to_dp( DC *dc, POINT *points, INT count )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 178,
+      "path": "dlls/win32u/ntgdi_private.h",
+      "header": "@@ -90,6 +91,8 @@ typedef struct tagDC",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 179,
+      "path": "dlls/win32u/ntgdi_private.h",
+      "header": "@@ -163,8 +166,8 @@ extern void free_brush_pattern( struct brush_pattern *pattern );",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 194,
+      "path": "dlls/win32u/opengl.c",
+      "header": "@@ -3448,10 +3544,10 @@ static void import_semaphore( GLuint semaphore, GLenum type, void *handle )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 210,
+      "path": "dlls/win32u/sysparams.c",
+      "header": "@@ -165,7 +166,9 @@ static INT64 last_query_display_time;",
+      "prior": "unresolved",
+      "triage": "unique-before-replacement",
+      "exact_block_counts": [
+        [
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 224,
+      "path": "dlls/win32u/sysparams.c",
+      "header": "@@ -2374,7 +2479,7 @@ static RECT map_monitor_rect( struct monitor *monitor, RECT rect, struct ratio d",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 229,
+      "path": "dlls/win32u/sysparams.c",
+      "header": "@@ -6081,9 +6195,21 @@ void sysparams_init(void)",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 257,
+      "path": "dlls/win32u/vulkan.c",
+      "header": "@@ -1970,6 +3288,12 @@ static VkResult win32u_vkAcquireNextImage2KHR( VkDevice client_device, const VkA",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 258,
+      "path": "dlls/win32u/vulkan.c",
+      "header": "@@ -1996,6 +3320,12 @@ static VkResult win32u_vkAcquireNextImageKHR( VkDevice client_device, VkSwapchai",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 277,
+      "path": "dlls/win32u/vulkan.c",
+      "header": "@@ -2555,7 +4267,7 @@ static VkResult win32u_vkCreateSemaphore( VkDevice client_device, const VkSemaph",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 281,
+      "path": "dlls/win32u/vulkan.c",
+      "header": "@@ -2635,7 +4360,7 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 282,
+      "path": "dlls/win32u/vulkan.c",
+      "header": "@@ -2645,7 +4370,7 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 284,
+      "path": "dlls/win32u/vulkan.c",
+      "header": "@@ -2684,7 +4417,27 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 285,
+      "path": "dlls/win32u/vulkan.c",
+      "header": "@@ -2806,7 +4559,7 @@ static VkResult win32u_vkCreateFence( VkDevice client_device, const VkFenceCreat",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 286,
+      "path": "dlls/win32u/vulkan.c",
+      "header": "@@ -2903,7 +4656,7 @@ static VkResult win32u_vkImportFenceWin32HandleKHR( VkDevice client_device, cons",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 287,
+      "path": "dlls/win32u/vulkan.c",
+      "header": "@@ -2912,7 +4665,7 @@ static VkResult win32u_vkImportFenceWin32HandleKHR( VkDevice client_device, cons",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 304,
+      "path": "dlls/win32u/win32u_private.h",
+      "header": "@@ -233,8 +239,8 @@ extern D3DKMT_HANDLE d3dkmt_create_resource( int fd, D3DKMT_HANDLE *global );",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 312,
+      "path": "dlls/win32u/window.c",
+      "header": "@@ -2231,6 +2269,7 @@ static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOO",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 313,
+      "path": "dlls/win32u/window.c",
+      "header": "@@ -2271,7 +2310,13 @@ static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOO",
+      "prior": "unresolved",
+      "triage": "unique-before-replacement",
+      "exact_block_counts": [
+        [
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 314,
+      "path": "dlls/win32u/window.c",
+      "header": "@@ -2379,7 +2424,7 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru",
+      "prior": "unresolved",
+      "triage": "unique-before-replacement",
+      "exact_block_counts": [
+        [
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 402,
+      "path": "dlls/winex11.drv/event.c",
+      "header": "@@ -852,6 +1101,8 @@ static BOOL X11DRV_Expose( HWND hwnd, XEvent *xev )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 406,
+      "path": "dlls/winex11.drv/graphics.c",
+      "header": "@@ -297,12 +297,13 @@ void restore_clipping_region( X11DRV_PDEVICE *dev )",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 465,
+      "path": "dlls/winex11.drv/window.c",
+      "header": "@@ -1400,12 +1527,23 @@ static void window_set_net_wm_state( struct x11drv_win_data *data, UINT new_stat",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        [
+          [
+            null,
+            2
+          ],
+          [
+            null,
+            2
+          ],
+          [
+            null,
+            2
+          ]
+        ],
+        [
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 468,
+      "path": "dlls/winex11.drv/window.c",
+      "header": "@@ -1468,6 +1632,9 @@ static void window_set_config( struct x11drv_win_data *data, RECT rect, BOOL abo",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 495,
+      "path": "dlls/winex11.drv/window.c",
+      "header": "@@ -3036,6 +3421,7 @@ void X11DRV_GetDC( HDC hdc, HWND hwnd, HWND top, const RECT *win_rect,",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 496,
+      "path": "dlls/winex11.drv/window.c",
+      "header": "@@ -3050,6 +3436,12 @@ void X11DRV_GetDC( HDC hdc, HWND hwnd, HWND top, const RECT *win_rect,",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 518,
+      "path": "dlls/winex11.drv/x11drv.h",
+      "header": "@@ -737,10 +762,12 @@ extern void net_active_window_notify( unsigned long serial, Window window, Time",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ],
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 524,
+      "path": "dlls/winex11.drv/x11drv_main.c",
+      "header": "@@ -68,6 +69,7 @@ BOOL usexvidmode = TRUE;",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "index": 550,
+      "path": "dlls/winex11.drv/xrender.c",
+      "header": "@@ -1014,15 +1015,16 @@ static INT xrenderdrv_ExtEscape( PHYSDEV dev, INT escape, INT in_count, LPCVOID",
+      "prior": "unresolved",
+      "triage": "manual",
+      "exact_block_counts": [
+        [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ]
+      ]
+    }
+  ]
+}
