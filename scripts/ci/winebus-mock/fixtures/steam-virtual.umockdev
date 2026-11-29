@@ -1,0 +1,79 @@
+P: /devices/platform/caskport-ci-steam
+E: SUBSYSTEM=platform
+E: CASKPORT_TEST_BUS=1
+
+P: /devices/platform/caskport-ci-steam/usb1
+E: SUBSYSTEM=usb
+E: DEVTYPE=usb_device
+A: busnum=1
+A: devnum=1
+
+P: /devices/platform/caskport-ci-steam/usb1/1-1
+E: SUBSYSTEM=usb
+E: DEVTYPE=usb_device
+A: idVendor=28de
+A: idProduct=11ff
+A: bcdDevice=0100
+A: bNumInterfaces=01
+A: manufacturer=Valve Corporation
+A: product=Steam Virtual Gamepad
+
+P: /devices/platform/caskport-ci-steam/usb1/1-1/1-1:1.0
+E: SUBSYSTEM=usb
+E: DEVTYPE=usb_interface
+A: bInterfaceNumber=00
+A: bInterfaceClass=03
+A: bInterfaceSubClass=00
+A: bInterfaceProtocol=00
+
+P: /devices/platform/caskport-ci-steam/usb1/1-1/1-1:1.0/input/input0
+E: SUBSYSTEM=input
+A: name=Steam Virtual Gamepad
+A: uevent=PRODUCT=3/28de/11ff/0
+
+P: /devices/platform/caskport-ci-steam/usb1/1-1/1-1:1.0/input/input0/event0
+N: input/event0
+E: SUBSYSTEM=input
+E: DEVNAME=/dev/input/event0
+E: MAJOR=13
+E: MINOR=10
+E: ID_INPUT=1
+E: ID_INPUT_JOYSTICK=1
+E: CASKPORT_TEST_DEVICE=steam
+A: dev=13:10
+L: device=../../input0
+
+P: /devices/platform/caskport-ci-steam/usb1/1-2
+E: SUBSYSTEM=usb
+E: DEVTYPE=usb_device
+A: idVendor=045e
+A: idProduct=028e
+A: bcdDevice=0100
+A: bNumInterfaces=01
+A: manufacturer=Microsoft
+A: product=Xbox 360 Controller
+
+P: /devices/platform/caskport-ci-steam/usb1/1-2/1-2:1.0
+E: SUBSYSTEM=usb
+E: DEVTYPE=usb_interface
+A: bInterfaceNumber=00
+A: bInterfaceClass=03
+A: bInterfaceSubClass=00
+A: bInterfaceProtocol=00
+
+P: /devices/platform/caskport-ci-steam/usb1/1-2/1-2:1.0/input/input1
+E: SUBSYSTEM=input
+A: name=Xbox 360 Controller
+A: uevent=PRODUCT=3/45e/28e/0
+
+P: /devices/platform/caskport-ci-steam/usb1/1-2/1-2:1.0/input/input1/event1
+N: input/event1
+E: SUBSYSTEM=input
+E: DEVNAME=/dev/input/event1
+E: MAJOR=13
+E: MINOR=11
+E: ID_INPUT=1
+E: ID_INPUT_JOYSTICK=1
+E: CASKPORT_TEST_DEVICE=pad
+A: dev=13:11
+L: device=../../input1
