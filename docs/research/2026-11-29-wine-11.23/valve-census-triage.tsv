@@ -1,0 +1,36 @@
+patch_path	valve_origin_sha	text_triage	candidate_prefix_review
+patches/valve-revert/0001-ntoskrnl-revert-child-enum-thread.patch	6d993a3a5f84626f20ad25418117da92edff3671	edit-lines-differ	confirmed_adaptation: new PNP_SYNCHRONOUS_BUS_RELATIONS define coordinates later patch
+patches/valve-revert/0002-winegstreamer-revert-decodebin-merit.patch	653bf368cc69e892e56c3e588aafd318224eaf5a	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-hack-winegstreamer/0301-uri-media-source-uridecodebin.patch	4d9083e70bc70efe1bc5409b8fe67f88d1f55528	edit-lines-differ	confirmed_adaptation: existing GUID and compile-path structure retained
+patches/valve-hack-winegstreamer/0302-expose-av1-decoding.patch	4554b0e87d72ca51a22590df6fd4aaab18caeb09	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-hack-winegstreamer/0303-expose-opus-decoding.patch	b2a834d2913401fadb885a81b8762ffe54bf7fa1	edit-lines-differ	confirmed_omission: OPUS input type missing although current prefix already contains audio_decoder.c
+patches/valve-hack-winegstreamer/0304-quartz-parser-raw-conversions.patch	bae09b9161a894c48214b97cdaad8cbf8f867f5a	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-hack-winegstreamer/0307-set-gst-gl-window.patch	2b76249421fc9b05f5dfc97d4276abda80d2d912	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech/0001-unixlib-stub.patch	3f902eff049665e89cff023f0f6d611f630ecb10	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech/0002-hack-async-handler-forza.patch	a42592cb54008a9c78ef977c8e7f37831b51929f	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech/0003-tests-allow-recognizer-create-fail.patch	b08430f059f22a2d6611b9f3e7baa793ecf00b81	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech/0004-vosk-create-release-unixlib.patch	2285894c9327e1b372920bbc06cb486a19657fdf	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech/0005-move-unix-recognizer-creation.patch	2bfde5e71ede61d6d7ee82056594ee20336bcc8a	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech/0006-implement-recognition-unixlib.patch	7e809dc748bc8e98b96638009ce260f4a2bc4bd5	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech/0007-compare-words-constraints.patch	4c73a74e0b6426d9ef958747fc0017b1f3659fe8	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech/0008-send-event-recognition-success.patch	6c4827daab889df1fb6003f090d621bb4300da39	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech/0009-semantic-interpretation-stub.patch	b76de709f47b4240296fadb80d70d82a5c1a50f7	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech-2/0001-grammar.patch	feb494e279684d0b93884a6b8bc0f7e1f658bd94	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech-2/0002-hack-vosk-models-phasmophobia.patch	92ed4d9f3d2b68134985a47314aae8a4a8b6647b	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech-2/0003-openblas-num-threads.patch	22a8c5adcd5d767b0c0b29d9f9ec5be0fb2b4574	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech-2/0004-steam-ui-language-phasmophobia.patch	007c81aca2569b8daf29047605f5d3168eb22f4e	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-windows-media-speech-2/0005-force-recognized-locale.patch	0e28359f01d03aa49c1e5e71e3018aa681de09f7	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-22/0001-wow64-bt-suspend-routine.patch	133caa0db14acaa64201c3f9d6bd73f7b68a60ef	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-22/0002-wow64-getcontext-suspend.patch	93f5940f1315cbd99968c9330bf5ed8331ea3601	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-22/0003-hack-x86-mono-aarch64.patch	469a9fea3d1edf55f5725c6e3147798ebba07776	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-22/0004-msv1-0-ntlm-auth-warn.patch	ce0012323dc22768b5565b4eb01403ffb4160825	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-6/0001-wmvcore-spawn-stream-read-threads.patch	6968b29bd93a6551be592c0df12e3986a59b3611	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-6/0002-wmvcore-dedicated-delivery-thread.patch	53b4202f9ab85b4c594731e63cd1b57756920ed4	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-6/0003-wmvcore-start-stop-read-delivery-threads.patch	d604f9a2f939bea9dd8eb5a7df886ae8338eec27	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-6/0004-wm-reader-fix-stream-order.patch	ed0f2cc6a9111f518951b365f61c6f8de1b8e758	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-6/0005-wmvdecod-theora-video.patch	c43ce30584b3ee12f74cea811876457f3b0b8b13	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-6/0006-wmvdecod-av1.patch	7e37da5aba12fe5d1115f7242c5e87b8e21cb0b0	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-6/0007-msauddecmft-vorbis-decoder.patch	d96440f340d83407123cffc2bc72e30f36cf55f6	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-misc-6/0008-msauddecmft-opus.patch	3315734a72e4e0cfeaf8bdda098b8cdda64066de	edit-lines-equal	not assessed; textual agreement is not semantic parity
+patches/valve-hack-winegstreamer/0403-wm-reader-opengl-pipeline.patch	80eb9f6e2bd215abd3446f9b0c90b4c75a285e0d	edit-lines-differ	confirmed_adaptation: flags API rather than bool argument
+patches/valve-ddraw/0005-ignore-hwnd-clipper-in-exclusive-fullscreen.patch	4c175582270a837793852a45a821196b0ffb10f5	edit-lines-differ	partial port: production and test changes omitted; upstream absorption not fully isolated
