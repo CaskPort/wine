@@ -1,0 +1,36 @@
+P: /devices/platform/caskport-ci-evdev
+E: SUBSYSTEM=platform
+E: CASKPORT_TEST_BUS=1
+
+P: /devices/platform/caskport-ci-evdev/input/input9292
+E: SUBSYSTEM=input
+A: name=CaskPort synthetic controller
+
+P: /devices/platform/caskport-ci-evdev/input/input9292/event9292
+N: input/event9292
+E: SUBSYSTEM=input
+E: DEVNAME=/dev/input/event9292
+E: MAJOR=13
+E: MINOR=200
+E: ID_INPUT=1
+E: ID_INPUT_JOYSTICK=1
+E: CASKPORT_TEST_DEVICE=pad
+A: dev=13:200
+L: device=../../input9292
+
+P: /devices/platform/caskport-ci-evdev/input/input9293
+E: SUBSYSTEM=input
+A: name=CaskPort synthetic non-joystick control
+
+P: /devices/platform/caskport-ci-evdev/input/input9293/event9293
+N: input/event9293
+E: SUBSYSTEM=input
+E: DEVNAME=/dev/input/event9293
+E: MAJOR=13
+E: MINOR=201
+E: ID_INPUT=1
+E: ID_INPUT_SWITCH=1
+E: CASKPORT_TEST_DEVICE=nonpad
+A: dev=13:201
+L: device=../../input9293
+
