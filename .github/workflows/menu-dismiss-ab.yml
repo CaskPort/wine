@@ -14,7 +14,7 @@ jobs:
   x11-menu-dismiss:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 105
     steps:
       - name: Check out the test fixture
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -72,6 +72,29 @@ jobs:
           ./configure --prefix=/usr --enable-archs=i386,x86_64
           make -j"$(nproc)"
           make -j"$(nproc)" install DESTDIR="$RUNNER_TEMP/stock-install"
+
+      - name: Preserve pinned stock install for later GUI-only diagnostics
+        shell: bash
+        working-directory: stock-src
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stock-reuse"
+          git rev-parse HEAD > "$RUNNER_TEMP/stock-reuse/stock-commit.txt"
+          tar -C "$RUNNER_TEMP/stock-install/usr" -cf - . |
+            zstd -T0 -3 -o "$RUNNER_TEMP/stock-reuse/stock-wow64.tar.zst"
+          (
+            cd "$RUNNER_TEMP/stock-reuse"
+            sha256sum stock-wow64.tar.zst > SHA256SUMS
+          )
+
+      - name: Upload stock install before the comparison
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stock-wine-11.21-2528aff-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stock-reuse/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
 
       - name: Exercise outside-click vs menu selection
         id: run_ab

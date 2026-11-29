@@ -93,9 +93,14 @@ run_case()
     timeout --kill-after=5s 90s env -u DISPLAY WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml=' \
         "$current" cmd /d /c ver > "$dir/bootstrap.log" 2>&1 || return 2
     printf '%s\n' launch-window >> "$dir/stage.log"
-    "$current" "$exe" narrow-clip > "$stdout" 2> "$dir/wine-driver.log" &
+    # Restart after the headless bootstrap so the GUI run does not share
+    # lingering explorer or service processes from a headless session.
+    timeout --kill-after=2s 12s "$server" -k >> "$dir/bootstrap.log" 2>&1 || return 2
+    timeout --kill-after=2s 12s "$server" -w >> "$dir/bootstrap.log" 2>&1 || return 2
+    WINEDLLOVERRIDES='mscoree,mshtml=' WINEDEBUG=-all,+event,+menu,+cursor,+loaddll \
+        "$current" "$exe" narrow-clip > "$stdout" 2> "$dir/wine-driver.log" &
     target=$!
-    wait_for "$stdout" '^ready hwnd=' 90 || return 2
+    wait_for "$stdout" '^ready hwnd=' 60 || { xwininfo -root -tree > "$dir/startup-x11.log"; return 2; }
     windows=$(timeout --kill-after=2s 15s xdotool search --sync --onlyvisible \
         --name '^Wine fullscreen input probe$') || return 2
     window=${windows%%$'\n'*}

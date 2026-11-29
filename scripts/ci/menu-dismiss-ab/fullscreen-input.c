@@ -99,6 +99,7 @@ int main(int argc,char **argv)
     MSG msg;
     RECT desktop;
     setvbuf(stdout,NULL,_IONBF,0);
+    puts("entered-main");
     mimic_drain=1;
     fullscreen=argc>1 && (!strcmp(argv[1],"fullscreen") || !strcmp(argv[1],"narrow-clip"));
     narrow_clip=argc>1 && !strcmp(argv[1],"narrow-clip");
@@ -107,7 +108,8 @@ int main(int argc,char **argv)
     cls.hCursor=LoadCursorA(NULL,IDC_ARROW);
     cls.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
     cls.lpszClassName="WineMenuAlphaProbe";
-    if (!RegisterClassA(&cls)) return 2;
+    if (!RegisterClassA(&cls)) { printf("register-error=%lu\n",GetLastError()); return 2; }
+    puts("registered-class");
     GetWindowRect(GetDesktopWindow(), &desktop);
     if (fullscreen)
         win=CreateWindowA(cls.lpszClassName,"Wine fullscreen input probe", WS_POPUP|WS_VISIBLE,
@@ -116,7 +118,8 @@ int main(int argc,char **argv)
     else
         win=CreateWindowA(cls.lpszClassName,"Wine fullscreen input probe",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
             80,80,520,440,NULL,NULL,cls.hInstance,NULL);
-    if (!win) return 3;
+    if (!win) { printf("create-window-error=%lu\n",GetLastError()); return 3; }
+    puts("created-window");
     SetForegroundWindow(win);
     if (narrow_clip)
     {
