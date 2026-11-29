@@ -1,0 +1,57 @@
+name: fast patch audit
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  patch-text-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Audit parser and matcher fixtures
+        run: python3 scripts/tests/test_deletion_audit.py
+
+      - name: Scan enabled patches (report-only findings)
+        id: scan
+        run: python3 scripts/deletion-audit.py --output "$RUNNER_TEMP/deletion-audit.json"
+
+      - name: Write scan summary
+        if: ${{ always() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/deletion-audit.json"
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "deletion-audit.json"), encoding="utf-8") as f:
+              obj = json.load(f)
+          print("### Wine patch text audit (advisory)")
+          count = obj["coverage"]
+          print(f"Parsed {count['parsed_files']}/{count['patch_files']} patches; "
+                f"{count['c_hunks']} C-family hunks; {len(obj['errors'])} tooling errors.")
+          for key, name in [
+              ("unpaired-deletion", "Unpaired deletion hints"),
+              ("added-exit", "Added exits"),
+              ("overlay-hardware-input-drop", "Named overlay input warnings"),
+          ]:
+              print(f"- {name}: {obj['counts'].get(key, 0)}")
+          print("These are text-review hints, not semantic failures. Details in the audit artifact.")
+          PY
+
+      - name: Upload machine-readable audit
+        if: ${{ always() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: patch-text-audit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/deletion-audit.json
+          if-no-files-found: error
+          retention-days: 7

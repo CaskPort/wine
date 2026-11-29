@@ -12,6 +12,8 @@ on:
       - '.github/workflows/patch-check.yml'
   pull_request:
     paths:
+      - '.github/workflows/gate-fast.yml'
+      - '.github/workflows/patch-check.yml'
       - 'patches/**'
       - 'patches/series.conf'
       - 'scripts/**'
@@ -25,6 +27,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  audit:
+    name: Fast advisory patch audit
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/gate-fast.yml
+
   check:
     name: apply-patches --check
     runs-on: ubuntu-latest
