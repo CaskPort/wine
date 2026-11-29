@@ -1,12 +1,7 @@
 name: fast patch audit
 
 on:
-  pull_request:
-    paths:
-      - 'patches/**'
-      - 'scripts/deletion-audit.py'
-      - 'scripts/tests/test_deletion_audit.py'
-      - '.github/workflows/gate-fast.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
