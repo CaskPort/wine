@@ -84,26 +84,26 @@ done
 
 start_probe()
 {
-    local layout=$1
-    prefix="$temp/prefix-$layout"
+    local layout=$1 label=${2:-$1}
+    prefix="$temp/prefix-$label"
     export WINEPREFIX="$prefix"
     # Isolate first-run graphical dialogs from the input fixture. PE boot is
     # independently checked earlier; this still uses a fresh prefix per layout.
     if ! env -u DISPLAY WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" \
         timeout --kill-after=5s 120s "$wine" cmd /d /c ver \
-        > "$logs/bootstrap-$layout.log" 2>&1; then
-        cat -- "$logs/bootstrap-$layout.log" >&2
+        > "$logs/bootstrap-$label.log" 2>&1; then
+        cat -- "$logs/bootstrap-$label.log" >&2
         printf 'FAIL: pre-input prefix bootstrap (%s)\n' "$layout" >&2
         return 1
     fi
-    timeout --kill-after=3s 10s "$wineserver" -k >> "$logs/bootstrap-$layout.log" 2>&1 || true
+    timeout --kill-after=3s 10s "$wineserver" -k >> "$logs/bootstrap-$label.log" 2>&1 || true
     if [[ $layout == jp ]]; then
-        setxkbmap -model jp106 -layout jp
+        setxkbmap -model jp106 -layout jp || return 1
     else
-        setxkbmap -model pc105 -layout us
+        setxkbmap -model pc105 -layout us || return 1
     fi
-    log="$logs/input-$layout.log"
-    driver_log="$logs/driver-$layout.log"
+    log="$logs/input-$label.log"
+    driver_log="$logs/driver-$label.log"
     env WINEDLLOVERRIDES="mscoree,mshtml=" "$wine" "$temp/input.exe" > "$log" 2> "$driver_log" &
     target=$!
     children+=("$target")
@@ -113,11 +113,11 @@ start_probe()
         return 1
     fi
     windows=$(timeout --kill-after=2s 15s xdotool search --sync --onlyvisible \
-        --name '^CaskPort input smoke$')
+        --name '^CaskPort input smoke$') || return 1
     window=${windows%%$'\n'*}
-    timeout --kill-after=2s 10s xdotool windowfocus --sync "$window"
-    xdotool keydown Shift_L keydown 2 keyup 2 keyup Shift_L
-    wait_for "$target" "$log" down:50 10
+    timeout --kill-after=2s 10s xdotool windowfocus --sync "$window" || return 1
+    xdotool keydown Shift_L keydown 2 keyup 2 keyup Shift_L || return 1
+    wait_for "$target" "$log" down:50 10 || return 1
     wait_for "$target" "$log" up:50 10
 }
 
@@ -144,29 +144,95 @@ if (( layout_rc == 0 )); then
     printf 'PASS: XTest reaches user32, 2 down/up and US/JP fuzzy detection\n'
 fi
 
-"$wine" "$temp/input.exe" --overlay-owner > "$logs/overlay-owner.log" 2>&1 &
-owner=$!
-children+=("$owner")
-wait_for "$owner" "$logs/overlay-owner.log" overlay-ready:1 15
-xdotool key b
-# Let the Windows queue drain while signaled, then kill the only owner
-# without invoking a reset, graceful exit or wineserver shutdown.
-sleep 1
-kill -KILL "$owner"
-wait "$owner" 2>/dev/null || true
-children[4]=''
-deadline=$((SECONDS + 15))
-until tr -d '\r' < "$log" | grep -Fx up:67 > /dev/null; do
-    (( SECONDS < deadline )) && kill -0 "$target" 2>/dev/null ||
-        { echo 'FAIL: XTest input did not recover after overlay owner died' >&2; exit 1; }
-    xdotool key c
-    sleep 0.3
-done
-wait_for "$target" "$log" down:67 5
-if tr -d '\r' < "$log" | grep -Ex '(down|up):66' > /dev/null; then
-    echo 'FAIL: overlay-active key reached user32; suppression was not exercised' >&2
-    exit 1
-fi
-printf 'PASS: overlay signal suppressed b; c down/up recovered after owner died\n'
+timeout --kill-after=3s 10s "$wineserver" -k
+wait "$target" || true
+children[3]=''
 
+overlay_results="$logs/overlay-summary.tsv"
+printf 'scenario\tstep\tresult\n' > "$overlay_results"
+emit_overlay() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" | tee -a "$overlay_results"; }
+as_win_z() { printf 'Z:%s' "${1//\//\\}"; }
+has_pair()
+{
+    local file=$1 vk=$2
+    tr -d '\r' < "$file" | awk -v key="$vk" '
+        $0 == "down:" key { if (seq==0) seq=1; else seq=3; next }
+        $0 == "up:" key { if (seq==1) seq=2; else seq=3 }
+        END { exit (seq != 2) }'
+}
+expect_no_new_down()
+{
+    local file=$1 vk=$2
+    ! grep -Fqx "down:$vk" <(tr -d '\r' < "$file")
+}
+run_overlay()
+{
+    local scenario=$1 rc=0 owner ownerlog signal reset exit_status
+    start_probe us "overlay-$scenario" || { emit_overlay "$scenario" setup FAIL; return 1; }
+    signal="$temp/signal-$scenario"
+    reset="$temp/reset-$scenario"
+    ownerlog="$logs/overlay-owner-$scenario.log"
+    "$wine" "$temp/input.exe" --overlay-owner "$(as_win_z "$signal")" "$(as_win_z "$reset")" > "$ownerlog" 2>&1 &
+    owner=$!
+    children+=("$owner")
+    if ! wait_for "$owner" "$ownerlog" owner-ready:1 15; then emit_overlay "$scenario" owner-setup FAIL; return 1; fi
+    xdotool keydown b || return 1
+    if ! wait_for "$target" "$log" down:66 5; then
+        xdotool keyup b || true
+        emit_overlay "$scenario" before-signal FAIL
+        return 1
+    fi
+    touch -- "$signal" || return 1
+    if ! wait_for "$owner" "$ownerlog" overlay-ready:1 15; then xdotool keyup b || true; return 1; fi
+    xdotool keyup b || return 1
+    xdotool key d || return 1
+    if wait_for "$target" "$log" up:66 3; then emit_overlay "$scenario" held-key-release PASS
+    else emit_overlay "$scenario" held-key-release FAIL; rc=1; fi
+    sleep 0.6
+    if expect_no_new_down "$log" 68; then emit_overlay "$scenario" new-press-while-signaled PASS
+    else emit_overlay "$scenario" new-press-while-signaled FAIL; rc=1; fi
+    if [[ $scenario == reset ]]; then
+        # Longer than the crash recovery acceptance window. An age-only
+        # disarm would break this legitimate long-running overlay.
+        sleep 16
+        if ! kill -0 "$owner" 2>/dev/null; then emit_overlay "$scenario" live-owner FAIL; return 1; fi
+        xdotool key e || return 1
+        sleep 0.6
+        if expect_no_new_down "$log" 69; then emit_overlay "$scenario" live-owner-continues-suppression PASS
+        else emit_overlay "$scenario" live-owner-continues-suppression FAIL; rc=1; fi
+        touch -- "$reset" || return 1
+        wait_for "$owner" "$ownerlog" overlay-reset:1 10 || { emit_overlay "$scenario" reset-ack FAIL; return 1; }
+        kill -0 "$owner" 2>/dev/null || return 1
+    else
+        kill -KILL "$owner" || return 1
+        exit_status=0
+        wait "$owner" 2>/dev/null || exit_status=$?
+        if (( exit_status != 137 )) || kill -0 "$owner" 2>/dev/null; then
+            emit_overlay "$scenario" owner-death FAIL
+            return 1
+        fi
+        emit_overlay "$scenario" owner-death PASS
+        sleep 2
+    fi
+    if [[ "$(xdotool getwindowfocus)" != "$window" ]]; then emit_overlay "$scenario" focus-control FAIL; return 1; fi
+    # One deliberate stroke; never combine a down and up from different tries.
+    xdotool key f || return 1
+    if wait_for "$target" "$log" up:70 15 && has_pair "$log" 70; then
+        emit_overlay "$scenario" recovered-pair PASS
+    else
+        emit_overlay "$scenario" recovered-pair FAIL
+        rc=1
+    fi
+    return "$rc"
+}
+
+for scenario in reset death; do
+    if ! run_overlay "$scenario"; then layout_rc=1; fi
+    timeout --kill-after=3s 10s "$wineserver" -k || true
+    for pid in "${children[@]:4}"; do
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    done
+    children=("${children[@]:0:4}")
+done
 exit "$layout_rc"

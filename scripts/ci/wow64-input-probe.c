@@ -29,16 +29,22 @@ int main(int argc, char **argv)
     MSG message;
     int result;
 
-    if (argc == 2 && !strcmp(argv[1], "--overlay-owner"))
+    if (argc == 4 && !strcmp(argv[1], "--overlay-owner"))
     {
         HANDLE event = CreateEventW(NULL, TRUE, FALSE,
             L"__wine_steamclient_GameOverlayActivated");
-        if (!event || !SetEvent(event)) return 2;
+        if (!event || WaitForSingleObject(event, 0) != WAIT_TIMEOUT) return 2;
+        report("owner-ready", 1);
+        while (GetFileAttributesA(argv[2]) == INVALID_FILE_ATTRIBUTES) Sleep(25);
+        if (!SetEvent(event)) return 2;
         report("overlay-ready", 1);
+        while (GetFileAttributesA(argv[3]) == INVALID_FILE_ATTRIBUTES) Sleep(25);
+        if (!ResetEvent(event)) return 2;
+        report("overlay-reset", 1);
+        /* Stay alive so reset is distinct from death or handle closure. */
         for (;;) Sleep(INFINITE);
     }
 
-    report("entered-main", 1);
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = instance;
     window_class.lpszClassName = L"CaskPortInputSmoke";
