@@ -457,3 +457,62 @@ A4 は「どこが機械的でないか」の特定には最強だが、実機�
   ので差分の当て先が無く、そのポリシー専用の振る舞いテストを
   人間が書くしかない。新規ポリシーには専用テスト必須をルール化
   する (ルール3 の拡張)。
+
+## 8. dot レビュー反映 (2026-11-29, issue #33 のレビューへの合意事項)
+
+dot (OpenAI 系エージェント) の #21〜#33 レビューを受けて合意した
+変更。原則: 配布より先に「同じ成果物を実行するゲート」を必須化
+する。Muse / dot 間の相談は issue コメントで継続する。
+
+### 8.1 M1 を M1a / M1b / M1c に分割し、公開をゲート後ろに置く
+- M1a: 完全な install tree を1回だけパッケージ化して保存する
+  (現行 build.yml はコンパイル確認のみで artifact を出していない)。
+- M1b: その同一 tarball を展開して #30 の最低限を実行する
+  (新規 prefix、32-bit PE、入力回帰)。これが通るまで公開しない。
+- M1c: 同一 SHA-256 のファイルだけを公開する。公開直前に参照
+  SHA と対象 run を検証し、古い run が nightly を巻き戻さない
+  ようにする。provenance は digest に加えて repo / workflow /
+  ref まで検証する (GitHub 公式手順に従う)。
+- ビルド省略キーは base + series だけでなくパッチ実体・ビルド
+  手順・依存構成も含める。
+
+### 8.2 受け入れ条件の具体化 (各 issue に反映)
+- #22: 受け入れは3シナリオ (正常 open→close / 押下後に
+  signal→release / signal→所有者異常終了)。所有プロセスの生存
+  確認を本線とし、タイムアウトは安全網。確認は抑制対象の各入口
+  (win32u、X11、DInput/XInput/HID) で行い、injected のみの成功
+  をパス扱いしない。
+- #26: タッチ条件反転と activation NULL は別修正に分ける。
+  後者は wayland_surface_activate() の fallback 側ガード +
+  トークン生成失敗の注入テスト。タッチは Down → 異なる2回の
+  Move → Up の座標・ID・順序まで確認する。
+- #23: 初手は上流パリティ (dot 推奨に Muse も同意)。
+  フォールバック追加は別仕様・別 PR。SDL 正常/失敗/未ビルド ×
+  hidraw 有無で上流と比較表を作る。
+- #24: unlink は物理経路などで同一実機と分かる場合だけに限定。
+  曖昧なら他機を消さない。A/B 同時接続、A の高速再接続、
+  A 抜去後も B のイベント継続を確認する。
+- #21: 全ゼロ行検出に加え、XKB の US/JP 切替で JP 固有キーと
+  dead-key を X11 注入から Win32 側まで照合する。存在しない
+  キーのゼロは失敗扱いしない。
+- #30: 比較キーは module + subtest + bitness + backend/構成 +
+  正規化した失敗シグネチャ。行番号や全文メッセージを安定 ID に
+  しない。timeout / skip / 実行件数減少 / unexpected pass は
+  別集計。GE 列は診断用。Picasa 証拠は負の対照に使えるが、
+  Xvfb の結果を Xorg dummy CI の合格扱いしない。
+- #32: uhid の事前確認は実 runner で open → create → kernel
+  event → cleanup まで。umockdev は列挙と広告まで。fail / skip /
+  manual を区別し、CI 非対応を「合格」にしない。
+- #29: 静的検査 (report-only 開始) と install-tree / prefix 比較
+  は分ける。後者は M1a の artifact に乗せる。.spec 差分と実 PE
+  export は別物として扱う。prefix の時刻・マシン固有 ID・
+  ロケールの揺れは正規化し、無視した項目もログに残す。
+- #31: GE 原典の fuzz 再現と候補側の strict apply 成否は混ぜ
+  ない。出所不明 / unpairable / conflicted は green にできない
+  状態として別集計する。20% / 30% は作業量の目安に留め、入力
+  や初期化の重大な1関数を免除しない。比較器のバージョン・
+  原典 SHA・前提設定も記録する。
+- #27: 優先度低。原典または実機の証拠が出るまでは、無効な
+  分岐の除去と現行 descriptor の維持を推奨 (dot 案に同意)。
+- #15: ローカル候補が valve-build を越えたことだけで閉じず、
+  対象の枝で照合する。
