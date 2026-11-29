@@ -114,7 +114,7 @@ jobs:
 
       - name: Ensure label
         if: steps.patchcheck.outputs.failed == 'true' && inputs.dry_run != true
-        run: gh label create upstream-conflict -R FurDra64/wine --color B60205 --description "Upstream rebase broke a patchset" || true
+        run: gh label create upstream-conflict -R "$GITHUB_REPOSITORY" --color B60205 --description "Upstream rebase broke a patchset" || true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -125,7 +125,7 @@ jobs:
         run: |
           PATCHSET="$(sed -n 's/^FAILED patchset=\([^ ]*\).*/\1/p' failed.txt | head -n 1)"
           TITLE="[upstream-sync] patch conflict: $PATCHSET"
-          EXISTING="$(gh issue list -R FurDra64/wine --label upstream-conflict --state open --search "$PATCHSET in:title" --json number --jq '.[0].number // empty' || true)"
+          EXISTING="$(gh issue list -R "$GITHUB_REPOSITORY" --label upstream-conflict --state open --search "$PATCHSET in:title" --json number --jq '.[0].number // empty' || true)"
           BODY="$(cat <<EOF
           ## Upstream sync failed — patchset no longer applies
 
@@ -167,13 +167,11 @@ jobs:
           EOF
           )"
           if [[ -n "$EXISTING" ]]; then
-            gh issue comment -R FurDra64/wine "$EXISTING" --body "$BODY" || true
+            gh issue comment -R "$GITHUB_REPOSITORY" "$EXISTING" --body "$BODY" || true
           else
-            # FurDra64/wine has Issues disabled: fall back to a PR so the
-            # failure is still visible. `|| true` keeps the job red for the
-            # patch conflict itself, not for a broken notifier.
-            gh issue create -R FurDra64/wine --title "$TITLE" --label upstream-conflict --body "$BODY" 2>/dev/null || \
-            gh pr create -R FurDra64/wine --base master --head "$CONFLICT_BRANCH" --title "$TITLE" --body "$BODY" || true
+            # Fall back to a pull request if issue creation fails.
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label upstream-conflict --body "$BODY" 2>/dev/null || \
+            gh pr create -R "$GITHUB_REPOSITORY" --base master --head "$CONFLICT_BRANCH" --title "$TITLE" --body "$BODY" || true
           fi
 
       - name: Upload log
