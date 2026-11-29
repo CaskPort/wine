@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Diagnostic probe for #25 / #48 (diagnostic only, not a product test).
 # Verifies, on a #48-applied WoW64 build, that the synthetic Steam virtual
-# controller (vid 0x28de / pid 0x11ff, devnode present) is enumerated by
-# winebus when PROTON_NO_STEAMINPUT is unset, and excluded only when =1.
-# A normal pad must be deferred in both conditions (negative control).
+# controller (vid 0x28de / pid 0x11ff, devnode /dev/input/event0) reaches the
+# winebus startup-scan filter and branches by PROTON_NO_STEAMINPUT:
+# detected when unset, ignored only when =1. A normal pad
+# (/dev/input/event1) must reach the defer branch in both conditions
+# (negative control).
+# Scope: this is a startup-scan filter control only. The TRACE lines fire
+# before evdev creation, so they are NOT enumeration-completion logs, and
+# post-startup hotplug is a separate result.
 # Usage: run-steaminput-probe.sh <install-root> <logs-dir>
 set -euo pipefail
 install=$1
@@ -17,6 +22,14 @@ if ! command -v umockdev-run >/dev/null; then
     exit 77
 fi
 
+# The packaged tree is $STAGE/usr at the tar root, so wine lives in bin/.
+wine="$install/bin/wine"
+server="$install/bin/wineserver"
+[[ -x $wine && -x $server ]] || {
+    echo "STEAMINPUT_PROBE status=SETUP_FAIL reason=wine binaries missing under $install/bin"
+    exit 1
+}
+
 # 0. Fixture pre-check: both event nodes visible via libudev with the
 # PRODUCT lines winebus uses to fill desc.vid/desc.pid.
 umockdev-run --device "$fixture" -- python3 "$root/probe-steaminput-fixture.py" 2>&1 | tee "$logs/fixture-precheck.log"
@@ -29,37 +42,50 @@ run_one() {
     timeout --kill-after=10s 90s env -u DISPLAY \
         WINEDEBUG=+winebus WINEDLLOVERRIDES='mscoree,mshtml=' WINEPREFIX="$prefix" "$@" \
         umockdev-run --device "$fixture" -- \
-        "$install/usr/bin/wine" cmd /d /c ver >"$logs/wine-$tag.log" 2>&1 || true
-    WINEPREFIX="$prefix" timeout --kill-after=5s 30s "$install/usr/bin/wineserver" -k >/dev/null 2>&1 || true
+        "$wine" cmd /d /c ver >"$logs/wine-$tag.log" 2>&1 || true
+    WINEPREFIX="$prefix" timeout --kill-after=5s 30s "$server" -k >/dev/null 2>&1 || true
 }
 
 run_one unset env -u PROTON_NO_STEAMINPUT
 run_one set env PROTON_NO_STEAMINPUT=1
 
 count() { grep -c -F "$1" "$2" || true; }
-detected_unset=$(count 'detected steam input virtual controller' "$logs/wine-unset.log")
-ignoring_unset=$(count 'ignoring steam input virtual controller' "$logs/wine-unset.log")
-deferring_unset=$(count 'deferring' "$logs/wine-unset.log")
-detected_set=$(count 'detected steam input virtual controller' "$logs/wine-set.log")
-ignoring_set=$(count 'ignoring steam input virtual controller' "$logs/wine-set.log")
-deferring_set=$(count 'deferring' "$logs/wine-set.log")
+# Each TRACE line carries its devnode, so tie every verdict to the fixture node.
+detected_unset=$(count 'evdev /dev/input/event0: detected steam input virtual controller' "$logs/wine-unset.log")
+ignoring_unset=$(count 'evdev /dev/input/event0: ignoring steam input virtual controller' "$logs/wine-unset.log")
+deferring_unset=$(count 'evdev /dev/input/event1: deferring' "$logs/wine-unset.log")
+detected_set=$(count 'evdev /dev/input/event0: detected steam input virtual controller' "$logs/wine-set.log")
+ignoring_set=$(count 'evdev /dev/input/event0: ignoring steam input virtual controller' "$logs/wine-set.log")
+deferring_set=$(count 'evdev /dev/input/event1: deferring' "$logs/wine-set.log")
+winebus_unset=$(count 'trace:winebus' "$logs/wine-unset.log")
+winebus_set=$(count 'trace:winebus' "$logs/wine-set.log")
 
-printf 'unset: detected=%s ignoring=%s deferring=%s\n' "$detected_unset" "$ignoring_unset" "$deferring_unset"
-printf 'set:   detected=%s ignoring=%s deferring=%s\n' "$detected_set" "$ignoring_set" "$deferring_set"
+printf 'unset: detected(event0)=%s ignoring(event0)=%s deferring(event1)=%s winebus_lines=%s\n' \
+    "$detected_unset" "$ignoring_unset" "$deferring_unset" "$winebus_unset"
+printf 'set:   detected(event0)=%s ignoring(event0)=%s deferring(event1)=%s winebus_lines=%s\n' \
+    "$detected_set" "$ignoring_set" "$deferring_set" "$winebus_set"
 grep -h -F -e 'detected steam input virtual controller' -e 'ignoring steam input virtual controller' -e 'deferring' \
     "$logs/wine-unset.log" "$logs/wine-set.log" | sort | uniq -c | tee "$logs/verdict-lines.log" || true
 
+# A Wine run that produced no winebus output at all is a setup failure,
+# not a verdict about the filter.
+if (( winebus_unset == 0 || winebus_set == 0 )); then
+    echo 'STEAMINPUT_PROBE status=SETUP_FAIL reason=wine produced no winebus output (startup failure, not a filter verdict)'
+    exit 1
+fi
+
 ok=1
-(( detected_unset >= 1 )) || { echo 'FAIL: unset run did not detect the Steam virtual controller'; ok=0; }
-(( ignoring_unset == 0 )) || { echo 'FAIL: unset run ignored the Steam virtual controller'; ok=0; }
-(( ignoring_set >= 1 )) || { echo 'FAIL: =1 run did not ignore the Steam virtual controller'; ok=0; }
-(( detected_set == 0 )) || { echo 'FAIL: =1 run still detected the Steam virtual controller'; ok=0; }
-(( deferring_unset >= 1 )) || { echo 'FAIL: normal pad was not deferred in the unset run'; ok=0; }
-(( deferring_set >= 1 )) || { echo 'FAIL: normal pad was not deferred in the =1 run'; ok=0; }
+(( detected_unset >= 1 )) || { echo 'FAIL: unset run did not detect the Steam virtual controller (event0)'; ok=0; }
+(( ignoring_unset == 0 )) || { echo 'FAIL: unset run ignored the Steam virtual controller (event0)'; ok=0; }
+(( ignoring_set >= 1 )) || { echo 'FAIL: =1 run did not ignore the Steam virtual controller (event0)'; ok=0; }
+(( detected_set == 0 )) || { echo 'FAIL: =1 run still detected the Steam virtual controller (event0)'; ok=0; }
+(( deferring_unset >= 1 )) || { echo 'FAIL: normal pad was not deferred in the unset run (event1)'; ok=0; }
+(( deferring_set >= 1 )) || { echo 'FAIL: normal pad was not deferred in the =1 run (event1)'; ok=0; }
 
 if (( ok )); then
-    echo 'STEAMINPUT_PROBE status=PASS unset=detected set=ignored defer_both=1'
+    echo 'STEAMINPUT_PROBE status=PASS scope=startup-scan-filter-control unset=detected(event0) set=ignored(event0) defer_both=1(event1)'
+    echo 'Scope note: this proves the startup-scan filter branches by setting; it is NOT enumeration completion, and post-startup hotplug is a separate result.'
     exit 0
 fi
-echo 'STEAMINPUT_PROBE status=FAIL (see counts above; Wine enumeration was not proven)'
+echo 'STEAMINPUT_PROBE status=FAIL (see counts above; filter did not branch as expected)'
 exit 1
