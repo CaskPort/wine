@@ -44,7 +44,7 @@ index a7eae16abd2f457bf669533adb12238b1dcd22a9..cebed5101d7f914b7b819b6cc23b0013
  static void wl_seat_handle_name(void *data, struct wl_seat *seat, const char *name)
 diff --git a/dlls/winewayland.drv/wayland_touch.c b/dlls/winewayland.drv/wayland_touch.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..e9a57f757389f1c026053e372d80baac79699880
+index 0000000000000000000000000000000000000000..78dab00daf76d5b92cedb7e196b0eb0e7e121a4e
 --- /dev/null
 +++ b/dlls/winewayland.drv/wayland_touch.c
 @@ -0,0 +1,245 @@
@@ -225,7 +225,7 @@ index 0000000000000000000000000000000000000000..e9a57f757389f1c026053e372d80baac
 +    point->xy = map_point_vscreen(touch_x, touch_y);
 +    wayland_win_data_release(data);
 +
-+    if (old_xy != point->xy) return;
++    if (old_xy == point->xy) return;
 +
 +    TRACE("hwnd=%p pos=(%lf,%lf)\n", point->focused_hwnd, touch_x, touch_y);
 +
