@@ -79,6 +79,10 @@ jobs:
           echo '--- preferences ---'
           cat /etc/apt/preferences 2>/dev/null || true
           ls /etc/apt/preferences.d 2>/dev/null || true
+          echo '--- simulate with resolver debug ---'
+          apt-get install -y --no-install-recommends -s \
+            -o Debug::pkgProblemResolver=yes \
+            libglib2.0-dev libglib2.0-dev:i386 2>&1 | tail -40 || true
 
       - name: Install build dependencies
         shell: bash
