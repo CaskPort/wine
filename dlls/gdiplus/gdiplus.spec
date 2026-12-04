@@ -246,7 +246,7 @@
 246 stdcall GdipGetDpiX(ptr ptr)
 247 stdcall GdipGetDpiY(ptr ptr)
 248 stdcall GdipGetEmHeight(ptr long ptr)
-249 stub GdipGetEncoderParameterList
+249 stdcall GdipGetEncoderParameterList(ptr ptr long ptr)
 250 stdcall GdipGetEncoderParameterListSize(ptr ptr ptr)
 251 stdcall GdipGetFamily(ptr ptr)
 252 stdcall GdipGetFamilyName(ptr ptr long)
@@ -557,7 +557,7 @@
 557 stdcall GdipSetPenMode(ptr long)
 558 stdcall GdipSetPenStartCap(ptr long)
 559 stdcall GdipSetPenTransform(ptr ptr)
-560 stub GdipSetPenUnit
+560 stdcall GdipSetPenUnit(ptr long)
 561 stdcall GdipSetPenWidth(ptr float)
 562 stdcall GdipSetPixelOffsetMode(ptr long)
 563 stdcall GdipSetPropertyItem(ptr ptr)

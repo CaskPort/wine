@@ -42,6 +42,7 @@ struct d3dkmt_object
     void               *runtime;        /* client runtime data */
     data_size_t         runtime_size;   /* size of client runtime data */
     struct fd          *fd;             /* fd object for unix fds */
+    struct fd_desc      fd_desc;        /* host specific fd metadata */
 };
 
 static void d3dkmt_object_dump( struct object *obj, int verbose );
@@ -105,6 +106,7 @@ struct d3dkmt_sync
 };
 
 static void d3dkmt_sync_dump( struct object *obj, int verbose );
+static struct fd *d3dkmt_sync_get_fd( struct object *obj );
 static void d3dkmt_sync_destroy( struct object *obj );
 
 static const struct object_ops d3dkmt_sync_ops =
@@ -112,6 +114,7 @@ static const struct object_ops d3dkmt_sync_ops =
     .size    = sizeof(struct d3dkmt_sync),
     .type    = &no_type,
     .dump    = d3dkmt_sync_dump,
+    .get_fd  = d3dkmt_sync_get_fd,
     .destroy = d3dkmt_sync_destroy,
 };
 
@@ -489,6 +492,17 @@ static void d3dkmt_sync_dump( struct object *obj, int verbose )
     fprintf( stderr, "d3dkmt sync global=%#x\n", sync->base.global );
 }
 
+static struct fd *d3dkmt_sync_get_fd( struct object *obj )
+{
+    struct d3dkmt_sync *sync = (struct d3dkmt_sync *)obj;
+    assert( obj->ops == &d3dkmt_sync_ops );
+
+    if (sync->base.fd) return (struct fd *)grab_object( sync->base.fd );
+
+    set_error( STATUS_NO_SUCH_FILE );
+    return NULL;
+}
+
 static void d3dkmt_sync_destroy( struct object *obj )
 {
     struct d3dkmt_sync *sync = (struct d3dkmt_sync *)obj;
@@ -603,6 +617,7 @@ DECL_HANDLER(d3dkmt_object_create)
         set_fd_user( fd, &d3dkmt_fd_ops, &object->obj );
         object->fd = (struct fd *)grab_object( fd );
     }
+    object->fd_desc = req->fd_desc;
 
     reply->handle = alloc_handle( current->process, object, STANDARD_RIGHTS_ALL, OBJ_INHERIT );
     reply->global = object->global;
@@ -665,6 +680,7 @@ DECL_HANDLER(d3dkmt_object_open)
     {
         reply->handle = handle;
         reply->global = object->global;
+        reply->fd_desc = object->fd_desc;
         reply->runtime_size = object->runtime_size;
         if (runtime_size) set_reply_data( object->runtime, object->runtime_size );
     }
