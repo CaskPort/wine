@@ -1,5 +1,5 @@
 diff --git a/dlls/combase/apartment.c b/dlls/combase/apartment.c
-index 85e06a6fd57f3c6553a38f13d777f2e7c76beb1a..ce1fc72ba1a0cd78d619684a72950045e73027fb 100644
+index 85e06a6fd57..ce1fc72ba1a 100644
 --- a/dlls/combase/apartment.c
 +++ b/dlls/combase/apartment.c
 @@ -719,7 +719,7 @@ static BOOL get_object_dll_path(const struct class_reg_data *regdata, WCHAR *dst
@@ -12,7 +12,7 @@ index 85e06a6fd57f3c6553a38f13d777f2e7c76beb1a..ce1fc72ba1a0cd78d619684a72950045
              if (keytype == REG_EXPAND_SZ)
              {
 diff --git a/dlls/kernel32/heap.c b/dlls/kernel32/heap.c
-index 1ec2f5cce0da746fb5b0ed15b246813071a72218..2738f233fcbcefc81fe3662909bc88a1c4ca223c 100644
+index 1ec2f5cce0d..2738f233fcb 100644
 --- a/dlls/kernel32/heap.c
 +++ b/dlls/kernel32/heap.c
 @@ -41,6 +41,21 @@
@@ -65,7 +65,7 @@ index 1ec2f5cce0da746fb5b0ed15b246813071a72218..2738f233fcbcefc81fe3662909bc88a1
          if (lpBuffer->dwTotalPhys > MAXLONG) lpBuffer->dwTotalPhys = MAXLONG;
          if (lpBuffer->dwAvailPhys > MAXLONG) lpBuffer->dwAvailPhys = MAXLONG;
 diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
-index .. 100644
+index 470565487db..2a3826e4fd4 100644
 --- a/dlls/kernel32/kernel32.spec
 +++ b/dlls/kernel32/kernel32.spec
 @@ -624,7 +624,7 @@
@@ -87,7 +87,7 @@ index .. 100644
  @ stdcall GetPackagePathByFullName(wstr ptr wstr) kernelbase.GetPackagePathByFullName
  @ stdcall -import GetPhysicallyInstalledSystemMemory(ptr)
  @ stdcall -import GetPriorityClass(long)
-@@ -1175,8 +1176,8 @@
+@@ -1176,8 +1177,8 @@
  @ stdcall -import PeekConsoleInputW(ptr ptr long ptr)
  @ stdcall -import PeekNamedPipe(long ptr long ptr ptr ptr)
  @ stdcall -import PostQueuedCompletionStatus(long long ptr ptr)
@@ -97,26 +97,8 @@ index .. 100644
  @ stdcall PowerClearRequest(long long)
  @ stdcall PowerCreateRequest(ptr)
  @ stdcall PowerSetRequest(long long)
-@@ -1546,7 +1547,7 @@
- @ stdcall -import SwitchToThread()
- @ stdcall -import SystemTimeToFileTime(ptr ptr)
- @ stdcall -import SystemTimeToTzSpecificLocalTime (ptr ptr ptr)
--# @ stub SystemTimeToTzSpecificLocalTimeEx
-+@ stdcall -import SystemTimeToTzSpecificLocalTimeEx(ptr ptr ptr)
- @ stdcall TerminateJobObject(long long)
- @ stdcall -import TerminateProcess(long long)
- @ stdcall -import TerminateThread(long long)
-@@ -1569,7 +1570,7 @@
- @ stdcall TryEnterCriticalSection(ptr) NTDLL.RtlTryEnterCriticalSection
- @ stdcall -import TrySubmitThreadpoolCallback(ptr ptr ptr)
- @ stdcall -import TzSpecificLocalTimeToSystemTime(ptr ptr ptr)
--# @ stub TzSpecificLocalTimeToSystemTimeEx
-+@ stdcall -import TzSpecificLocalTimeToSystemTimeEx(ptr ptr ptr)
- # @ stub -arch=x86_64 uaw_lstrcmpW
- # @ stub -arch=x86_64 uaw_lstrcmpiW
- # @ stub -arch=x86_64 uaw_lstrlenW
 diff --git a/dlls/kernel32/tests/file.c b/dlls/kernel32/tests/file.c
-index 877f9e99cab9a347280b9626d9c19d03ce179ae4..6437ed992ba181633769de6fbb51b9b25becf275 100644
+index 877f9e99cab..6437ed992ba 100644
 --- a/dlls/kernel32/tests/file.c
 +++ b/dlls/kernel32/tests/file.c
 @@ -2756,8 +2756,12 @@ static void test_FindFirstFileA(void)
@@ -168,7 +150,7 @@ index 877f9e99cab9a347280b9626d9c19d03ce179ae4..6437ed992ba181633769de6fbb51b9b2
  
  static void test_FindNextFileA(void)
 diff --git a/dlls/kernel32/tests/loader.c b/dlls/kernel32/tests/loader.c
-index ea867236a5788dc98c4be7838da812eb19829e3f..c7f6e65e43c3fca246f6ec01cabff34d06022ea3 100644
+index 09607f7f383..d85117f389f 100644
 --- a/dlls/kernel32/tests/loader.c
 +++ b/dlls/kernel32/tests/loader.c
 @@ -55,6 +55,7 @@ static NTSTATUS (WINAPI *pNtTerminateProcess)(HANDLE, DWORD);
@@ -180,7 +162,7 @@ index ea867236a5788dc98c4be7838da812eb19829e3f..c7f6e65e43c3fca246f6ec01cabff34d
  static NTSTATUS (WINAPI *pLdrUnloadDll)(HMODULE);
  static void (WINAPI *pRtlInitUnicodeString)(PUNICODE_STRING,LPCWSTR);
 diff --git a/dlls/kernel32/tests/module.c b/dlls/kernel32/tests/module.c
-index f548fdec3169f518d2c7c1bf204b2a09c885e2d0..2f8f4b348e351b8a68cd18c06cf8c51e521cccbc 100644
+index f548fdec316..2f8f4b348e3 100644
 --- a/dlls/kernel32/tests/module.c
 +++ b/dlls/kernel32/tests/module.c
 @@ -1807,7 +1807,10 @@ static void test_tls_links(void)
@@ -221,132 +203,8 @@ index f548fdec3169f518d2c7c1bf204b2a09c885e2d0..2f8f4b348e351b8a68cd18c06cf8c51e
      ok(!!thread_teb->ThreadLocalStoragePointer, "got NULL.\n");
      ok(!teb->TlsLinks.Flink, "got %p.\n", teb->TlsLinks.Flink);
      ok(!teb->TlsLinks.Blink, "got %p.\n", teb->TlsLinks.Blink);
-diff --git a/dlls/kernel32/tests/time.c b/dlls/kernel32/tests/time.c
-index .. 100644
---- a/dlls/kernel32/tests/time.c
-+++ b/dlls/kernel32/tests/time.c
-@@ -26,6 +26,8 @@
- 
- static BOOL (WINAPI *pTzSpecificLocalTimeToSystemTime)(LPTIME_ZONE_INFORMATION, LPSYSTEMTIME, LPSYSTEMTIME);
- static BOOL (WINAPI *pSystemTimeToTzSpecificLocalTime)(LPTIME_ZONE_INFORMATION, LPSYSTEMTIME, LPSYSTEMTIME);
-+static BOOL (WINAPI *pSystemTimeToTzSpecificLocalTimeEx)(const DYNAMIC_TIME_ZONE_INFORMATION *, const SYSTEMTIME *, SYSTEMTIME *);
-+static BOOL (WINAPI *pTzSpecificLocalTimeToSystemTimeEx)(const DYNAMIC_TIME_ZONE_INFORMATION *, const SYSTEMTIME *, SYSTEMTIME *);
- static BOOL (WINAPI *pGetSystemTimes)(LPFILETIME, LPFILETIME, LPFILETIME);
- static int (WINAPI *pGetCalendarInfoA)(LCID,CALID,CALTYPE,LPSTR,int,LPDWORD);
- static int (WINAPI *pGetCalendarInfoW)(LCID,CALID,CALTYPE,LPWSTR,int,LPDWORD);
-@@ -639,6 +641,93 @@
-     }        
- }
- 
-+static void test_TzSpecificLocalTimeEx(void)
-+{
-+    static const SYSTEMTIME times[] =
-+    {
-+        { 2010, 1, 2, 5, 12, 0, 0, 0 },
-+        { 2010, 7, 0, 4, 12, 0, 0, 0 },
-+        { 2024, 1, 5, 12, 12, 30, 15, 0 },
-+        { 2024, 7, 1, 15, 12, 30, 15, 0 },
-+    };
-+    DYNAMIC_TIME_ZONE_INFORMATION dtzi;
-+    TIME_ZONE_INFORMATION tzi;
-+    SYSTEMTIME utc, expect, systime;
-+    WCHAR curr_tz_name[256];
-+    DWORD id;
-+    BOOL ret;
-+    unsigned int i, tzindex;
-+
-+    if (!pSystemTimeToTzSpecificLocalTimeEx || !pTzSpecificLocalTimeToSystemTimeEx)
-+    {
-+        win_skip( "SystemTimeToTzSpecificLocalTimeEx not available.\n" );
-+        return;
-+    }
-+    if (!pGetDynamicTimeZoneInformation || !pGetTimeZoneInformationForYear ||
-+        !pSystemTimeToTzSpecificLocalTime)
-+    {
-+        win_skip( "time zone functions not available.\n" );
-+        return;
-+    }
-+
-+    id = pGetDynamicTimeZoneInformation( &dtzi );
-+    ok( id != TIME_ZONE_ID_INVALID, "got error %lu.\n", GetLastError() );
-+    wcscpy( curr_tz_name, dtzi.TimeZoneKeyName );
-+
-+    for (tzindex = 0; !EnumDynamicTimeZoneInformation( tzindex, &dtzi ); ++tzindex)
-+    {
-+        for (i = 0; i < ARRAY_SIZE(times); i++)
-+        {
-+            winetest_push_context("test %u", i);
-+            utc = times[i];
-+
-+            ret = pGetTimeZoneInformationForYear( utc.wYear, &dtzi, &tzi );
-+            ok( ret, "got error %lu\n", GetLastError() );
-+
-+            memset( &expect, 0xcc, sizeof(expect) );
-+            ret = pSystemTimeToTzSpecificLocalTime( &tzi, &utc, &expect );
-+            ok( ret, "got error %lu\n", GetLastError() );
-+
-+            memset( &systime, 0xcc, sizeof(systime) );
-+            ret = pSystemTimeToTzSpecificLocalTimeEx( &dtzi, &utc, &systime );
-+            ok( ret, "got error %lu\n", GetLastError() );
-+            ok( !memcmp( &systime, &expect, sizeof(systime) ),
-+                "got %04u-%02u-%02u %02u:%02u:%02u, expected %04u-%02u-%02u %02u:%02u:%02u\n",
-+                systime.wYear, systime.wMonth, systime.wDay, systime.wHour, systime.wMinute, systime.wSecond,
-+                expect.wYear, expect.wMonth, expect.wDay, expect.wHour, expect.wMinute, expect.wSecond );
-+
-+            if (!wcscmp( curr_tz_name, dtzi.TimeZoneKeyName ))
-+            {
-+                /* NULL means the current time zone, which is what dtzi describes. */
-+                memset( &systime, 0xcc, sizeof(systime) );
-+                ret = pSystemTimeToTzSpecificLocalTimeEx( NULL, &utc, &systime );
-+                ok( ret, "got error %lu\n", GetLastError() );
-+                ok( !memcmp( &systime, &expect, sizeof(systime) ),
-+                    "got %04u-%02u-%02u %02u:%02u:%02u, expected %04u-%02u-%02u %02u:%02u:%02u\n",
-+                    systime.wYear, systime.wMonth, systime.wDay, systime.wHour, systime.wMinute, systime.wSecond,
-+                    expect.wYear, expect.wMonth, expect.wDay, expect.wHour, expect.wMinute, expect.wSecond );
-+            }
-+            memset( &systime, 0xcc, sizeof(systime) );
-+            ret = pTzSpecificLocalTimeToSystemTimeEx( &dtzi, &expect, &systime );
-+            ok( ret, "got error %lu\n", GetLastError() );
-+            ok( !memcmp( &systime, &utc, sizeof(systime) ), "got %04u-%02u-%02u %02u:%02u:%02u\n", systime.wYear,
-+                systime.wMonth, systime.wDay, systime.wHour, systime.wMinute, systime.wSecond );
-+            winetest_pop_context();
-+        }
-+    }
-+
-+    /* Invalid time */
-+    utc = times[0];
-+    utc.wMonth = 13;
-+    SetLastError( 0xdeadbeef );
-+    ret = pSystemTimeToTzSpecificLocalTimeEx( &dtzi, &utc, &systime );
-+    ok( !ret, "SystemTimeToTzSpecificLocalTimeEx succeeded with invalid time\n" );
-+    ok( GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu.\n", GetLastError() );
-+    SetLastError( 0xdeadbeef );
-+    ret = pTzSpecificLocalTimeToSystemTimeEx( &dtzi, &utc, &systime );
-+    ok( GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu.\n", GetLastError() );
-+}
-+
- static void test_FileTimeToDosDateTime(void)
- {
-     FILETIME ft = { 0 };
-@@ -1204,6 +1293,8 @@
-     HMODULE hntdll = GetModuleHandleA("ntdll");
-     pTzSpecificLocalTimeToSystemTime = (void *)GetProcAddress(hKernel, "TzSpecificLocalTimeToSystemTime");
-     pSystemTimeToTzSpecificLocalTime = (void *)GetProcAddress( hKernel, "SystemTimeToTzSpecificLocalTime");
-+    pSystemTimeToTzSpecificLocalTimeEx = (void *)GetProcAddress( hKernel, "SystemTimeToTzSpecificLocalTimeEx");
-+    pTzSpecificLocalTimeToSystemTimeEx = (void *)GetProcAddress( hKernel, "TzSpecificLocalTimeToSystemTimeEx");
-     pGetSystemTimes = (void *)GetProcAddress( hKernel, "GetSystemTimes");
-     pGetCalendarInfoA = (void *)GetProcAddress(hKernel, "GetCalendarInfoA");
-     pGetCalendarInfoW = (void *)GetProcAddress(hKernel, "GetCalendarInfoW");
-@@ -1220,6 +1311,7 @@
-     test_FileTimeToSystemTime();
-     test_FileTimeToLocalFileTime();
-     test_TzSpecificLocalTimeToSystemTime();
-+    test_TzSpecificLocalTimeEx();
-     test_GetSystemTimes();
-     test_FileTimeToDosDateTime();
-     test_GetCalendarInfo();
 diff --git a/dlls/kernel32/tests/version.c b/dlls/kernel32/tests/version.c
-index c0043be93338a708b2840238b3250ed8979787cb..aa4993280f842e95e924e1950b152e03128c4058 100644
+index c0043be9333..aa4993280f8 100644
 --- a/dlls/kernel32/tests/version.c
 +++ b/dlls/kernel32/tests/version.c
 @@ -25,6 +25,8 @@
@@ -597,7 +455,7 @@ index c0043be93338a708b2840238b3250ed8979787cb..aa4993280f842e95e924e1950b152e03
 +    test_package_info();
  }
 diff --git a/dlls/kernel32/virtual.c b/dlls/kernel32/virtual.c
-index bc72ff17b3fe309fb4f97829de77f79dd072e1d4..3a3496de944c333564537448de2d05bf736ad9be 100644
+index bc72ff17b3f..3a3496de944 100644
 --- a/dlls/kernel32/virtual.c
 +++ b/dlls/kernel32/virtual.c
 @@ -34,6 +34,7 @@
@@ -662,7 +520,7 @@ index bc72ff17b3fe309fb4f97829de77f79dd072e1d4..3a3496de944c333564537448de2d05bf
  /***********************************************************************
   *           lstrcpyW   (KERNEL32.@)
 diff --git a/dlls/kernelbase/console.c b/dlls/kernelbase/console.c
-index 8f9fa585ffcbc90d76978bcfa5f6469a6e0ca5d8..82f390ea250a2cbe95dc803800b2d765db8ad9d2 100644
+index 8f9fa585ffc..82f390ea250 100644
 --- a/dlls/kernelbase/console.c
 +++ b/dlls/kernelbase/console.c
 @@ -1080,6 +1080,14 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetConsoleScreenBufferInfoEx( HANDLE handle,
@@ -681,7 +539,7 @@ index 8f9fa585ffcbc90d76978bcfa5f6469a6e0ca5d8..82f390ea250a2cbe95dc803800b2d765
   *	GetConsoleTitleA   (kernelbase.@)
   */
 diff --git a/dlls/kernelbase/debug.c b/dlls/kernelbase/debug.c
-index 07f64bdec8b9bbd02e46ec2084618aab1c833a63..b049497422e5ccf7ad2ae615987b010ef761a6cc 100644
+index 07f64bdec8b..b049497422e 100644
 --- a/dlls/kernelbase/debug.c
 +++ b/dlls/kernelbase/debug.c
 @@ -576,7 +576,7 @@ static BOOL start_debugger( EXCEPTION_POINTERS *epointers, HANDLE event )
@@ -713,7 +571,7 @@ index 07f64bdec8b9bbd02e46ec2084618aab1c833a63..b049497422e5ccf7ad2ae615987b010e
  
  
 diff --git a/dlls/kernelbase/kernelbase.spec b/dlls/kernelbase/kernelbase.spec
-index .. 100644
+index b4c1e9e0ae0..d00b8d55124 100644
 --- a/dlls/kernelbase/kernelbase.spec
 +++ b/dlls/kernelbase/kernelbase.spec
 @@ -476,6 +476,7 @@
@@ -733,26 +591,8 @@ index .. 100644
  @ stdcall GetPackagePathByFullName(wstr ptr wstr)
  # @ stub GetPackagePathOnVolume
  # @ stub GetPackageProperty
-@@ -1644,7 +1645,7 @@
- @ stdcall SwitchToThread()
- @ stdcall SystemTimeToFileTime(ptr ptr)
- @ stdcall SystemTimeToTzSpecificLocalTime(ptr ptr ptr)
--@ stub SystemTimeToTzSpecificLocalTimeEx
-+@ stdcall SystemTimeToTzSpecificLocalTimeEx(ptr ptr ptr)
- @ stdcall TerminateProcess(long long)
- # @ stub TerminateProcessOnMemoryExhaustion
- @ stdcall TerminateThread(long long)
-@@ -1662,7 +1663,7 @@
- @ stdcall TryEnterCriticalSection(ptr) ntdll.RtlTryEnterCriticalSection
- @ stdcall TrySubmitThreadpoolCallback(ptr ptr ptr)
- @ stdcall TzSpecificLocalTimeToSystemTime(ptr ptr ptr)
--@ stub TzSpecificLocalTimeToSystemTimeEx
-+@ stdcall TzSpecificLocalTimeToSystemTimeEx(ptr ptr ptr)
- @ stdcall UnhandledExceptionFilter(ptr)
- @ stdcall UnlockFile(long long long long long)
- @ stdcall UnlockFileEx(long long long long ptr)
 diff --git a/dlls/kernelbase/loader.c b/dlls/kernelbase/loader.c
-index 6c6f1f31881b3d78c20244e4839f0e944cf8e890..39dda002594f1f5c91e9e3e72cdc8772c7254505 100644
+index 6c6f1f31881..39dda002594 100644
 --- a/dlls/kernelbase/loader.c
 +++ b/dlls/kernelbase/loader.c
 @@ -304,7 +304,7 @@ DWORD WINAPI DECLSPEC_HOTPATCH GetModuleFileNameW( HMODULE module, LPWSTR filena
@@ -780,10 +620,10 @@ index 6c6f1f31881b3d78c20244e4839f0e944cf8e890..39dda002594f1f5c91e9e3e72cdc8772
      if (str.Length && str.Buffer[str.Length/sizeof(WCHAR) - 1] != ' ') return load_library( &str, flags );
  
 diff --git a/dlls/kernelbase/locale.c b/dlls/kernelbase/locale.c
-index .. 100644
+index 5486b58f257..76a4ee723a3 100644
 --- a/dlls/kernelbase/locale.c
 +++ b/dlls/kernelbase/locale.c
-@@ -6084,6 +6084,19 @@
+@@ -6094,6 +6094,19 @@ INT WINAPI DECLSPEC_HOTPATCH GetLocaleInfoA( LCID lcid, LCTYPE lctype, char *buf
      return ret;
  }
  
@@ -803,7 +643,7 @@ index .. 100644
  
  /******************************************************************************
   *	GetLocaleInfoW   (kernelbase.@)
-@@ -6092,6 +6105,8 @@
+@@ -6102,6 +6115,8 @@ INT WINAPI DECLSPEC_HOTPATCH GetLocaleInfoW( LCID lcid, LCTYPE lctype, WCHAR *bu
  {
      const NLS_LOCALE_DATA *locale;
  
@@ -812,10 +652,11 @@ index .. 100644
      if (len < 0 || (len && !buffer))
      {
          SetLastError( ERROR_INVALID_PARAMETER );
-@@ -7368,6 +7383,25 @@
+@@ -7560,6 +7575,25 @@ BOOL WINAPI DECLSPEC_HOTPATCH SystemTimeToTzSpecificLocalTimeEx( const DYNAMIC_T
+ }
  
  
- /***********************************************************************
++/***********************************************************************
 + *	SystemTimeToTzSpecificLocalTimeEx   (kernelbase.@)
 + */
 +BOOL WINAPI DECLSPEC_HOTPATCH SystemTimeToTzSpecificLocalTimeEx( const DYNAMIC_TIME_ZONE_INFORMATION *info,
@@ -834,11 +675,10 @@ index .. 100644
 +}
 +
 +
-+/***********************************************************************
+ /***********************************************************************
   *	TzSpecificLocalTimeToSystemTime   (kernelbase.@)
   */
- BOOL WINAPI DECLSPEC_HOTPATCH TzSpecificLocalTimeToSystemTime( const TIME_ZONE_INFORMATION *info,
-@@ -7402,6 +7436,25 @@
+@@ -7620,6 +7654,25 @@ BOOL WINAPI DECLSPEC_HOTPATCH TzSpecificLocalTimeToSystemTimeEx( const DYNAMIC_T
  }
  
  
@@ -865,7 +705,7 @@ index .. 100644
   *	VerLanguageNameA   (kernelbase.@)
   */
 diff --git a/dlls/kernelbase/memory.c b/dlls/kernelbase/memory.c
-index 2ce2dcad30edda1d2e13ff6453642d7ecbb1ab2d..97e6bf5c2b2cf543b6eb7af3ba7bc5829524096f 100644
+index 2ce2dcad30e..97e6bf5c2b2 100644
 --- a/dlls/kernelbase/memory.c
 +++ b/dlls/kernelbase/memory.c
 @@ -129,11 +129,17 @@ BOOL WINAPI DECLSPEC_HOTPATCH FlushViewOfFile( const void *base, SIZE_T size )
@@ -917,7 +757,7 @@ index 2ce2dcad30edda1d2e13ff6453642d7ecbb1ab2d..97e6bf5c2b2cf543b6eb7af3ba7bc582
  /***********************************************************************
   *          GetLargePageMinimum   (kernelbase.@)
 diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
-index c58e9776b5bbf20668a1c47dccd021767d752c42..925108c426c1942a4bb6b17f48dd8454822a1158 100644
+index 22ca5bac61d..b705a146bda 100644
 --- a/dlls/kernelbase/process.c
 +++ b/dlls/kernelbase/process.c
 @@ -25,6 +25,7 @@
@@ -1263,7 +1103,7 @@ index c58e9776b5bbf20668a1c47dccd021767d752c42..925108c426c1942a4bb6b17f48dd8454
      return set_ntstatus( status );
  }
  
-@@ -1118,6 +1395,21 @@ HANDLE WINAPI DECLSPEC_HOTPATCH OpenProcess( DWORD access, BOOL inherit, DWORD i
+@@ -1128,6 +1405,21 @@ HANDLE WINAPI DECLSPEC_HOTPATCH OpenProcess( DWORD access, BOOL inherit, DWORD i
  
      InitializeObjectAttributes( &attr, NULL, inherit ? OBJ_INHERIT : 0, 0, NULL );
  
@@ -1285,7 +1125,7 @@ index c58e9776b5bbf20668a1c47dccd021767d752c42..925108c426c1942a4bb6b17f48dd8454
      cid.UniqueProcess = ULongToHandle(id);
      cid.UniqueThread  = 0;
  
-@@ -1548,6 +1840,59 @@ LPSTR WINAPI DECLSPEC_HOTPATCH GetEnvironmentStringsA(void)
+@@ -1558,6 +1850,59 @@ LPSTR WINAPI DECLSPEC_HOTPATCH GetEnvironmentStringsA(void)
      return ret;
  }
  
@@ -1345,7 +1185,7 @@ index c58e9776b5bbf20668a1c47dccd021767d752c42..925108c426c1942a4bb6b17f48dd8454
  
  /***********************************************************************
   *           GetEnvironmentStringsW   (kernelbase.@)
-@@ -1560,7 +1905,10 @@ LPWSTR WINAPI DECLSPEC_HOTPATCH GetEnvironmentStringsW(void)
+@@ -1570,7 +1915,10 @@ LPWSTR WINAPI DECLSPEC_HOTPATCH GetEnvironmentStringsW(void)
      RtlAcquirePebLock();
      len = get_env_length( NtCurrentTeb()->Peb->ProcessParameters->Environment ) * sizeof(WCHAR);
      if ((ret = HeapAlloc( GetProcessHeap(), 0, len )))
@@ -1357,7 +1197,7 @@ index c58e9776b5bbf20668a1c47dccd021767d752c42..925108c426c1942a4bb6b17f48dd8454
      return ret;
  }
 diff --git a/dlls/kernelbase/registry.c b/dlls/kernelbase/registry.c
-index 6393cfd6874c742db71c2302894af712b8ab652d..3964c74af49d7baad2b4408ede48a3650601f151 100644
+index 6393cfd6874..3964c74af49 100644
 --- a/dlls/kernelbase/registry.c
 +++ b/dlls/kernelbase/registry.c
 @@ -110,20 +110,15 @@ static BOOL is_classes_root( const UNICODE_STRING *name )
@@ -1463,7 +1303,7 @@ index 6393cfd6874c742db71c2302894af712b8ab652d..3964c74af49d7baad2b4408ede48a365
  }
  
 diff --git a/dlls/kernelbase/sync.c b/dlls/kernelbase/sync.c
-index 94f846eeb53cb1d0aee5c0eb92ee04ca75e49528..0aef8557bab629f2098eaea761ed37ce13084b20 100644
+index 94f846eeb53..0aef8557bab 100644
 --- a/dlls/kernelbase/sync.c
 +++ b/dlls/kernelbase/sync.c
 @@ -341,7 +341,11 @@ DWORD WINAPI DECLSPEC_HOTPATCH SignalObjectAndWait( HANDLE signal, HANDLE wait,
@@ -1488,7 +1328,7 @@ index 94f846eeb53cb1d0aee5c0eb92ee04ca75e49528..0aef8557bab629f2098eaea761ed37ce
      if (!is_version_nt()) access = MUTEX_ALL_ACCESS;
  
 diff --git a/dlls/kernelbase/version.c b/dlls/kernelbase/version.c
-index 809577afcfc8154040a41825304d7775541e86f0..b881038f7d806c05166ff1dbd8b3b23754480aca 100644
+index 809577afcfc..b881038f7d8 100644
 --- a/dlls/kernelbase/version.c
 +++ b/dlls/kernelbase/version.c
 @@ -36,6 +36,7 @@
@@ -1777,7 +1617,7 @@ index 809577afcfc8154040a41825304d7775541e86f0..b881038f7d806c05166ff1dbd8b3b237
 +    return ret;
 +}
 diff --git a/dlls/msvcrt/math.c b/dlls/msvcrt/math.c
-index 98d3a35a27520ddbcff69efcfb30505ff3e93dbb..8796ebc78d23687cce6da1253dd0819218050f7f 100644
+index 98d3a35a275..8796ebc78d2 100644
 --- a/dlls/msvcrt/math.c
 +++ b/dlls/msvcrt/math.c
 @@ -73,6 +73,16 @@ void msvcrt_init_math( void *module )
@@ -1798,10 +1638,10 @@ index 98d3a35a27520ddbcff69efcfb30505ff3e93dbb..8796ebc78d23687cce6da1253dd08192
      sse2_enabled = sse2_supported;
  #endif
 diff --git a/dlls/ntdll/Makefile.in b/dlls/ntdll/Makefile.in
-index 4c43b77134c075c575748dab31f56b04ce84cd54..0145ed4f03de722ca5f2cabe006c1d83e2396a6b 100644
+index 74ccea86aeb..e9a74c654c0 100644
 --- a/dlls/ntdll/Makefile.in
 +++ b/dlls/ntdll/Makefile.in
-@@ -53,6 +53,7 @@ SOURCES = \
+@@ -51,6 +51,7 @@ SOURCES = \
  	unix/debug.c \
  	unix/env.c \
  	unix/file.c \
@@ -1810,7 +1650,7 @@ index 4c43b77134c075c575748dab31f56b04ce84cd54..0145ed4f03de722ca5f2cabe006c1d83
  	unix/loadorder.c \
  	unix/process.c \
 diff --git a/dlls/ntdll/env.c b/dlls/ntdll/env.c
-index d6c5fb7c01abb8a86ba9863393129b6485a44720..f3c25e688cc2127f3df317f22d95e8dc873349f8 100644
+index d6c5fb7c01a..f3c25e688cc 100644
 --- a/dlls/ntdll/env.c
 +++ b/dlls/ntdll/env.c
 @@ -616,7 +616,7 @@ NTSTATUS WINAPI RtlCreateProcessParametersEx( RTL_USER_PROCESS_PARAMETERS **resu
@@ -1855,10 +1695,10 @@ index d6c5fb7c01abb8a86ba9863393129b6485a44720..f3c25e688cc2127f3df317f22d95e8dc
 +    return WINE_UNIX_CALL( unix___wine_set_unix_env, &params );
 +}
 diff --git a/dlls/ntdll/exception.c b/dlls/ntdll/exception.c
-index .. 100644
+index 84ad8975c1d..b24fe3dd8fc 100644
 --- a/dlls/ntdll/exception.c
 +++ b/dlls/ntdll/exception.c
-@@ -241,6 +241,20 @@
+@@ -260,6 +260,20 @@ NTSTATUS WINAPI dispatch_exception( EXCEPTION_RECORD *rec, CONTEXT *context )
      NTSTATUS status;
      DWORD i;
  
@@ -1880,7 +1720,7 @@ index .. 100644
      {
      case EXCEPTION_WINE_STUB:
 diff --git a/dlls/ntdll/heap.c b/dlls/ntdll/heap.c
-index feee54e0285bdb9523496fff0d82deeb8ef407a5..7a20b62d9194971184e9885f37be43ed53ee9780 100644
+index feee54e0285..7a20b62d919 100644
 --- a/dlls/ntdll/heap.c
 +++ b/dlls/ntdll/heap.c
 @@ -262,6 +262,9 @@ struct bin
@@ -1988,7 +1828,7 @@ index feee54e0285bdb9523496fff0d82deeb8ef407a5..7a20b62d9194971184e9885f37be43ed
          return STATUS_SUCCESS;
      }
 diff --git a/dlls/ntdll/loader.c b/dlls/ntdll/loader.c
-index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f4ee19944 100644
+index d0c21459860..5992924329e 100644
 --- a/dlls/ntdll/loader.c
 +++ b/dlls/ntdll/loader.c
 @@ -85,7 +85,7 @@ const WCHAR windows_dir[] = L"C:\\windows";
@@ -2000,7 +1840,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  
  static BOOL is_prefix_bootstrap;  /* are we bootstrapping the prefix? */
  static BOOL imports_fixup_done = FALSE;  /* set once the imports have been fixed up, before attaching them */
-@@ -144,6 +144,7 @@ typedef struct _wine_modref
+@@ -156,6 +156,7 @@ struct import_context
  
  static UINT tls_module_count = 32;     /* number of modules with TLS directory */
  static IMAGE_TLS_DIRECTORY *tls_dirs;  /* array of TLS directories */
@@ -2008,7 +1848,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  
  static RTL_CRITICAL_SECTION loader_section;
  static RTL_CRITICAL_SECTION_DEBUG critsect_debug =
-@@ -205,6 +206,21 @@ static inline BOOL contains_path( LPCWSTR name )
+@@ -213,6 +214,21 @@ static inline BOOL contains_path( LPCWSTR name )
      return ((*name && (name[1] == ':')) || wcschr(name, '/') || wcschr(name, '\\'));
  }
  
@@ -2030,7 +1870,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  #define RTL_UNLOAD_EVENT_TRACE_NUMBER 64
  
  typedef struct _RTL_UNLOAD_EVENT_TRACE
-@@ -1132,6 +1148,18 @@ void * WINAPI RtlFindExportedRoutineByName( HMODULE module, const char *name )
+@@ -1131,6 +1147,18 @@ void * WINAPI RtlFindExportedRoutineByName( HMODULE module, const char *name )
      return proc;
  }
  
@@ -2049,7 +1889,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  
  /*************************************************************************
   *		import_dll
-@@ -1170,6 +1198,18 @@ static BOOL import_dll( WINE_MODREF *wm, const IMAGE_IMPORT_DESCRIPTOR *descr, L
+@@ -1167,6 +1195,18 @@ static BOOL import_dll( WINE_MODREF *wm, const IMAGE_IMPORT_DESCRIPTOR *descr, L
          return TRUE;
      }
  
@@ -2068,7 +1908,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      status = build_import_name( wm, buffer, name, len );
      if (!status) status = load_dll( load_path, buffer, 0, &wmImp, system );
  
-@@ -1322,6 +1362,36 @@ static BOOL is_dll_native_subsystem( LDR_DATA_TABLE_ENTRY *mod, const IMAGE_NT_H
+@@ -1314,6 +1354,36 @@ static BOOL is_dll_native_subsystem( LDR_DATA_TABLE_ENTRY *mod, const IMAGE_NT_H
      return TRUE;
  }
  
@@ -2105,7 +1945,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  /*************************************************************************
   *		alloc_tls_slot
   *
-@@ -1331,10 +1401,10 @@ static BOOL is_dll_native_subsystem( LDR_DATA_TABLE_ENTRY *mod, const IMAGE_NT_H
+@@ -1323,10 +1393,10 @@ static BOOL is_dll_native_subsystem( LDR_DATA_TABLE_ENTRY *mod, const IMAGE_NT_H
  static BOOL alloc_tls_slot( LDR_DATA_TABLE_ENTRY *mod )
  {
      const IMAGE_TLS_DIRECTORY *dir;
@@ -2118,7 +1958,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  
      if (!(dir = RtlImageDirectoryEntryToData( mod->DllBase, TRUE, IMAGE_DIRECTORY_ENTRY_TLS, &size )))
          return FALSE;
-@@ -1363,54 +1433,66 @@ static BOOL alloc_tls_slot( LDR_DATA_TABLE_ENTRY *mod )
+@@ -1355,54 +1425,66 @@ static BOOL alloc_tls_slot( LDR_DATA_TABLE_ENTRY *mod )
          tls_dirs = new_ptr;
          tls_module_count = new_count;
      }
@@ -2223,7 +2063,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      return TRUE;
  }
  
-@@ -1592,6 +1674,7 @@ static WINE_MODREF *alloc_module( HMODULE hModule, const UNICODE_STRING *nt_name
+@@ -1584,6 +1666,7 @@ static WINE_MODREF *alloc_module( HMODULE hModule, const UNICODE_STRING *nt_name
      InsertTailList(&hash_table[hash_basename( &wm->ldr.BaseDllName )], &wm->ldr.HashLinks);
      if (rtl_rb_tree_put( &base_address_index_tree, wm->ldr.DllBase, &wm->ldr.BaseAddressIndexNode, base_address_compare ))
          ERR( "rtl_rb_tree_put failed.\n" );
@@ -2231,7 +2071,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      /* wait until init is called for inserting into InInitializationOrderModuleList */
  
      if (!(nt->OptionalHeader.DllCharacteristics & IMAGE_DLLCHARACTERISTICS_NX_COMPAT))
-@@ -1614,8 +1697,7 @@ static NTSTATUS alloc_thread_tls(void)
+@@ -1606,8 +1689,7 @@ static NTSTATUS alloc_thread_tls(void)
      void **pointers;
      UINT i, size;
  
@@ -2241,7 +2081,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
          return STATUS_NO_MEMORY;
  
      for (i = 0; i < tls_module_count; i++)
-@@ -1626,10 +1708,10 @@ static NTSTATUS alloc_thread_tls(void)
+@@ -1618,10 +1700,10 @@ static NTSTATUS alloc_thread_tls(void)
          size = dir->EndAddressOfRawData - dir->StartAddressOfRawData;
          if (!size && !dir->SizeOfZeroFill) continue;
  
@@ -2255,7 +2095,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
              return STATUS_NO_MEMORY;
          }
          memcpy( pointers[i], (void *)dir->StartAddressOfRawData, size );
-@@ -1637,6 +1719,7 @@ static NTSTATUS alloc_thread_tls(void)
+@@ -1629,6 +1711,7 @@ static NTSTATUS alloc_thread_tls(void)
  
          TRACE( "slot %u: %u/%lu bytes at %p\n", i, size, dir->SizeOfZeroFill, pointers[i] );
      }
@@ -2263,7 +2103,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      NtCurrentTeb()->ThreadLocalStoragePointer = pointers;
      return STATUS_SUCCESS;
  }
-@@ -1687,7 +1770,7 @@ static NTSTATUS MODULE_InitDLL( WINE_MODREF *wm, UINT reason, LPVOID lpReserved
+@@ -1679,7 +1762,7 @@ static NTSTATUS MODULE_InitDLL( WINE_MODREF *wm, UINT reason, LPVOID lpReserved
  
      /* Skip calls for modules loaded with special load flags */
  
@@ -2272,7 +2112,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      if (wm->ldr.TlsIndex == -1) call_tls_callbacks( wm->ldr.DllBase, reason );
      if (!entry) return STATUS_SUCCESS;
  
-@@ -2258,7 +2341,6 @@ done:
+@@ -2243,7 +2326,6 @@ done:
      return status;
  }
  
@@ -2280,7 +2120,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  /*************************************************************************
   *		build_module
   *
-@@ -2269,12 +2351,17 @@ static NTSTATUS build_module( LPCWSTR load_path, const UNICODE_STRING *nt_name,
+@@ -2254,12 +2336,17 @@ static NTSTATUS build_module( LPCWSTR load_path, const UNICODE_STRING *nt_name,
                                DWORD flags, BOOL system, BOOL redirected, WINE_MODREF **pwm )
  {
      static const char builtin_signature[] = "Wine builtin DLL";
@@ -2298,7 +2138,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  
      if (!(nt = RtlImageNtHeader( *module ))) return STATUS_INVALID_IMAGE_FORMAT;
  
-@@ -2296,6 +2383,56 @@ static NTSTATUS build_module( LPCWSTR load_path, const UNICODE_STRING *nt_name,
+@@ -2281,6 +2368,56 @@ static NTSTATUS build_module( LPCWSTR load_path, const UNICODE_STRING *nt_name,
  
      update_load_config( *module );
  
@@ -2355,7 +2195,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      /* fixup imports */
  
      if (!(flags & LDR_DONT_RESOLVE_REFS) &&
-@@ -2313,6 +2450,7 @@ static NTSTATUS build_module( LPCWSTR load_path, const UNICODE_STRING *nt_name,
+@@ -2298,6 +2435,7 @@ static NTSTATUS build_module( LPCWSTR load_path, const UNICODE_STRING *nt_name,
              RemoveEntryList(&wm->ldr.InMemoryOrderLinks);
              RemoveEntryList(&wm->ldr.HashLinks);
              RtlRbRemoveNode( &base_address_index_tree, &wm->ldr.BaseAddressIndexNode );
@@ -2363,7 +2203,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  
              /* FIXME: there are several more dangling references
               * left. Including dlls loaded by this dll before the
-@@ -2769,6 +2907,9 @@ static NTSTATUS open_known_dll( const WCHAR *libname, UNICODE_STRING *nt_name, W
+@@ -2754,6 +2892,9 @@ static NTSTATUS open_known_dll( const WCHAR *libname, UNICODE_STRING *nt_name, W
      OBJECT_ATTRIBUTES attr;
  
      if (!known_dlls_ntdir) return STATUS_DLL_NOT_FOUND;
@@ -2373,7 +2213,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      RtlInitUnicodeString( &str, libname );
      InitializeObjectAttributes( &attr, &str, OBJ_CASE_INSENSITIVE, known_dlls_ntdir, NULL );
      if ((status = NtOpenSection( mapping, MAXIMUM_ALLOWED, &attr ))) return status;
-@@ -3265,6 +3406,19 @@ done:
+@@ -3250,6 +3391,19 @@ done:
      return status;
  }
  
@@ -2393,7 +2233,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  /***********************************************************************
   *	find_dll_file
   *
-@@ -3296,6 +3450,15 @@ static NTSTATUS find_dll_file( const WCHAR *load_path, const WCHAR *libname, UNI
+@@ -3281,6 +3435,15 @@ static NTSTATUS find_dll_file( const WCHAR *load_path, const WCHAR *libname, UNI
          if (status == STATUS_SUCCESS)
          {
              TRACE ("found %s for %s\n", debugstr_w(fullname), debugstr_w(libname) );
@@ -2409,7 +2249,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
              libname = fullname;
          }
          else
-@@ -3335,6 +3498,26 @@ static NTSTATUS find_dll_file( const WCHAR *load_path, const WCHAR *libname, UNI
+@@ -3320,6 +3483,26 @@ static NTSTATUS find_dll_file( const WCHAR *load_path, const WCHAR *libname, UNI
  
      RtlFreeHeap( GetProcessHeap(), 0, fullname );
      if (wow64_old_value) RtlWow64EnableFsRedirectionEx( 1, &wow64_old_value );
@@ -2436,7 +2276,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      return status;
  }
  
-@@ -3419,6 +3602,28 @@ NTSTATUS WINAPI __wine_ctrl_routine( void *arg )
+@@ -3404,6 +3587,28 @@ NTSTATUS WINAPI __wine_ctrl_routine( void *arg )
  }
  
  
@@ -2465,7 +2305,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  /***********************************************************************
   *           __wine_unix_spawnvp
   */
-@@ -3570,7 +3775,6 @@ NTSTATUS WINAPI LdrGetDllHandleEx( ULONG flags, LPCWSTR load_path, ULONG *dll_ch
+@@ -3555,7 +3760,6 @@ NTSTATUS WINAPI LdrGetDllHandleEx( ULONG flags, LPCWSTR load_path, ULONG *dll_ch
  
      status = find_dll_file( load_path, dllname ? dllname : name->Buffer,
                              &nt_name, &wm, &mapping, &image_info, &id, &redirected, TRUE );
@@ -2473,7 +2313,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      if (wm) *base = wm->ldr.DllBase;
      else
      {
-@@ -3997,8 +4201,9 @@ void WINAPI LdrShutdownThread(void)
+@@ -3982,8 +4186,9 @@ void WINAPI LdrShutdownThread(void)
      if ((pointers = NtCurrentTeb()->ThreadLocalStoragePointer))
      {
          NtCurrentTeb()->ThreadLocalStoragePointer = NULL;
@@ -2485,7 +2325,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      }
      RtlProcessFlsData( NtCurrentTeb()->FlsSlots, 2 );
      NtCurrentTeb()->FlsSlots = NULL;
-@@ -4030,6 +4235,7 @@ static void free_modref( WINE_MODREF *wm )
+@@ -4015,6 +4220,7 @@ static void free_modref( WINE_MODREF *wm )
      RtlRbRemoveNode( &base_address_index_tree, &wm->ldr.BaseAddressIndexNode );
      if (wm->ldr.InInitializationOrderLinks.Flink)
          RemoveEntryList(&wm->ldr.InInitializationOrderLinks);
@@ -2493,7 +2333,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  
      while ((entry = wm->ldr.DdagNode->Dependencies.Tail))
      {
-@@ -4286,7 +4492,7 @@ static void load_arm64ec_module(void)
+@@ -4271,7 +4477,7 @@ static void load_arm64ec_module(void)
      ULONG buffer[16];
      KEY_VALUE_PARTIAL_INFORMATION *info = (KEY_VALUE_PARTIAL_INFORMATION *)buffer;
      UNICODE_STRING nameW = RTL_CONSTANT_STRING( L"\\Registry\\Machine\\Software\\Microsoft\\Wow64\\amd64" );
@@ -2502,7 +2342,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
      OBJECT_ATTRIBUTES attr;
      WINE_MODREF *wm;
      NTSTATUS status;
-@@ -4369,7 +4575,6 @@ static void init_wow64( CONTEXT *context )
+@@ -4354,7 +4560,6 @@ static void init_wow64( CONTEXT *context )
      pWow64LdrpInitialize( context );
  }
  
@@ -2510,7 +2350,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
  #else
  
  void *Wow64Transition = NULL;
-@@ -4466,6 +4671,8 @@ void loader_init( CONTEXT *context, void **entry )
+@@ -4451,6 +4656,8 @@ void loader_init( CONTEXT *context, void **entry )
          WINE_MODREF *kernel32;
          PEB *peb = NtCurrentTeb()->Peb;
          void *ntdll_module;
@@ -2519,7 +2359,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
          unsigned int i;
  
          peb->LdrData            = &ldr;
-@@ -4473,7 +4680,27 @@ void loader_init( CONTEXT *context, void **entry )
+@@ -4458,7 +4665,27 @@ void loader_init( CONTEXT *context, void **entry )
          peb->TlsBitmap          = &tls_bitmap;
          peb->TlsExpansionBitmap = &tls_expansion_bitmap;
          peb->LoaderLock         = &loader_section;
@@ -2549,7 +2389,7 @@ index ea2c05c834df5efa99b5f4511aebed460004b580..09b47075ce47b1d3c165329347d62f3f
          RtlInitializeBitMap( &tls_bitmap, peb->TlsBitmapBits, sizeof(peb->TlsBitmapBits) * 8 );
          RtlInitializeBitMap( &tls_expansion_bitmap, peb->TlsExpansionBitmapBits,
 diff --git a/dlls/ntdll/ntdll.spec b/dlls/ntdll/ntdll.spec
-index 14608fd3f4d363322f1eff5a95689ecbd7374670..42a03d1e02d51e54467829777bdb22acea21a16b 100644
+index 14608fd3f4d..42a03d1e02d 100644
 --- a/dlls/ntdll/ntdll.spec
 +++ b/dlls/ntdll/ntdll.spec
 @@ -1771,12 +1771,16 @@
@@ -2578,10 +2418,10 @@ index 14608fd3f4d363322f1eff5a95689ecbd7374670..42a03d1e02d51e54467829777bdb22ac
  # Version
  @ cdecl wine_get_version()
 diff --git a/dlls/ntdll/ntdll_misc.h b/dlls/ntdll/ntdll_misc.h
-index .. 100644
+index 2bf3cfaca32..00eca2c0d40 100644
 --- a/dlls/ntdll/ntdll_misc.h
 +++ b/dlls/ntdll/ntdll_misc.h
-@@ -51,6 +51,10 @@
+@@ -51,6 +51,10 @@ static const USHORT current_machine = IMAGE_FILE_MACHINE_UNKNOWN;
  
  static const UINT_PTR page_size = 0x1000;
  
@@ -2592,7 +2432,7 @@ index .. 100644
  /* exceptions */
  extern NTSTATUS call_seh_handlers( EXCEPTION_RECORD *rec, CONTEXT *context );
  extern NTSTATUS WINAPI dispatch_exception( EXCEPTION_RECORD *rec, CONTEXT *context );
-@@ -59,6 +63,8 @@
+@@ -59,6 +63,8 @@ extern EXCEPTION_DISPOSITION WINAPI user_callback_handler( EXCEPTION_RECORD *rec
                                                             CONTEXT *context, void *dispatch );
  extern void DECLSPEC_NORETURN raise_status( NTSTATUS status, EXCEPTION_RECORD *rec );
  extern LONG WINAPI call_unhandled_exception_filter( PEXCEPTION_POINTERS eptr );
@@ -2601,7 +2441,7 @@ index .. 100644
  extern void WINAPI process_breakpoint(void);
  
  static inline BOOL is_valid_frame( ULONG_PTR frame )
-@@ -121,6 +128,12 @@
+@@ -121,6 +127,12 @@ static inline void ascii_to_unicode( WCHAR *dst, const char *src, size_t len )
  extern TEB_FLS_DATA *fls_alloc_data(void);
  extern void heap_thread_detach(void);
  
@@ -2615,10 +2455,10 @@ index .. 100644
  
  #ifdef __i386__
 diff --git a/dlls/ntdll/path.c b/dlls/ntdll/path.c
-index aaa1585bd138d3fdbdf499b24420c780cc310f7c..055ce0a1064593a66379cb99690e9a95173c1e08 100644
+index b9db40f45ec..c18645afbfb 100644
 --- a/dlls/ntdll/path.c
 +++ b/dlls/ntdll/path.c
-@@ -602,7 +602,7 @@ static ULONG get_full_path_helper(LPCWSTR name, LPWSTR buffer, ULONG size, RTL_P
+@@ -603,7 +603,7 @@ static ULONG get_full_path_helper(LPCWSTR name, LPWSTR buffer, ULONG size, RTL_P
  
      RtlAcquirePebLock();
  
@@ -2627,7 +2467,7 @@ index aaa1585bd138d3fdbdf499b24420c780cc310f7c..055ce0a1064593a66379cb99690e9a95
          cd = &((WIN16_SUBSYSTEM_TIB *)NtCurrentTeb()->Tib.SubSystemTib)->curdir.DosPath;
      else
          cd = &NtCurrentTeb()->Peb->ProcessParameters->CurrentDirectory.DosPath;
-@@ -952,7 +952,7 @@ ULONG WINAPI RtlGetCurrentDirectory_U(ULONG buflen, LPWSTR buf)
+@@ -953,7 +953,7 @@ ULONG WINAPI RtlGetCurrentDirectory_U(ULONG buflen, LPWSTR buf)
  
      RtlAcquirePebLock();
  
@@ -2637,7 +2477,7 @@ index aaa1585bd138d3fdbdf499b24420c780cc310f7c..055ce0a1064593a66379cb99690e9a95
      else
          us = &NtCurrentTeb()->Peb->ProcessParameters->CurrentDirectory.DosPath;
 diff --git a/dlls/ntdll/rtl.c b/dlls/ntdll/rtl.c
-index 04231658c1ec380b371ccd913c09c83413bec8c3..e594b6c87f82cc279ce2e3cd92ac6765096c9a54 100644
+index 04231658c1e..e594b6c87f8 100644
 --- a/dlls/ntdll/rtl.c
 +++ b/dlls/ntdll/rtl.c
 @@ -125,8 +125,13 @@ NTSTATUS WINAPI vDbgPrintExWithPrefix( LPCSTR prefix, ULONG id, ULONG level, LPC
@@ -2656,7 +2496,7 @@ index 04231658c1ec380b371ccd913c09c83413bec8c3..e594b6c87f82cc279ce2e3cd92ac6765
  #define USER_FUNC(name,proc) \
      DEFINE_USER_FUNC( Ntdll##name##_A, user_procs.A[proc][0] ) \
 diff --git a/dlls/ntdll/signal_arm64.c b/dlls/ntdll/signal_arm64.c
-index e560718c7705adb9d3561713b8ab18241e39efff..5d760419309c05e7e33f8ff8b5ec436988da4556 100644
+index e560718c770..5d760419309 100644
 --- a/dlls/ntdll/signal_arm64.c
 +++ b/dlls/ntdll/signal_arm64.c
 @@ -109,9 +109,11 @@ __ASM_GLOBAL_FUNC( RtlCaptureContext,
@@ -2707,10 +2547,10 @@ index e560718c7705adb9d3561713b8ab18241e39efff..5d760419309c05e7e33f8ff8b5ec4369
  
      unwind_done:
 diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
-index .. 100644
+index bde0a4486a7..539c17a1efb 100644
 --- a/dlls/ntdll/signal_arm64ec.c
 +++ b/dlls/ntdll/signal_arm64ec.c
-@@ -1027,9 +1078,10 @@
+@@ -1059,9 +1059,10 @@ void WINAPI ProcessPendingCrossProcessEmulatorWork(void)
   *           virtual_unwind
   */
  static NTSTATUS virtual_unwind( ULONG type, DISPATCHER_CONTEXT_ARM64EC *dispatch,
@@ -2722,7 +2562,7 @@ index .. 100644
      DWORD64 pc = context->Pc;
      int i;
  
-@@ -1054,6 +1106,15 @@
+@@ -1086,6 +1087,15 @@ static NTSTATUS virtual_unwind( ULONG type, DISPATCHER_CONTEXT_ARM64EC *dispatch
  
      dispatch->FunctionEntry = RtlLookupFunctionEntry( pc, &dispatch->ImageBase, dispatch->HistoryTable );
  
@@ -2738,7 +2578,7 @@ index .. 100644
      if (RtlVirtualUnwind2( type, dispatch->ImageBase, pc, dispatch->FunctionEntry, &context->AMD64_Context,
                             NULL, &dispatch->HandlerData, &dispatch->EstablisherFrame,
                             NULL, NULL, NULL, &dispatch->LanguageHandler, 0 ))
-@@ -1178,7 +1239,7 @@
+@@ -1210,7 +1220,7 @@ NTSTATUS call_seh_handlers( EXCEPTION_RECORD *rec, CONTEXT *orig_context )
  
      for (;;)
      {
@@ -2747,7 +2587,7 @@ index .. 100644
          if (status != STATUS_SUCCESS) return status;
  
      unwind_done:
-@@ -1676,7 +1761,7 @@
+@@ -1732,7 +1742,7 @@ void WINAPI RtlUnwindEx( PVOID end_frame, PVOID target_ip, EXCEPTION_RECORD *rec
  
      for (;;)
      {
@@ -2757,10 +2597,10 @@ index .. 100644
  
      unwind_done:
 diff --git a/dlls/ntdll/signal_x86_64.c b/dlls/ntdll/signal_x86_64.c
-index .. 100644
+index 6d8d364988b..0e1fe1672f3 100644
 --- a/dlls/ntdll/signal_x86_64.c
 +++ b/dlls/ntdll/signal_x86_64.c
-@@ -160,15 +160,23 @@
+@@ -160,15 +160,23 @@ __ASM_GLOBAL_FUNC( "EXP+#KiUserExceptionDispatcher",
  WINE_DEFAULT_DEBUG_CHANNEL(seh);
  WINE_DECLARE_DEBUG_CHANNEL(relay);
  
@@ -2787,7 +2627,7 @@ index .. 100644
      dispatch->ImageBase = 0;
      dispatch->ScopeIndex = 0;
      dispatch->ControlPc = context->Rip;
-@@ -176,8 +184,8 @@
+@@ -176,8 +184,8 @@ static NTSTATUS virtual_unwind( ULONG type, DISPATCHER_CONTEXT *dispatch, CONTEX
                                                        dispatch->HistoryTable );
  
      /* look for host system exception information */
@@ -2798,7 +2638,7 @@ index .. 100644
      {
          struct unwind_builtin_dll_params params = { type, dispatch, context };
  
-@@ -317,7 +325,7 @@
+@@ -317,7 +325,7 @@ NTSTATUS call_seh_handlers( EXCEPTION_RECORD *rec, CONTEXT *orig_context )
      nested_frame = 0;
      for (;;)
      {
@@ -2807,7 +2647,7 @@ index .. 100644
          if (status != STATUS_SUCCESS) return status;
  
      unwind_done:
-@@ -793,7 +801,7 @@
+@@ -793,7 +801,7 @@ void WINAPI RtlUnwindEx( PVOID end_frame, PVOID target_ip, EXCEPTION_RECORD *rec
  
      for (;;)
      {
@@ -2816,7 +2656,7 @@ index .. 100644
          if (status != STATUS_SUCCESS) raise_status( status, rec );
  
      unwind_done:
-@@ -905,6 +913,12 @@
+@@ -905,6 +913,12 @@ __ASM_GLOBAL_FUNC( RtlRaiseException,
                     "movq 0x4f8(%rsp),%rax\n\t"  /* return address */
                     "movq %rax,0xf8(%rdx)\n\t"   /* context->Rip */
                     "movq %rax,0x10(%rcx)\n\t"   /* rec->ExceptionAddress */
@@ -2830,10 +2670,10 @@ index .. 100644
                     "movq %gs:0x60,%rax\n\t"     /* Peb */
                     "cmpb $0,0x02(%rax)\n\t"     /* BeingDebugged */
 diff --git a/dlls/ntdll/tests/file.c b/dlls/ntdll/tests/file.c
-index 040961432dff52756dac27b234907e7575366779..a76ad9d9b338bd940d93fdede135d7d0e590d494 100644
+index 1b942d3077c..e23df59fa5a 100644
 --- a/dlls/ntdll/tests/file.c
 +++ b/dlls/ntdll/tests/file.c
-@@ -136,8 +136,11 @@ static void WINAPI apc( void *arg, IO_STATUS_BLOCK *iosb, ULONG reserved )
+@@ -137,8 +137,11 @@ static void WINAPI apc( void *arg, IO_STATUS_BLOCK *iosb, ULONG reserved )
  
  static void create_file_test(void)
  {
@@ -2845,7 +2685,7 @@ index 040961432dff52756dac27b234907e7575366779..a76ad9d9b338bd940d93fdede135d7d0
      static const WCHAR questionmarkInvalidNameW[] = {'a','f','i','l','e','?',0};
      static const WCHAR pipeInvalidNameW[]  = {'a','|','b',0};
      static const WCHAR pathInvalidNtW[] = {'\\','\\','?','\\',0};
-@@ -145,17 +148,38 @@ static void create_file_test(void)
+@@ -146,17 +149,38 @@ static void create_file_test(void)
      static const WCHAR pathInvalidDosW[] = {'\\','D','o','s','D','e','v','i','c','e','s','\\',0};
      static const WCHAR nodirW[] = {'n','o','s','u','c','h','d','i','r','\\','f','i','l','e',0};
      static const char testdata[] = "Hello World";
@@ -2886,7 +2726,7 @@ index 040961432dff52756dac27b234907e7575366779..a76ad9d9b338bd940d93fdede135d7d0
      GetCurrentDirectoryW( MAX_PATH, path );
      pRtlDosPathNameToNtPathName_U( path, &nameW, NULL, NULL );
      InitializeObjectAttributes( &attr, &nameW, OBJ_CASE_INSENSITIVE, 0, NULL );
-@@ -379,6 +403,25 @@ static void create_file_test(void)
+@@ -380,6 +404,25 @@ static void create_file_test(void)
      status = pNtQueryFullAttributesFile( &attr, &info );
      ok( status == STATUS_OBJECT_NAME_INVALID,
          "query %s failed %lx\n", wine_dbgstr_w(nameW.Buffer), status );
@@ -2913,7 +2753,7 @@ index 040961432dff52756dac27b234907e7575366779..a76ad9d9b338bd940d93fdede135d7d0
  
  static void open_file_test(void)
 diff --git a/dlls/ntdll/tests/info.c b/dlls/ntdll/tests/info.c
-index 84e54a60f1f667c8ca94428da374fff599c7fe53..c27fe08f02661d27710e92b16c4802e40e464cea 100644
+index 84e54a60f1f..c27fe08f026 100644
 --- a/dlls/ntdll/tests/info.c
 +++ b/dlls/ntdll/tests/info.c
 @@ -887,12 +887,17 @@ static void test_query_handle(void)
@@ -3294,7 +3134,7 @@ index 84e54a60f1f667c8ca94428da374fff599c7fe53..c27fe08f02661d27710e92b16c4802e4
      test_process_parameters_flags(argc, argv);
  }
 diff --git a/dlls/ntdll/tests/pipe.c b/dlls/ntdll/tests/pipe.c
-index 8a2c8e55599b6ccd39ba74ca7328aa1afac62a93..e4f2248e38c0b701c5edd9db7153a2e5aadac0d6 100644
+index 8a2c8e55599..e4f2248e38c 100644
 --- a/dlls/ntdll/tests/pipe.c
 +++ b/dlls/ntdll/tests/pipe.c
 @@ -3141,6 +3141,114 @@ static void test_async_cancel_on_handle_close(void)
@@ -3419,7 +3259,7 @@ index 8a2c8e55599b6ccd39ba74ca7328aa1afac62a93..e4f2248e38c0b701c5edd9db7153a2e5
 +    test_pipe_directory_listing();
  }
 diff --git a/dlls/ntdll/tests/unwind.c b/dlls/ntdll/tests/unwind.c
-index 55a8d353336b3c04f92b0896bbc5e86844ad0c95..baf2e9caafcc4a06bbea1d9b8a3bf033453c126b 100644
+index 55a8d353336..baf2e9caafc 100644
 --- a/dlls/ntdll/tests/unwind.c
 +++ b/dlls/ntdll/tests/unwind.c
 @@ -4033,6 +4033,53 @@ static void test_dynamic_unwind(void)
@@ -3485,21 +3325,18 @@ index 55a8d353336b3c04f92b0896bbc5e86844ad0c95..baf2e9caafcc4a06bbea1d9b8a3bf033
  
  #else  /* !__i386__ */
 diff --git a/dlls/ntdll/thread.c b/dlls/ntdll/thread.c
-index .. 100644
+index 1c25c8ff1d5..e31b9d5e45c 100644
 --- a/dlls/ntdll/thread.c
 +++ b/dlls/ntdll/thread.c
-@@ -34,9 +34,10 @@
+@@ -34,6 +34,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(thread);
  WINE_DECLARE_DEBUG_CHANNEL(relay);
  WINE_DECLARE_DEBUG_CHANNEL(pid);
  WINE_DECLARE_DEBUG_CHANNEL(timestamp);
 +WINE_DECLARE_DEBUG_CHANNEL(microsecs);
  
  struct _KUSER_SHARED_DATA *user_shared_data = (void *)0x7ffe0000;
- struct _XSTATE_CONFIGURATION *user_xstate_config = (void *)(0x7ffe0000 + offsetof(KUSER_SHARED_DATA, XState));
  
- struct debug_info
- {
-@@ -149,7 +151,14 @@
+@@ -149,7 +150,14 @@ int __cdecl __wine_dbg_header( enum __wine_debug_class cls, struct __wine_debug_
      /* only print header if we are at the beginning of the line */
      if (info->out_pos) return 0;
  
@@ -3515,7 +3352,7 @@ index .. 100644
      {
          ULONG ticks = NtGetTickCount();
          pos += sprintf( pos, "%3lu.%03lu:", ticks / 1000, ticks % 1000 );
-@@ -194,6 +203,17 @@
+@@ -194,6 +202,17 @@ int __cdecl __wine_dbg_output( const char *str )
  }
  
  
@@ -3534,7 +3371,7 @@ index .. 100644
   *           set_native_thread_name
   */
 diff --git a/dlls/ntdll/unix/debug.c b/dlls/ntdll/unix/debug.c
-index 53516b94d70487c7cbbf0420cdcb30df6d6dceec..c55793ee43ccce29c1c22c5a81ded7d5018aa848 100644
+index 53516b94d70..c55793ee43c 100644
 --- a/dlls/ntdll/unix/debug.c
 +++ b/dlls/ntdll/unix/debug.c
 @@ -33,6 +33,7 @@
@@ -3641,7 +3478,7 @@ index 53516b94d70487c7cbbf0420cdcb30df6d6dceec..c55793ee43ccce29c1c22c5a81ded7d5
              UINT ticks = NtGetTickCount();
              pos += snprintf( pos, sizeof(info->output) - (pos - info->output), "%3u.%03u:", ticks / 1000, ticks % 1000 );
 diff --git a/dlls/ntdll/unix/env.c b/dlls/ntdll/unix/env.c
-index bd888b9928b61638deca308c832d8df0ef25c909..85c7ddd79a88a67c1e7d8d87fb1415cd18186d11 100644
+index 78de98f150f..071c5d5bb8f 100644
 --- a/dlls/ntdll/unix/env.c
 +++ b/dlls/ntdll/unix/env.c
 @@ -62,6 +62,7 @@
@@ -3652,7 +3489,7 @@ index bd888b9928b61638deca308c832d8df0ef25c909..85c7ddd79a88a67c1e7d8d87fb1415cd
  
  DWORD pid = 0;
  PEB *peb = NULL;
-@@ -279,13 +280,14 @@ static const struct { const char *name; UINT cp; } charset_names[] =
+@@ -280,13 +281,14 @@ static const struct { const char *name; UINT cp; } charset_names[] =
  
  static void init_unix_codepage(void)
  {
@@ -3670,7 +3507,7 @@ index bd888b9928b61638deca308c832d8df0ef25c909..85c7ddd79a88a67c1e7d8d87fb1415cd
  
      /* remove punctuation characters from charset name */
      for (i = j = 0; name[i] && j < sizeof(charset_name)-1; i++)
-@@ -357,7 +359,8 @@ static BOOL is_ignored_env_var( const char *var )
+@@ -358,7 +360,8 @@ static BOOL is_ignored_env_var( const char *var )
              STARTS_WITH( var, "SDL_VIDEODRIVER=" ) ||
              STARTS_WITH( var, "SDL_VIDEO_DRIVER=" ) ||
              STARTS_WITH( var, "WAYLAND_DISPLAY=" ) ||
@@ -3680,7 +3517,7 @@ index bd888b9928b61638deca308c832d8df0ef25c909..85c7ddd79a88a67c1e7d8d87fb1415cd
  }
  
  
-@@ -728,13 +731,22 @@ static const NLS_LOCALE_DATA *get_win_locale( const NLS_LOCALE_HEADER *header, c
+@@ -729,13 +732,22 @@ static const NLS_LOCALE_DATA *get_win_locale( const NLS_LOCALE_HEADER *header, c
  static void init_locale(void)
  {
      struct locale_nls_header *header;
@@ -3706,7 +3543,7 @@ index bd888b9928b61638deca308c832d8df0ef25c909..85c7ddd79a88a67c1e7d8d87fb1415cd
  
  #ifdef __APPLE__
      if (!system_locale[0])
-@@ -1030,6 +1042,7 @@ static void add_system_dll_path_var( WCHAR **env, SIZE_T *pos, SIZE_T *size )
+@@ -1031,6 +1043,7 @@ static void add_system_dll_path_var( WCHAR **env, SIZE_T *pos, SIZE_T *size )
   */
  static void add_dynamic_environment( WCHAR **env, SIZE_T *pos, SIZE_T *size )
  {
@@ -3714,7 +3551,7 @@ index bd888b9928b61638deca308c832d8df0ef25c909..85c7ddd79a88a67c1e7d8d87fb1415cd
      unsigned int i;
      char str[22];
  
-@@ -1059,6 +1072,9 @@ static void add_dynamic_environment( WCHAR **env, SIZE_T *pos, SIZE_T *size )
+@@ -1060,6 +1073,9 @@ static void add_dynamic_environment( WCHAR **env, SIZE_T *pos, SIZE_T *size )
      append_envA( env, pos, size, "WINEUSERLOCALE", user_locale );
      append_envA( env, pos, size, "SystemDrive", "C:" );
      append_envA( env, pos, size, "SystemRoot", "C:\\windows" );
@@ -3724,7 +3561,7 @@ index bd888b9928b61638deca308c832d8df0ef25c909..85c7ddd79a88a67c1e7d8d87fb1415cd
  }
  
  
-@@ -1333,6 +1349,27 @@ static void add_registry_environment( WCHAR **env, SIZE_T *pos, SIZE_T *size )
+@@ -1334,6 +1350,27 @@ static void add_registry_environment( WCHAR **env, SIZE_T *pos, SIZE_T *size )
      }
  }
  
@@ -3752,7 +3589,7 @@ index bd888b9928b61638deca308c832d8df0ef25c909..85c7ddd79a88a67c1e7d8d87fb1415cd
  
  /*************************************************************************
   *		get_initial_console
-@@ -1343,9 +1380,9 @@ static void get_initial_console( RTL_USER_PROCESS_PARAMETERS *params )
+@@ -1344,9 +1381,9 @@ static void get_initial_console( RTL_USER_PROCESS_PARAMETERS *params )
  {
      int output_fd = -1;
  
@@ -3766,10 +3603,10 @@ index bd888b9928b61638deca308c832d8df0ef25c909..85c7ddd79a88a67c1e7d8d87fb1415cd
      if (main_image_info.SubSystemType != IMAGE_SUBSYSTEM_WINDOWS_CUI)
          return;
 diff --git a/dlls/ntdll/unix/file.c b/dlls/ntdll/unix/file.c
-index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb413e9496 100644
+index d99a9a1033d..1e5dc19cfbe 100644
 --- a/dlls/ntdll/unix/file.c
 +++ b/dlls/ntdll/unix/file.c
-@@ -1426,9 +1426,24 @@ static int fd_set_dos_attrib( int fd, UINT attr, BOOL force_set )
+@@ -1427,9 +1427,24 @@ static int fd_set_dos_attrib( int fd, UINT attr, BOOL force_set )
      else return xattr_fremove( fd, SAMBA_XATTR_DOS_ATTRIB );
  }
  
@@ -3795,7 +3632,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  {
      struct stat st;
  
-@@ -1442,8 +1457,16 @@ static NTSTATUS fd_set_file_info( int fd, UINT attr, BOOL force_set_xattr )
+@@ -1443,8 +1458,16 @@ static NTSTATUS fd_set_file_info( int fd, UINT attr, BOOL force_set_xattr )
      }
      else
      {
@@ -3814,7 +3651,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
      }
      if (fchmod( fd, st.st_mode ) == -1) return errno_to_status( errno );
  
-@@ -2563,6 +2586,57 @@ static unsigned int get_cached_dir_data( HANDLE handle, struct dir_data **data_r
+@@ -2564,6 +2587,57 @@ static unsigned int get_cached_dir_data( HANDLE handle, struct dir_data **data_r
      return status;
  }
  
@@ -3872,7 +3709,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  
  /******************************************************************************
   *              NtQueryDirectoryFile   (NTDLL.@)
-@@ -2614,7 +2688,11 @@ NTSTATUS WINAPI NtQueryDirectoryFile( HANDLE handle, HANDLE event, PIO_APC_ROUTI
+@@ -2615,7 +2689,11 @@ NTSTATUS WINAPI NtQueryDirectoryFile( HANDLE handle, HANDLE event, PIO_APC_ROUTI
      if (!buffer) return STATUS_ACCESS_VIOLATION;
  
      if ((status = server_get_unix_fd( handle, FILE_LIST_DIRECTORY, &fd, &needs_close, &type, NULL )))
@@ -3884,7 +3721,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  
      if (type != FD_TYPE_DIR)
      {
-@@ -2788,6 +2866,67 @@ not_found:
+@@ -2789,6 +2867,67 @@ not_found:
      return STATUS_OBJECT_NAME_NOT_FOUND;
  }
  
@@ -3952,7 +3789,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  
  #ifndef _WIN64
  
-@@ -2900,6 +3039,9 @@ static void get_redirect( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *redir )
+@@ -2901,6 +3040,9 @@ static void get_redirect( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *redir )
  
      disabled = data->teb ? get_teb64( data->teb )->TlsSlots[WOW64_TLS_FILESYSREDIR] : data->filesys_redir;
  
@@ -3962,7 +3799,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
      if (!attr->RootDirectory)
      {
          prefix_len = wcslen( windirW );
-@@ -3041,16 +3183,31 @@ failed:
+@@ -3042,16 +3184,31 @@ failed:
  static inline int get_dos_prefix_len( const UNICODE_STRING *name )
  {
      static const WCHAR dosdev_prefixW[] = {'\\','D','o','s','D','e','v','i','c','e','s','\\'};
@@ -4001,7 +3838,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  }
  
  
-@@ -3408,7 +3565,7 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
+@@ -3409,7 +3566,7 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
      name     = attr->ObjectName->Buffer;
      name_len = attr->ObjectName->Length / sizeof(WCHAR);
  
@@ -4010,7 +3847,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  
      if (!(nt_pos = get_dos_prefix_len( attr->ObjectName )))
          return STATUS_BAD_DEVICE_TYPE;  /* no DOS prefix, assume NT native name */
-@@ -3500,7 +3657,7 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
+@@ -3501,7 +3658,7 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
  
  
  /******************************************************************************
@@ -4019,7 +3856,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
   *
   * Convert a file name from NT namespace to Unix namespace.
   *
-@@ -3508,8 +3665,8 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
+@@ -3509,8 +3666,8 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
   * element doesn't have to exist; in that case STATUS_NO_SUCH_FILE is
   * returned, but the unix name is still filled in properly.
   */
@@ -4030,7 +3867,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  {
      enum server_fd_type type;
      int root_fd, needs_close;
-@@ -3518,6 +3675,9 @@ static NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *n
+@@ -3519,6 +3676,9 @@ static NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *n
      int name_len, unix_len;
      NTSTATUS status;
  
@@ -4040,7 +3877,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
      if (!attr->RootDirectory)  /* without root dir fall back to normal lookup */
          return nt_to_unix_file_name_no_root( attr, nt_name, name_ret, disposition, open_reparse, 0 );
  
-@@ -3560,6 +3720,133 @@ static NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *n
+@@ -3561,6 +3721,133 @@ static NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *n
  }
  
  
@@ -4174,7 +4011,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  /******************************************************************
   *		collapse_path
   *
-@@ -4077,6 +4364,9 @@ NTSTATUS get_nt_and_unix_names( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nt_name
+@@ -4078,6 +4365,9 @@ NTSTATUS get_nt_and_unix_names( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nt_name
      {
  #ifndef _WIN64
          get_redirect( attr, nt_name );
@@ -4184,8 +4021,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  #endif
          status = nt_to_unix_file_name( attr, nt_name, unix_name_ret, disposition, open_reparse );
      }
-@@ -4903,8 +5193,8 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
-             if (atime.QuadPart || mtime.QuadPart)
+@@ -4913,8 +5203,8 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
                  status = set_file_times( fd, &mtime, &atime );
  
              if (status == STATUS_SUCCESS)
@@ -4195,7 +4031,8 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
 +                                           unix_name && is_hidden_file( unix_name ) );
  
              free( unix_name );
-@@ -4944,6 +5234,15 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
+         }
+@@ -5116,6 +5406,15 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
          else status = STATUS_INVALID_PARAMETER_3;
          break;
  
@@ -4211,7 +4048,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
      default:
          if (needs_close) close( fd );
          return server_set_file_info( handle, io, ptr, len, class );
-@@ -5752,6 +6051,243 @@ static unsigned int set_pending_write( HANDLE device )
+@@ -5870,6 +6169,243 @@ static unsigned int set_pending_write( HANDLE device )
      return status;
  }
  
@@ -4455,7 +4292,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
  
  /******************************************************************************
   *              NtReadFile   (NTDLL.@)
-@@ -5793,6 +6329,13 @@ NTSTATUS WINAPI NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, vo
+@@ -5911,6 +6447,13 @@ NTSTATUS WINAPI NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, vo
              goto done;
          }
  
@@ -4469,7 +4306,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
          if (offset && offset->QuadPart != FILE_USE_FILE_POINTER_POSITION)
          {
              /* async I/O doesn't make sense on regular files */
-@@ -6589,6 +7132,9 @@ static NTSTATUS cancel_io( HANDLE handle, IO_STATUS_BLOCK *io, IO_STATUS_BLOCK *
+@@ -6745,6 +7288,9 @@ static NTSTATUS cancel_io( HANDLE handle, IO_STATUS_BLOCK *io, IO_STATUS_BLOCK *
      HANDLE cancel_handle;
      unsigned int status;
  
@@ -4479,7 +4316,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
      SERVER_START_REQ( cancel_async )
      {
          req->handle      = wine_server_obj_handle( handle );
-@@ -6634,6 +7180,9 @@ NTSTATUS WINAPI NtCancelIoFileEx( HANDLE handle, IO_STATUS_BLOCK *io, IO_STATUS_
+@@ -6790,6 +7336,9 @@ NTSTATUS WINAPI NtCancelIoFileEx( HANDLE handle, IO_STATUS_BLOCK *io, IO_STATUS_
  {
      TRACE( "%p %p %p\n", handle, io, io_status );
  
@@ -4489,7 +4326,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
      return cancel_io( handle, io, io_status, FALSE );
  }
  
-@@ -6977,7 +7526,7 @@ NTSTATUS get_device_info( int fd, FILE_FS_DEVICE_INFORMATION *info )
+@@ -7133,7 +7682,7 @@ NTSTATUS get_device_info( int fd, FILE_FS_DEVICE_INFORMATION *info )
      }
      else if (S_ISFIFO( st.st_mode ) || S_ISSOCK( st.st_mode ))
      {
@@ -4498,7 +4335,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
      }
      else if (is_device_placeholder( fd ))
      {
-@@ -7086,10 +7635,11 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
+@@ -7242,10 +7791,11 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
                                                void *buffer, ULONG length,
                                                FS_INFORMATION_CLASS info_class )
  {
@@ -4511,7 +4348,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
      if (status == STATUS_BAD_DEVICE_TYPE)
      {
          struct async_irp *async;
-@@ -7156,7 +7706,15 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
+@@ -7312,7 +7862,15 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
          {
              FILE_FS_DEVICE_INFORMATION *info = buffer;
  
@@ -4528,7 +4365,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
                  io->Information = sizeof(*info);
          }
          break;
-@@ -7669,3 +8227,48 @@ NTSTATUS WINAPI NtSetInformationObject( HANDLE handle, OBJECT_INFORMATION_CLASS
+@@ -7825,3 +8383,48 @@ NTSTATUS WINAPI NtSetInformationObject( HANDLE handle, OBJECT_INFORMATION_CLASS
      }
      return status;
  }
@@ -4579,7 +4416,7 @@ index f63b6bdf7ad1ef54eb300e86601badafbb4f5a0a..7bc7a70932d1808de5a175d2df3368cb
 +}
 diff --git a/dlls/ntdll/unix/fsync.c b/dlls/ntdll/unix/fsync.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..25d41cac79358b8425f4b4c8ba5692e21158582f
+index 00000000000..25d41cac793
 --- /dev/null
 +++ b/dlls/ntdll/unix/fsync.c
 @@ -0,0 +1,1238 @@
@@ -5823,7 +5660,7 @@ index 0000000000000000000000000000000000000000..25d41cac79358b8425f4b4c8ba5692e2
 +}
 diff --git a/dlls/ntdll/unix/fsync.h b/dlls/ntdll/unix/fsync.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3dfdd91b74ee40655b829ec444ee68198a175dde
+index 00000000000..3dfdd91b74e
 --- /dev/null
 +++ b/dlls/ntdll/unix/fsync.h
 @@ -0,0 +1,47 @@
@@ -5875,7 +5712,7 @@ index 0000000000000000000000000000000000000000..3dfdd91b74ee40655b829ec444ee6819
 +    return fsync_enabled;
 +}
 diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
-index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc491b32827 100644
+index b981480ef0f..2964d0e0a13 100644
 --- a/dlls/ntdll/unix/loader.c
 +++ b/dlls/ntdll/unix/loader.c
 @@ -38,6 +38,7 @@
@@ -5948,7 +5785,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
      for (i = 0; i < count; i++) dll_path_maxlen = max( dll_path_maxlen, strlen(dll_paths[i]) );
      dll_paths[count] = NULL;
  }
-@@ -436,10 +479,22 @@ char *get_alternate_wineloader( WORD machine )
+@@ -444,10 +487,22 @@ char *get_alternate_wineloader( WORD machine )
  }
  
  
@@ -5973,7 +5810,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
  #ifdef __APPLE__
      {
          posix_spawnattr_t attr;
-@@ -462,10 +517,10 @@ static NTSTATUS loader_exec( char **argv, WORD machine )
+@@ -477,10 +532,10 @@ static NTSTATUS loader_exec( char **argv, WORD machine )
  
      putenv( noexec );
  
@@ -5986,7 +5823,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
      return STATUS_INVALID_IMAGE_FORMAT;
  }
  
-@@ -478,11 +533,51 @@ static NTSTATUS loader_exec( char **argv, WORD machine )
+@@ -493,11 +548,51 @@ static NTSTATUS loader_exec( char **argv, WORD machine )
  NTSTATUS exec_wineloader( char **argv, int socketfd, const struct pe_image_info *pe_info )
  {
      WORD machine = pe_info->machine;
@@ -6038,7 +5875,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
      signal( SIGPIPE, SIG_DFL );
  
      snprintf( socket_env, sizeof(socket_env), "WINESERVERSOCKET=%u", socketfd );
-@@ -980,6 +1075,202 @@ static NTSTATUS unwind_builtin_dll( void *args )
+@@ -995,6 +1090,202 @@ static NTSTATUS unwind_builtin_dll( void *args )
  
  #endif /* SO_DLLS_SUPPORTED */
  
@@ -6241,7 +6078,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
  
  static const unixlib_entry_t unix_call_funcs[] =
  {
-@@ -991,6 +1282,12 @@ static const unixlib_entry_t unix_call_funcs[] =
+@@ -1006,6 +1297,12 @@ static const unixlib_entry_t unix_call_funcs[] =
      unixcall_wine_server_handle_to_fd,
      unixcall_wine_spawnvp,
      system_time_precise,
@@ -6254,7 +6091,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
  };
  
  
-@@ -999,6 +1296,81 @@ static const unixlib_entry_t unix_call_funcs[] =
+@@ -1014,6 +1311,81 @@ static const unixlib_entry_t unix_call_funcs[] =
  static NTSTATUS wow64_load_so_dll( void *args ) { return STATUS_INVALID_IMAGE_FORMAT; }
  static NTSTATUS wow64_unwind_builtin_dll( void *args ) { return STATUS_UNSUCCESSFUL; }
  
@@ -6336,7 +6173,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
  const unixlib_entry_t unix_call_wow64_funcs[] =
  {
      wow64_load_so_dll,
-@@ -1009,6 +1381,12 @@ const unixlib_entry_t unix_call_wow64_funcs[] =
+@@ -1024,6 +1396,12 @@ const unixlib_entry_t unix_call_wow64_funcs[] =
      wow64_wine_server_handle_to_fd,
      wow64_wine_spawnvp,
      system_time_precise,
@@ -6349,7 +6186,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
  };
  
  #endif  /* _WIN64 */
-@@ -1822,6 +2200,178 @@ static ULONG_PTR get_image_address(void)
+@@ -1837,6 +2215,178 @@ static ULONG_PTR get_image_address(void)
      return 0;
  }
  
@@ -6528,7 +6365,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
  /***********************************************************************
   *           start_main_thread
   */
-@@ -1830,9 +2380,16 @@ static void start_main_thread(void)
+@@ -1845,9 +2395,16 @@ static void start_main_thread(void)
      struct thread_data *data = virtual_alloc_first_thread_data();
  
      server_init_process( data );
@@ -6545,7 +6382,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
      init_startup_info();
      dbg_init();
      *(ULONG_PTR *)&peb->CloudFileFlags = get_image_address();
-@@ -1842,6 +2399,7 @@ static void start_main_thread(void)
+@@ -1857,6 +2414,7 @@ static void start_main_thread(void)
      load_ntdll();
      load_wow64_ntdll( main_image_info.Machine );
      load_apiset_dll();
@@ -6554,7 +6391,7 @@ index dde4b58df36509ed4904735c0acff3c531551125..d77efc2a11df5854938e898902861dc4
  }
  
 diff --git a/dlls/ntdll/unix/loadorder.c b/dlls/ntdll/unix/loadorder.c
-index 54d485a5b588ef3723d9fe1648ca61d10d387cea..f0830e4bd8e0ac1ff058c44a9d8bc7ab68e6aa52 100644
+index f3ffa733fce..26b3071bf82 100644
 --- a/dlls/ntdll/unix/loadorder.c
 +++ b/dlls/ntdll/unix/loadorder.c
 @@ -75,6 +75,7 @@ static HANDLE std_key;
@@ -6659,7 +6496,7 @@ index 54d485a5b588ef3723d9fe1648ca61d10d387cea..f0830e4bd8e0ac1ff058c44a9d8bc7ab
          goto done;
 diff --git a/dlls/ntdll/unix/ntsync_tmp.h b/dlls/ntdll/unix/ntsync_tmp.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d06793512b150a80018618b698537a0e3793e54
+index 00000000000..6d06793512b
 --- /dev/null
 +++ b/dlls/ntdll/unix/ntsync_tmp.h
 @@ -0,0 +1,59 @@
@@ -6723,7 +6560,7 @@ index 0000000000000000000000000000000000000000..6d06793512b150a80018618b698537a0
 +
 +#endif
 diff --git a/dlls/ntdll/unix/process.c b/dlls/ntdll/unix/process.c
-index 1d109484aa4f468fccf64a7b5d953653d45f15e0..88a51cd3deaba930b5ce39384ad7297c662718dc 100644
+index 1d109484aa4..88a51cd3dea 100644
 --- a/dlls/ntdll/unix/process.c
 +++ b/dlls/ntdll/unix/process.c
 @@ -959,6 +959,8 @@ done:
@@ -6898,7 +6735,7 @@ index 1d109484aa4f468fccf64a7b5d953653d45f15e0..88a51cd3deaba930b5ce39384ad7297c
      {
          const ULONG_PTR system_mask = get_system_affinity_mask();
 diff --git a/dlls/ntdll/unix/registry.c b/dlls/ntdll/unix/registry.c
-index 9f45f733ec57e2b86a2092aac4b87785eee21262..3a3c900038da369ad2dd8525fbafbb120d69816b 100644
+index 9f45f733ec5..3a3c900038d 100644
 --- a/dlls/ntdll/unix/registry.c
 +++ b/dlls/ntdll/unix/registry.c
 @@ -27,6 +27,10 @@
@@ -7389,10 +7226,10 @@ index 9f45f733ec57e2b86a2092aac4b87785eee21262..3a3c900038da369ad2dd8525fbafbb12
  }
  
 diff --git a/dlls/ntdll/unix/security.c b/dlls/ntdll/unix/security.c
-index c49f15b4d96b6360085e8d2fbf4a3bc4fb025b70..9ff7bc5223e7b70428758c6cab55db64ad3ad848 100644
+index c3ad605f71c..a46fa863d44 100644
 --- a/dlls/ntdll/unix/security.c
 +++ b/dlls/ntdll/unix/security.c
-@@ -378,6 +378,28 @@ NTSTATUS WINAPI NtQueryInformationToken( HANDLE token, TOKEN_INFORMATION_CLASS c
+@@ -395,6 +395,28 @@ NTSTATUS WINAPI NtQueryInformationToken( HANDLE token, TOKEN_INFORMATION_CLASS c
      switch (class)
      {
      case TokenUser:
@@ -7422,7 +7259,7 @@ index c49f15b4d96b6360085e8d2fbf4a3bc4fb025b70..9ff7bc5223e7b70428758c6cab55db64
          {
              TOKEN_USER *tuser = info;
 diff --git a/dlls/ntdll/unix/server.c b/dlls/ntdll/unix/server.c
-index .. 100644
+index 241fa6e57d2..d8e367aa10e 100644
 --- a/dlls/ntdll/unix/server.c
 +++ b/dlls/ntdll/unix/server.c
 @@ -80,8 +80,12 @@
@@ -7438,7 +7275,7 @@ index .. 100644
  
  #ifndef MSG_CMSG_CLOEXEC
  #define MSG_CMSG_CLOEXEC 0
-@@ -288,8 +292,13 @@
+@@ -288,8 +292,13 @@ unsigned int server_call_unlocked( void *req_ptr )
      struct __server_request_info * const req = req_ptr;
      unsigned int ret;
  
@@ -7454,7 +7291,7 @@ index .. 100644
  }
  
  
-@@ -774,7 +783,9 @@
+@@ -774,7 +783,9 @@ unsigned int server_select( const union select_op *select_op, data_size_t size,
          pthread_sigmask( SIG_SETMASK, &old_set, NULL );
          if (signaled) break;
  
@@ -7464,7 +7301,7 @@ index .. 100644
      }
      while (ret == STATUS_USER_APC || ret == STATUS_KERNEL_APC);
  
-@@ -1606,6 +1617,7 @@
+@@ -1618,6 +1629,7 @@ void process_exit_wrapper( int status )
   */
  void server_init_process( struct thread_data *data )
  {
@@ -7472,7 +7309,8 @@ index .. 100644
      const char *arch = getenv( "WINEARCH" );
      const char *env_socket = getenv( "WINESERVERSOCKET" );
      obj_handle_t version;
-@@ -1676,9 +1688,13 @@
+@@ -1687,10 +1699,14 @@ void server_init_process( struct thread_data *data )
+     sigaction( SIGPIPE, &sig_act, NULL );
  
      reply_pipe = init_thread_pipe( data );
 +    fill_cpu_override();
@@ -7486,7 +7324,7 @@ index .. 100644
          req->unix_pid    = getpid();
          req->unix_tid    = get_unix_tid();
          req->reply_fd    = reply_pipe;
-@@ -1694,7 +1712,12 @@
+@@ -1707,7 +1723,12 @@ void server_init_process( struct thread_data *data )
              startup_info_size = reply->info_size;
              server_start_time = reply->server_start;
              supported_machines_count = wine_server_reply_size( reply ) / sizeof(*supported_machines);
@@ -7500,7 +7338,7 @@ index .. 100644
              {
                  inproc_device_fd = wine_server_receive_fd( &handle );
                  assert( handle == reply->inproc_device );
-@@ -1768,6 +1790,8 @@
+@@ -1780,6 +1801,8 @@ void server_init_process_done(void)
      SERVER_END_REQ;
  
      assert( !status );
@@ -7510,7 +7348,7 @@ index .. 100644
  }
  
 diff --git a/dlls/ntdll/unix/signal_arm.c b/dlls/ntdll/unix/signal_arm.c
-index 36175b0dcb9649bcf47e226af5730d93b71bf13d..9b67c513bc5b9106d712a342b3b2c5b60a2571f4 100644
+index 36175b0dcb9..9b67c513bc5 100644
 --- a/dlls/ntdll/unix/signal_arm.c
 +++ b/dlls/ntdll/unix/signal_arm.c
 @@ -784,6 +784,10 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
@@ -7525,10 +7363,10 @@ index 36175b0dcb9649bcf47e226af5730d93b71bf13d..9b67c513bc5b9106d712a342b3b2c5b6
      {
          TRACE( "returning to handler\n" );
 diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
-index .. 100644
+index ae8b13f4ad4..50e037ccf89 100644
 --- a/dlls/ntdll/unix/signal_arm64.c
 +++ b/dlls/ntdll/unix/signal_arm64.c
-@@ -95,10 +95,20 @@
+@@ -98,10 +98,20 @@ static inline struct arm64_thread_data *arm64_thread_data( struct thread_data *d
  static struct _aarch64_ctx *get_extended_sigcontext( const ucontext_t *sigcontext, unsigned int magic )
  {
      struct _aarch64_ctx *ctx = (struct _aarch64_ctx *)sigcontext->uc_mcontext.__reserved;
@@ -7551,7 +7389,7 @@ index .. 100644
      }
      return NULL;
  }
-@@ -108,6 +118,11 @@
+@@ -111,6 +121,11 @@ static struct fpsimd_context *get_fpsimd_context( const ucontext_t *sigcontext )
      return (struct fpsimd_context *)get_extended_sigcontext( sigcontext, FPSIMD_MAGIC );
  }
  
@@ -7563,7 +7401,7 @@ index .. 100644
  static DWORD64 get_fault_esr( ucontext_t *sigcontext )
  {
  #ifdef ESR_MAGIC
-@@ -1106,6 +1130,10 @@
+@@ -1205,6 +1220,10 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
            (DWORD64)REGn_sig(28, context), (DWORD64)FP_sig(context),
            (DWORD64)LR_sig(context), (DWORD64)SP_sig(context) );
  
@@ -7574,7 +7412,7 @@ index .. 100644
      if (data->jmp_buf)
      {
          TRACE( "returning to handler\n" );
-@@ -1413,6 +1441,31 @@
+@@ -1522,6 +1541,31 @@ static void save_syscall_entry_frame( ucontext_t *sigcontext )
  }
  
  
@@ -7606,7 +7444,7 @@ index .. 100644
  /**********************************************************************
   *		usr1_handler
   *
-@@ -1526,12 +1579,21 @@
+@@ -1641,12 +1685,21 @@ static void usr2_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
  #ifdef linux
      {
          struct fpsimd_context *fp = get_fpsimd_context( sigcontext );
@@ -7629,7 +7467,7 @@ index .. 100644
  #elif defined(__APPLE__)
      sigcontext->uc_mcontext->__ns.__fpcr = frame->fpcr;
 diff --git a/dlls/ntdll/unix/signal_i386.c b/dlls/ntdll/unix/signal_i386.c
-index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb8659e7d94c 100644
+index 646219807fe..70a3bccef44 100644
 --- a/dlls/ntdll/unix/signal_i386.c
 +++ b/dlls/ntdll/unix/signal_i386.c
 @@ -1045,12 +1045,15 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
@@ -7688,7 +7526,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
          }
          set_context_exception_reporting_flags( &context->ContextFlags, CONTEXT_SERVICE_ACTIVE );
      }
-@@ -1846,6 +1861,10 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+@@ -1852,6 +1867,10 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
            context->Ebp, context->Esp, context->SegCs, context->SegDs,
            context->SegEs, context->SegFs, context->SegGs, context->EFlags );
  
@@ -7699,7 +7537,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
      if (data->jmp_buf)
      {
          TRACE( "returning to handler\n" );
-@@ -1861,6 +1880,9 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+@@ -1867,6 +1886,9 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
      }
      if ((frame = get_syscall_frame( data )))
      {
@@ -7709,7 +7547,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
          TRACE( "returning to user mode ip=%08x ret=%08x\n", frame->eip, rec->ExceptionCode );
          EAX_sig(sigcontext) = rec->ExceptionCode;
          EBP_sig(sigcontext) = (DWORD)&frame->ebp;
-@@ -1929,6 +1951,15 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -1935,6 +1957,15 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
      void *stack = get_exception_stack( data, sigcontext );
      struct xcontext xcontext;
      EXCEPTION_RECORD rec = { .ExceptionAddress = (void *)EIP_sig( sigcontext ) };
@@ -7725,7 +7563,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
  
      save_context( data, &xcontext.c, sigcontext );
  
-@@ -1965,6 +1996,12 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -1971,6 +2002,12 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
          }
          break;
      case TRAP_x86_PAGEFLT:  /* Page fault */
@@ -7738,7 +7576,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
          rec.NumberParameters = 2;
          rec.ExceptionInformation[0] = (ERROR_sig(sigcontext) >> 1) & 0x09;
          rec.ExceptionInformation[1] = (ULONG_PTR)siginfo->si_addr;
-@@ -2410,6 +2447,8 @@ void signal_init_process( TEB *teb )
+@@ -2416,6 +2453,8 @@ void signal_init_process( TEB *teb )
      if (sigaction( SIGSEGV, &sig_act, NULL ) == -1) goto error;
      if (sigaction( SIGILL, &sig_act, NULL ) == -1) goto error;
      if (sigaction( SIGBUS, &sig_act, NULL ) == -1) goto error;
@@ -7747,7 +7585,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
      return;
  
   error:
-@@ -2453,6 +2492,15 @@ void init_syscall_frame( LPTHREAD_START_ROUTINE entry, void *arg, TEB *teb )
+@@ -2463,6 +2502,15 @@ void init_syscall_frame( LPTHREAD_START_ROUTINE entry, void *arg, TEB *teb )
      {
          context.ContextFlags |= CONTEXT_EXCEPTION_REPORTING | CONTEXT_EXCEPTION_ACTIVE;
          wait_suspend( &context );
@@ -7764,7 +7602,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
  
      ctx = (CONTEXT *)((ULONG_PTR)context.Esp & ~3) - 1;
 diff --git a/dlls/ntdll/unix/signal_x86_64.c b/dlls/ntdll/unix/signal_x86_64.c
-index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358dbbceea611 100644
+index adfab3b4b05..5f18432bdef 100644
 --- a/dlls/ntdll/unix/signal_x86_64.c
 +++ b/dlls/ntdll/unix/signal_x86_64.c
 @@ -607,6 +607,7 @@ static NTSTATUS dwarf_virtual_unwind( ULONG64 ip, ULONG64 *frame,CONTEXT *contex
@@ -7831,7 +7669,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
      }
      set_context_exception_reporting_flags( &context->ContextFlags, CONTEXT_SERVICE_ACTIVE );
      return STATUS_SUCCESS;
-@@ -1901,6 +1917,64 @@ static inline BOOL handle_interrupt( struct thread_data *data, ucontext_t *sigco
+@@ -1940,6 +1956,64 @@ static inline BOOL handle_interrupt( struct thread_data *data, ucontext_t *sigco
      return TRUE;
  }
  
@@ -7896,7 +7734,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
  
  #pragma pack(push,1)
  union atl_thunk
-@@ -2062,6 +2136,14 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+@@ -2101,6 +2175,14 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
      TRACE_(seh)( " r12=%016lx r13=%016lx r14=%016lx r15=%016lx\n",
                   context->R12, context->R13, context->R14, context->R15 );
  
@@ -7911,7 +7749,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
      if (data->jmp_buf)
      {
          TRACE_(seh)( "returning to handler\n" );
-@@ -2073,6 +2155,25 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+@@ -2112,6 +2194,25 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
      }
      if ((frame = get_syscall_frame( data )))
      {
@@ -7937,7 +7775,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
          TRACE_(seh)( "returning to user mode ip=%016lx ret=%08x\n", frame->rip, rec->ExceptionCode );
          RAX_sig(sigcontext) = rec->ExceptionCode;
          R13_sig(sigcontext) = (ULONG_PTR)data->teb;
-@@ -2241,6 +2342,15 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -2280,6 +2381,15 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
      struct thread_data *data = init_handler( sigcontext );
      struct xcontext context;
      EXCEPTION_RECORD rec = { .ExceptionAddress = (void *)RIP_sig(sigcontext) };
@@ -7953,7 +7791,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
  
      save_context( data, &context, sigcontext );
  
-@@ -2273,6 +2383,12 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -2312,6 +2422,12 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
          }
          break;
      case TRAP_x86_PAGEFLT:  /* Page fault */
@@ -7966,7 +7804,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
          rec.NumberParameters = 2;
          rec.ExceptionInformation[0] = (ERROR_sig(sigcontext) >> 1) & 0x09;
          rec.ExceptionInformation[1] = (ULONG_PTR)siginfo->si_addr;
-@@ -2593,6 +2709,16 @@ static void sigsys_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -2628,6 +2744,16 @@ static void sigsys_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
          RIP_sig(sigcontext) -= 2;  /* retry the syscall */
          return;
      }
@@ -7981,9 +7819,9 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
 +        return;
 +    }
  #endif
- 
-     frame->rip = RIP_sig(sigcontext) + 0xb;
-@@ -2834,6 +2960,7 @@ void signal_init_process( TEB *teb )
+     handle_syscall_opcode( _sigcontext, data );
+ }
+@@ -2856,6 +2982,7 @@ void signal_init_process( TEB *teb )
      }
  #endif
  
@@ -7991,7 +7829,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
      return;
  
   error:
-@@ -2841,6 +2968,10 @@ void signal_init_process( TEB *teb )
+@@ -2863,6 +2990,10 @@ void signal_init_process( TEB *teb )
      exit(1);
  }
  
@@ -8002,7 +7840,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
  
  /***********************************************************************
   *           init_syscall_frame
-@@ -2911,7 +3042,19 @@ void init_syscall_frame( LPTHREAD_START_ROUTINE entry, void *arg, TEB *teb )
+@@ -2934,7 +3065,19 @@ void init_syscall_frame( LPTHREAD_START_ROUTINE entry, void *arg, TEB *teb )
          *(XSAVE_FORMAT *)wow_context->ExtendedRegisters = context.FltSave;
      }
  
@@ -8023,7 +7861,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
  
      ctx = (CONTEXT *)((ULONG_PTR)context.Rsp & ~15) - 1;
      *ctx = context;
-@@ -3475,6 +3618,7 @@ __ASM_GLOBAL_FUNC( __wine_unix_call_dispatcher,
+@@ -3498,6 +3641,7 @@ __ASM_GLOBAL_FUNC( __wine_unix_call_dispatcher,
                     "movq 0x28(%rcx),%rdi\n\t"
                     "movq 0x20(%rcx),%rsi\n\t"
                     "pushq 0x70(%rcx)\n\t"          /* frame->rip */
@@ -8031,7 +7869,7 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
                     "ret" )
  
  __ASM_GLOBAL_POINTER( __ASM_NAME("__wine_syscall_dispatcher_prolog_end_ptr"),
-@@ -3485,5 +3629,7 @@ __ASM_GLOBAL_POINTER( __ASM_NAME("__wine_unix_call_dispatcher_prolog_end_ptr"),
+@@ -3508,5 +3652,7 @@ __ASM_GLOBAL_POINTER( __ASM_NAME("__wine_unix_call_dispatcher_prolog_end_ptr"),
                        __ASM_LOCAL_LABEL("__wine_unix_call_dispatcher_prolog_end") )
  __ASM_GLOBAL_POINTER( __ASM_NAME("__wine_unix_call_dispatcher_gs_load_ptr"),
                        __ASM_LOCAL_LABEL("__wine_unix_call_dispatcher_gs_load") )
@@ -8040,10 +7878,10 @@ index 7bff70baaae290667c66c188b2a970bd6a1cb85f..674f0ade6b990b4834c0886fb56358db
  
  #endif  /* __x86_64__ */
 diff --git a/dlls/ntdll/unix/socket.c b/dlls/ntdll/unix/socket.c
-index 9674d0f1238387dca5e21e5ab83eb7e9d7fb01a3..b02501a9167073baab79e0bc57caf683df63450a 100644
+index b8e116669ef..bf4756f2dd3 100644
 --- a/dlls/ntdll/unix/socket.c
 +++ b/dlls/ntdll/unix/socket.c
-@@ -157,6 +157,8 @@ struct async_transmit_ioctl
+@@ -167,6 +167,8 @@ struct async_transmit_ioctl
      LARGE_INTEGER offset;
  };
  
@@ -8052,7 +7890,7 @@ index 9674d0f1238387dca5e21e5ab83eb7e9d7fb01a3..b02501a9167073baab79e0bc57caf683
  static NTSTATUS sock_errno_to_status( int err )
  {
      switch (err)
-@@ -1131,6 +1133,21 @@ static NTSTATUS try_send( int fd, struct async_send_ioctl *async )
+@@ -1310,6 +1312,21 @@ static NTSTATUS try_send( int fd, struct async_send_ioctl *async )
      return STATUS_SUCCESS;
  }
  
@@ -8074,7 +7912,7 @@ index 9674d0f1238387dca5e21e5ab83eb7e9d7fb01a3..b02501a9167073baab79e0bc57caf683
  static BOOL async_send_proc( void *user, ULONG_PTR *info, unsigned int *status )
  {
      struct async_send_ioctl *async = user;
-@@ -1146,6 +1163,7 @@ static BOOL async_send_proc( void *user, ULONG_PTR *info, unsigned int *status )
+@@ -1325,6 +1342,7 @@ static BOOL async_send_proc( void *user, ULONG_PTR *info, unsigned int *status )
  
          *status = try_send( fd, async );
          TRACE( "got status %#x\n", *status );
@@ -8082,7 +7920,7 @@ index 9674d0f1238387dca5e21e5ab83eb7e9d7fb01a3..b02501a9167073baab79e0bc57caf683
  
          if (needs_close) close( fd );
  
-@@ -1211,6 +1229,8 @@ static NTSTATUS sock_send( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
+@@ -1390,6 +1408,8 @@ static NTSTATUS sock_send( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
      if (status == STATUS_ALERTED)
      {
          status = try_send( fd, async );
@@ -8092,10 +7930,10 @@ index 9674d0f1238387dca5e21e5ab83eb7e9d7fb01a3..b02501a9167073baab79e0bc57caf683
              status = STATUS_PENDING;
  
 diff --git a/dlls/ntdll/unix/sync.c b/dlls/ntdll/unix/sync.c
-index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6fd8b9546b 100644
+index 269990c93ef..06414dbd552 100644
 --- a/dlls/ntdll/unix/sync.c
 +++ b/dlls/ntdll/unix/sync.c
-@@ -60,9 +60,8 @@
+@@ -61,9 +61,8 @@
  #ifdef HAVE_KQUEUE
  # include <sys/event.h>
  #endif
@@ -8107,7 +7945,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
  
  #include "ntstatus.h"
  #include "windef.h"
-@@ -72,6 +71,8 @@
+@@ -73,6 +72,8 @@
  #include "wine/debug.h"
  #include "unix_private.h"
  
@@ -8116,7 +7954,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
  WINE_DEFAULT_DEBUG_CHANNEL(sync);
  
  HANDLE keyed_event = 0;
-@@ -96,8 +97,8 @@ static inline ULONGLONG monotonic_counter(void)
+@@ -97,8 +98,8 @@ static inline ULONGLONG monotonic_counter(void)
      return mach_continuous_time() * timebase.numer / timebase.denom / 100;
  #elif defined(HAVE_CLOCK_GETTIME)
      struct timespec ts;
@@ -8127,7 +7965,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
          return ts.tv_sec * (ULONGLONG)TICKSPERSEC + ts.tv_nsec / 100;
  #endif
      if (!clock_gettime( CLOCK_MONOTONIC, &ts ))
-@@ -763,6 +764,11 @@ void close_inproc_sync( HANDLE handle )
+@@ -764,6 +765,11 @@ void close_inproc_sync( HANDLE handle )
  {
      struct inproc_sync *cache;
  
@@ -8139,7 +7977,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return;
      if ((cache = get_cached_inproc_sync( handle )))
      {
-@@ -778,6 +784,8 @@ static NTSTATUS inproc_release_semaphore( HANDLE handle, ULONG count, ULONG *pre
+@@ -779,6 +785,8 @@ static NTSTATUS inproc_release_semaphore( HANDLE handle, ULONG count, ULONG *pre
      struct inproc_sync stack, *sync;
      NTSTATUS ret;
  
@@ -8148,7 +7986,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
      if ((ret = get_inproc_sync( handle, INPROC_SYNC_SEMAPHORE, SEMAPHORE_MODIFY_STATE, &stack, &sync ))) return ret;
      ret = linux_release_semaphore_obj( sync->fd, count, prev_count );
-@@ -790,6 +798,8 @@ static NTSTATUS inproc_query_semaphore( HANDLE handle, SEMAPHORE_BASIC_INFORMATI
+@@ -791,6 +799,8 @@ static NTSTATUS inproc_query_semaphore( HANDLE handle, SEMAPHORE_BASIC_INFORMATI
      struct inproc_sync stack, *sync;
      NTSTATUS ret;
  
@@ -8157,7 +7995,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
      if ((ret = get_inproc_sync( handle, INPROC_SYNC_SEMAPHORE, SEMAPHORE_QUERY_STATE, &stack, &sync ))) return ret;
      ret = linux_query_semaphore_obj( sync->fd, info );
-@@ -802,6 +812,8 @@ static NTSTATUS inproc_set_event( HANDLE handle, LONG *prev_state )
+@@ -803,6 +813,8 @@ static NTSTATUS inproc_set_event( HANDLE handle, LONG *prev_state )
      struct inproc_sync stack, *sync;
      NTSTATUS ret;
  
@@ -8166,7 +8004,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
      if ((ret = get_inproc_sync( handle, INPROC_SYNC_EVENT, EVENT_MODIFY_STATE, &stack, &sync ))) return ret;
      ret = linux_set_event_obj( sync->fd, prev_state );
-@@ -814,6 +826,8 @@ static NTSTATUS inproc_reset_event( HANDLE handle, LONG *prev_state )
+@@ -815,6 +827,8 @@ static NTSTATUS inproc_reset_event( HANDLE handle, LONG *prev_state )
      struct inproc_sync stack, *sync;
      NTSTATUS ret;
  
@@ -8175,7 +8013,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
      if ((ret = get_inproc_sync( handle, INPROC_SYNC_EVENT, EVENT_MODIFY_STATE, &stack, &sync ))) return ret;
      ret = linux_reset_event_obj( sync->fd, prev_state );
-@@ -826,6 +840,8 @@ static NTSTATUS inproc_pulse_event( HANDLE handle, LONG *prev_state )
+@@ -827,6 +841,8 @@ static NTSTATUS inproc_pulse_event( HANDLE handle, LONG *prev_state )
      struct inproc_sync stack, *sync;
      NTSTATUS ret;
  
@@ -8184,7 +8022,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
      if ((ret = get_inproc_sync( handle, INPROC_SYNC_EVENT, EVENT_MODIFY_STATE, &stack, &sync ))) return ret;
      ret = linux_pulse_event_obj( sync->fd, prev_state );
-@@ -838,6 +854,8 @@ static NTSTATUS inproc_query_event( HANDLE handle, EVENT_BASIC_INFORMATION *info
+@@ -839,6 +855,8 @@ static NTSTATUS inproc_query_event( HANDLE handle, EVENT_BASIC_INFORMATION *info
      struct inproc_sync stack, *sync;
      NTSTATUS ret;
  
@@ -8193,7 +8031,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
      if ((ret = get_inproc_sync( handle, INPROC_SYNC_EVENT, EVENT_QUERY_STATE, &stack, &sync ))) return ret;
      ret = linux_query_event_obj( sync->fd, info );
-@@ -850,6 +868,8 @@ static NTSTATUS inproc_release_mutex( HANDLE handle, LONG *prev_count )
+@@ -851,6 +869,8 @@ static NTSTATUS inproc_release_mutex( HANDLE handle, LONG *prev_count )
      struct inproc_sync stack, *sync;
      NTSTATUS ret;
  
@@ -8202,7 +8040,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
      if ((ret = get_inproc_sync( handle, INPROC_SYNC_MUTEX, 0, &stack, &sync ))) return ret;
      ret = linux_release_mutex_obj( sync->fd, prev_count );
-@@ -862,6 +882,8 @@ static NTSTATUS inproc_query_mutex( HANDLE handle, MUTANT_BASIC_INFORMATION *inf
+@@ -863,6 +883,8 @@ static NTSTATUS inproc_query_mutex( HANDLE handle, MUTANT_BASIC_INFORMATION *inf
      struct inproc_sync stack, *sync;
      NTSTATUS ret;
  
@@ -8211,7 +8049,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
      if ((ret = get_inproc_sync( handle, INPROC_SYNC_MUTEX, MUTANT_QUERY_STATE, &stack, &sync ))) return ret;
      ret = linux_query_mutex_obj( sync->fd, info );
-@@ -869,7 +891,7 @@ static NTSTATUS inproc_query_mutex( HANDLE handle, MUTANT_BASIC_INFORMATION *inf
+@@ -870,7 +892,7 @@ static NTSTATUS inproc_query_mutex( HANDLE handle, MUTANT_BASIC_INFORMATION *inf
      return ret;
  }
  
@@ -8220,7 +8058,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
  {
      struct thread_data *data = get_thread_data();
      obj_handle_t token;
-@@ -884,8 +906,12 @@ static int get_inproc_alert_fd(void)
+@@ -885,8 +907,12 @@ static int get_inproc_alert_fd(void)
          {
              if (!server_call_unlocked( req ))
              {
@@ -8235,7 +8073,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
              }
          }
          SERVER_END_REQ;
-@@ -903,6 +929,8 @@ static NTSTATUS inproc_wait( DWORD count, const HANDLE *handles, WAIT_TYPE type,
+@@ -904,6 +930,8 @@ static NTSTATUS inproc_wait( DWORD count, const HANDLE *handles, WAIT_TYPE type,
      int objs[ARRAY_SIZE(syncs)], alert_fd = 0;
      NTSTATUS ret;
  
@@ -8244,7 +8082,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
  
      assert( count <= ARRAY_SIZE(syncs) );
-@@ -931,6 +959,8 @@ static NTSTATUS inproc_signal_and_wait( HANDLE signal, HANDLE wait,
+@@ -932,6 +960,8 @@ static NTSTATUS inproc_signal_and_wait( HANDLE signal, HANDLE wait,
      int alert_fd = 0;
      NTSTATUS ret;
  
@@ -8253,7 +8091,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
  
      if ((ret = get_inproc_sync( signal, INPROC_SYNC_UNKNOWN, 0, &stack_signal, &signal_sync ))) return ret;
-@@ -2426,6 +2456,12 @@ NTSTATUS WINAPI NtDelayExecution( BOOLEAN alertable, const LARGE_INTEGER *timeou
+@@ -2429,6 +2459,12 @@ NTSTATUS WINAPI NtDelayExecution( BOOLEAN alertable, const LARGE_INTEGER *timeou
      /* if alertable, we need to query the server */
      if (alertable)
      {
@@ -8266,7 +8104,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
          /* Since server_wait will result in an unconditional implicit yield,
             we never return STATUS_NO_YIELD_PERFORMED */
          if ((status = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, timeout )) == STATUS_TIMEOUT)
-@@ -2833,6 +2869,12 @@ NTSTATUS WINAPI NtRemoveIoCompletion( HANDLE handle, ULONG_PTR *key, ULONG_PTR *
+@@ -2839,6 +2875,12 @@ NTSTATUS WINAPI NtRemoveIoCompletion( HANDLE handle, ULONG_PTR *key, ULONG_PTR *
  
      TRACE( "(%p, %p, %p, %p, %p)\n", handle, key, value, io, timeout );
  
@@ -8279,7 +8117,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      SERVER_START_REQ( remove_completion )
      {
          req->handle = wine_server_obj_handle( handle );
-@@ -2882,6 +2924,12 @@ NTSTATUS WINAPI NtRemoveIoCompletionEx( HANDLE handle, FILE_IO_COMPLETION_INFORM
+@@ -2888,6 +2930,12 @@ NTSTATUS WINAPI NtRemoveIoCompletionEx( HANDLE handle, FILE_IO_COMPLETION_INFORM
  
      if (!count) return STATUS_INVALID_PARAMETER;
  
@@ -8292,7 +8130,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      while (i < count)
      {
          SERVER_START_REQ( remove_completion )
-@@ -3587,6 +3635,7 @@ static LONGLONG update_timeout( ULONGLONG end )
+@@ -3593,6 +3641,7 @@ static LONGLONG update_timeout( ULONGLONG end )
  NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEGER *timeout )
  {
      union tid_alert_entry *entry = get_tid_alert_entry( ULongToHandle(get_thread_data()->tid) );
@@ -8300,7 +8138,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
  
      TRACE( "%p %s\n", address, debugstr_timeout( timeout ) );
  
-@@ -3620,8 +3669,15 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
+@@ -3626,8 +3675,15 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
              else
                  ret = futex_wait( futex, 0, NULL );
  
@@ -8317,7 +8155,7 @@ index a6e44853cb529638802025b477105cd7b05b46ff..55f42132071069623fb68bace3bc9a6f
      }
  #elif defined(HAVE_KQUEUE)
 diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
-index .. 100644
+index 83084b8929b..3e5a01f9aaf 100644
 --- a/dlls/ntdll/unix/system.c
 +++ b/dlls/ntdll/unix/system.c
 @@ -34,6 +34,7 @@
@@ -8328,7 +8166,7 @@ index .. 100644
  #include <sys/time.h>
  #include <time.h>
  #include <dirent.h>
-@@ -330,6 +331,12 @@
+@@ -330,6 +331,12 @@ static const WCHAR Time_ZonesW[] = { '\\','R','e','g','i','s','t','r','y','\\',
      'W','i','n','d','o','w','s',' ','N','T','\\',
      'C','u','r','r','e','n','t','V','e','r','s','i','o','n','\\',
      'T','i','m','e',' ','Z','o','n','e','s',0 };
@@ -8341,7 +8179,7 @@ index .. 100644
  
  /*******************************************************************************
   * Architecture specific feature detection for CPUs
-@@ -393,11 +400,85 @@
+@@ -393,11 +400,85 @@ void copy_xstate( XSAVE_AREA_HEADER *dst, XSAVE_AREA_HEADER *src, UINT64 mask )
      }
  }
  
@@ -8427,7 +8265,7 @@ index .. 100644
  static inline UINT64 do_xgetbv( unsigned int cx )
  {
      UINT low, high;
-@@ -824,6 +905,221 @@
+@@ -844,6 +925,221 @@ void init_shared_data_cpuinfo( KUSER_SHARED_DATA *data )
  
  #endif /* End architecture specific feature detection for CPUs */
  
@@ -8649,7 +8487,7 @@ index .. 100644
  static BOOL grow_logical_proc_buf(void)
  {
      SYSTEM_LOGICAL_PROCESSOR_INFORMATION *new_data;
-@@ -875,6 +1171,7 @@
+@@ -895,6 +1191,7 @@ static DWORD count_bits( ULONG_PTR mask )
  static BOOL logical_proc_info_ex_add_by_id( LOGICAL_PROCESSOR_RELATIONSHIP rel, DWORD id, ULONG_PTR mask )
  {
      SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *dataex;
@@ -8657,7 +8495,7 @@ index .. 100644
      unsigned int ofs = 0;
  
      while (ofs < logical_proc_info_ex_size)
-@@ -904,8 +1201,10 @@
+@@ -924,8 +1221,10 @@ static BOOL logical_proc_info_ex_add_by_id( LOGICAL_PROCESSOR_RELATIONSHIP rel,
          dataex->Processor.Flags = count_bits( mask ) > 1 ? LTP_PC_SMT : 0;
      else
          dataex->Processor.Flags = 0;
@@ -8670,7 +8508,7 @@ index .. 100644
      else
          dataex->Processor.EfficiencyClass = 0;
      dataex->Processor.GroupCount = 1;
-@@ -1118,6 +1417,8 @@
+@@ -1138,6 +1437,8 @@ static void fill_performance_core_info(void)
      char op = ',';
      ULONG *p;
  
@@ -8679,7 +8517,7 @@ index .. 100644
      fpcore_list = fopen("/sys/devices/cpu_core/cpus", "r");
      if (!fpcore_list) return;
  
-@@ -1154,11 +1455,13 @@
+@@ -1174,11 +1475,13 @@ static NTSTATUS create_logical_proc_info(void)
      static const char core_info[] = "/sys/devices/system/cpu/cpu%u/topology/%s";
      static const char cache_info[] = "/sys/devices/system/cpu/cpu%u/cache/index%u/%s";
      static const char numa_info[] = "/sys/devices/system/node/node%u/cpumap";
@@ -8694,7 +8532,7 @@ index .. 100644
  
      /* On systems with a large number of CPU cores (32 or 64 depending on 32-bit or 64-bit),
       * we have issues parsing processor information:
-@@ -1185,6 +1488,12 @@
+@@ -1205,6 +1508,12 @@ static NTSTATUS create_logical_proc_info(void)
          if (op == '-') fscanf(fcpu_list, "%u%c ", &end, &op);
          else end = beg;
  
@@ -8707,7 +8545,7 @@ index .. 100644
          for(i = beg; i <= end; i++)
          {
              unsigned int phys_core = 0;
-@@ -1192,7 +1501,7 @@
+@@ -1212,7 +1521,7 @@ static NTSTATUS create_logical_proc_info(void)
  
              if (i > 8 * sizeof(ULONG_PTR)) break;
  
@@ -8716,7 +8554,7 @@ index .. 100644
              f = fopen(name, "r");
              if (f)
              {
-@@ -1219,19 +1528,34 @@
+@@ -1239,19 +1548,34 @@ static NTSTATUS create_logical_proc_info(void)
  
              /* Mask of logical threads sharing same physical core in kernel core numbering. */
              snprintf(name, sizeof(name), core_info, i, "thread_siblings");
@@ -8759,7 +8597,7 @@ index .. 100644
  
              if (!logical_proc_info_add_by_id( RelationProcessorCore, phys_core, thread_mask ))
              {
-@@ -1239,22 +1563,24 @@
+@@ -1259,22 +1583,24 @@ static NTSTATUS create_logical_proc_info(void)
                  return STATUS_NO_MEMORY;
              }
  
@@ -8788,7 +8626,7 @@ index .. 100644
                  if ((f = fopen(name, "r")))
                  {
                      fscanf(f, "%u", &r);
-@@ -1262,7 +1588,7 @@
+@@ -1282,7 +1608,7 @@ static NTSTATUS create_logical_proc_info(void)
                      cache.Associativity = r;
                  }
  
@@ -8797,7 +8635,7 @@ index .. 100644
                  if ((f = fopen(name, "r")))
                  {
                      fscanf(f, "%u", &r);
-@@ -1270,7 +1596,7 @@
+@@ -1290,7 +1616,7 @@ static NTSTATUS create_logical_proc_info(void)
                      cache.LineSize = r;
                  }
  
@@ -8806,7 +8644,7 @@ index .. 100644
                  if ((f = fopen(name, "r")))
                  {
                      fscanf(f, "%u%c", &r, &op);
-@@ -1280,7 +1606,7 @@
+@@ -1300,7 +1626,7 @@ static NTSTATUS create_logical_proc_info(void)
                      cache.Size = (op=='K' ? r*1024 : r);
                  }
  
@@ -8815,7 +8653,7 @@ index .. 100644
                  if ((f = fopen(name, "r")))
                  {
                      fscanf(f, "%s", name);
-@@ -1293,6 +1619,19 @@
+@@ -1313,6 +1639,19 @@ static NTSTATUS create_logical_proc_info(void)
                          cache.Type = CacheUnified;
                  }
  
@@ -8835,7 +8673,7 @@ index .. 100644
                  if (!logical_proc_info_add_cache( mask, &cache ))
                  {
                      fclose(fcpu_list);
-@@ -1300,6 +1639,9 @@
+@@ -1320,6 +1659,9 @@ static NTSTATUS create_logical_proc_info(void)
                  }
              }
          }
@@ -8845,7 +8683,7 @@ index .. 100644
      }
      fclose(fcpu_list);
  
-@@ -1755,6 +2097,12 @@
+@@ -1775,6 +2117,12 @@ void init_cpu_info(void)
  #else
      FIXME("Detecting the number of processors is not supported.\n");
  #endif
@@ -8858,7 +8696,7 @@ index .. 100644
      init_cpu_model();
      get_random( &process_cookie, sizeof(process_cookie) );
  }
-@@ -2630,7 +2978,15 @@
+@@ -2650,7 +2998,15 @@ static void get_performance_info( SYSTEM_PERFORMANCE_INFORMATION *info )
                      mem_available = value * 1024;
              }
              fclose(fp);
@@ -8874,7 +8712,7 @@ index .. 100644
          }
      }
  #elif defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__NetBSD__) || \
-@@ -3633,7 +3989,7 @@
+@@ -3653,7 +4009,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
                      shi->Handle[i].AccessMask   = handle_info[i].access;
                      shi->Handle[i].HandleFlags  = handle_info[i].attributes;
                      shi->Handle[i].ObjectType   = handle_info[i].type;
@@ -8883,7 +8721,7 @@ index .. 100644
                  }
              }
              else if (ret == STATUS_BUFFER_TOO_SMALL)
-@@ -3862,7 +4218,7 @@
+@@ -3882,7 +4238,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
                      shi->Handles[i].GrantedAccess    = handle_info[i].access;
                      shi->Handles[i].HandleAttributes = handle_info[i].attributes;
                      shi->Handles[i].ObjectTypeIndex  = handle_info[i].type;
@@ -8893,10 +8731,10 @@ index .. 100644
              }
              else if (ret == STATUS_BUFFER_TOO_SMALL)
 diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
-index .. 100644
+index 23e2263ea47..81ed2ac0dfe 100644
 --- a/dlls/ntdll/unix/thread.c
 +++ b/dlls/ntdll/unix/thread.c
-@@ -1220,7 +1244,7 @@
+@@ -1263,7 +1263,7 @@ NTSTATUS init_thread_stack( TEB *teb, ULONG_PTR limit, SIZE_T reserve_size, SIZE
          if ((status = virtual_alloc_thread_stack( &stack, limit_4g, 0, chpev2_stack_size, chpev2_stack_size, FALSE )))
              return status;
  
@@ -8905,7 +8743,7 @@ index .. 100644
          cpu_area->ContextAmd64 = (ARM64EC_NT_CONTEXT *)&cpu_area->EmulatorDataInline;
          cpu_area->EmulatorStackBase  = (ULONG_PTR)stack.StackBase;
          cpu_area->EmulatorStackLimit = (ULONG_PTR)stack.StackLimit + page_size;
-@@ -1721,19 +1745,42 @@
+@@ -1764,19 +1764,42 @@ NTSTATUS WINAPI NtOpenThread( HANDLE *handle, ACCESS_MASK access,
  /******************************************************************************
   *              NtSuspendThread   (NTDLL.@)
   */
@@ -8952,7 +8790,7 @@ index .. 100644
      return ret;
  }
  
-@@ -2059,7 +2106,7 @@
+@@ -2102,7 +2125,7 @@ static void set_native_thread_name( HANDLE handle, const UNICODE_STRING *name )
  #ifdef linux
      unsigned int status;
      char path[64], nameA[64];
@@ -8961,7 +8799,7 @@ index .. 100644
  
      SERVER_START_REQ( get_thread_times )
      {
-@@ -2738,6 +2785,20 @@
+@@ -2781,6 +2804,20 @@ ULONG WINAPI NtGetCurrentProcessorNumber(void)
  
  #if defined(HAVE_SCHED_GETCPU)
      int res = sched_getcpu();
@@ -8984,7 +8822,7 @@ index .. 100644
      if (__builtin_available( macOS 11.0, * ))
 diff --git a/dlls/ntdll/unix/uffd_tmp_defs.h b/dlls/ntdll/unix/uffd_tmp_defs.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..d9f7a286c58015009e74c43c3c030c752feaba70
+index 00000000000..d9f7a286c58
 --- /dev/null
 +++ b/dlls/ntdll/unix/uffd_tmp_defs.h
 @@ -0,0 +1,77 @@
@@ -9066,7 +8904,7 @@ index 0000000000000000000000000000000000000000..d9f7a286c58015009e74c43c3c030c75
 +
 +#endif
 diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
-index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe1884138b 100644
+index 81b54718fff..91f5dfdb84e 100644
 --- a/dlls/ntdll/unix/unix_private.h
 +++ b/dlls/ntdll/unix/unix_private.h
 @@ -145,6 +145,7 @@ struct teb_data
@@ -9089,7 +8927,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  static const LONG teb_offset = 0x2000;
  
  #define FILE_WRITE_TO_END_OF_FILE      ((LONGLONG)-1)
-@@ -226,6 +228,8 @@ extern const WCHAR system_dir[];
+@@ -227,6 +229,8 @@ extern const WCHAR system_dir[];
  extern unsigned int supported_machines_count;
  extern USHORT supported_machines[8];
  extern BOOL process_exiting;
@@ -9098,7 +8936,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  extern HANDLE keyed_event;
  extern int inproc_device_fd;
  extern timeout_t server_start_time;
-@@ -234,6 +238,23 @@ extern pthread_mutex_t fd_cache_mutex;
+@@ -235,6 +239,23 @@ extern pthread_mutex_t fd_cache_mutex;
  extern struct _KUSER_SHARED_DATA *user_shared_data;
  extern ULONG process_cookie;
  
@@ -9122,7 +8960,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  extern void init_environment(void);
  extern void init_startup_info(void);
  extern void *create_startup_info( const UNICODE_STRING *nt_image, ULONG process_flags,
-@@ -258,6 +279,7 @@ extern unsigned int server_select( const union select_op *select_op, data_size_t
+@@ -259,6 +280,7 @@ extern unsigned int server_select( const union select_op *select_op, data_size_t
                                     timeout_t abs_timeout, struct context_data *context, struct user_apc *user_apc );
  extern unsigned int server_wait( const union select_op *select_op, data_size_t size, UINT flags,
                                   const LARGE_INTEGER *timeout );
@@ -9130,7 +8968,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  extern unsigned int server_wait_for_object( HANDLE handle, BOOL alertable, const LARGE_INTEGER *timeout );
  extern unsigned int server_queue_process_apc( HANDLE process, const union apc_call *call,
                                                union apc_result *result );
-@@ -303,6 +325,7 @@ extern unsigned int alloc_object_attributes( const OBJECT_ATTRIBUTES *attr, stru
+@@ -304,6 +326,7 @@ extern unsigned int alloc_object_attributes( const OBJECT_ATTRIBUTES *attr, stru
                                               data_size_t *ret_len );
  extern NTSTATUS system_time_precise( void *args );
  
@@ -9138,7 +8976,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  extern void *anon_mmap_fixed( void *start, size_t size, int prot, int flags );
  extern void *anon_mmap_alloc( size_t size, int prot );
  extern void virtual_init(void);
-@@ -322,6 +345,7 @@ extern NTSTATUS virtual_alloc_teb( struct thread_data *data );
+@@ -323,6 +346,7 @@ extern NTSTATUS virtual_alloc_teb( struct thread_data *data );
  struct thread_data *virtual_alloc_thread_data(void);
  extern void virtual_free_thread_data( struct thread_data *data );
  extern NTSTATUS virtual_clear_tls_index( ULONG index );
@@ -9146,7 +8984,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  extern NTSTATUS virtual_alloc_thread_stack( INITIAL_TEB *stack, ULONG_PTR limit_low, ULONG_PTR limit_high,
                                              SIZE_T reserve_size, SIZE_T commit_size, BOOL guard_page );
  extern void virtual_map_user_shared_data(void);
-@@ -351,6 +375,7 @@ extern void *get_wow_context( CONTEXT *context );
+@@ -352,6 +376,7 @@ extern void *get_wow_context( CONTEXT *context );
  extern BOOL get_thread_times( int unix_pid, int unix_tid, LARGE_INTEGER *kernel_time,
                                LARGE_INTEGER *user_time );
  extern NTSTATUS signal_alloc_thread( TEB *teb );
@@ -9154,7 +8992,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  extern void signal_free_thread( TEB *teb );
  extern void signal_disable_syscall_dispatch(void);
  extern void signal_init_process( TEB *teb );
-@@ -387,6 +412,7 @@ extern NTSTATUS errno_to_status( int err );
+@@ -388,6 +413,7 @@ extern NTSTATUS errno_to_status( int err );
  extern NTSTATUS get_nt_and_unix_names( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nt_name,
                                         char **unix_name, UINT disposition, BOOL open_reparse );
  extern NTSTATUS unix_to_nt_file_name( const char *unix_name, WCHAR **nt, UINT disposition );
@@ -9162,8 +9000,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  extern NTSTATUS get_full_path( char *name, const WCHAR *curdir, UNICODE_STRING *nt_name );
  extern NTSTATUS get_nt_path( const WCHAR *name, UNICODE_STRING *nt_name );
  extern NTSTATUS open_unix_file( HANDLE *handle, const char *unix_name, ACCESS_MASK access,
-@@ -394,13 +420,15 @@ extern NTSTATUS open_unix_file( HANDLE *handle, const char *unix_name, ACCESS_MA
-                                 ULONG options, void *ea_buffer, ULONG ea_length );
+@@ -396,12 +422,14 @@ extern NTSTATUS open_unix_file( HANDLE *handle, const char *unix_name, ACCESS_MA
  extern NTSTATUS get_device_info( int fd, struct _FILE_FS_DEVICE_INFORMATION *info );
  extern void get_random( void *buf, ULONG len );
  extern void init_files(void);
@@ -9178,7 +9015,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  
  extern NTSTATUS unixcall_wine_dbg_write( void *args );
  extern NTSTATUS unixcall_wine_server_call( void *args );
-@@ -426,6 +454,8 @@ extern void call_raise_user_exception_dispatcher( struct thread_data *data );
+@@ -428,6 +456,8 @@ extern void call_raise_user_exception_dispatcher( struct thread_data *data );
  
  #define IMAGE_DLLCHARACTERISTICS_PREFER_NATIVE 0x0010 /* Wine extension */
  
@@ -9187,7 +9024,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  #define TICKSPERSEC 10000000
  #define NSECPERSEC 1000000000
  #define SECS_1601_TO_1970  ((369 * 365 + 89) * (ULONGLONG)86400)
-@@ -460,11 +490,31 @@ static inline struct teb_data *get_teb_data( struct thread_data *data )
+@@ -462,11 +492,31 @@ static inline struct teb_data *get_teb_data( struct thread_data *data )
      return data->teb ? (struct teb_data *)&data->teb->GdiTebBatch : NULL;
  }
  
@@ -9220,7 +9057,7 @@ index 7346ed1f2433ed176c1f448052031ea62329f5c7..1311ef2f47aa4bf3e5293db94ab2eafe
  {
      struct thread_data *data = get_thread_data();
 diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
-index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc6579144fefc904 100644
+index b2df50ab9f1..d1d02783616 100644
 --- a/dlls/ntdll/unix/virtual.c
 +++ b/dlls/ntdll/unix/virtual.c
 @@ -55,6 +55,12 @@
@@ -9383,8 +9220,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
  /* Conversion from VPROT_* to Win32 flags */
  static const BYTE VIRTUAL_Win32Flags[16] =
-@@ -188,7 +315,9 @@ static void *working_set_limit   = (void *)0x7fff0000;
- static void *host_addr_space_limit;  /* top of the host virtual address space */
+@@ -189,6 +316,8 @@ static void *host_addr_space_limit;  /* top of the host virtual address space */
  static ULONG_PTR top_down_wow_offset;  /* offset for top-down randomization in wow64 */
  
  static struct file_view *arm64ec_view;
@@ -9393,7 +9229,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
  ULONG_PTR user_space_wow_limit = 0;
  struct _KUSER_SHARED_DATA *user_shared_data = (void *)0x7ffe0000;
-@@ -234,7 +363,13 @@ static int uffd_fd, pagemap_fd;
+@@ -235,7 +364,13 @@ static int uffd_fd, pagemap_fd;
  #endif
  
  static struct file_view *view_block_start, *view_block_end, *next_free_view;
@@ -9405,9 +9241,9 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
 +static void *preload_reserve_start;
 +static void *preload_reserve_end;
  static BOOL force_exec_prot;  /* whether to force PROT_EXEC on all PROT_READ mmaps */
+ static BOOL write_exec_disallowed;  /* whether PROT_WRITE | PROT_EXEC is disallowed by the OS */
  static BOOL enable_write_exceptions;  /* raise exception on writes to executable memory */
- 
-@@ -741,6 +876,30 @@ void *get_builtin_so_handle( void *module )
+@@ -765,6 +900,30 @@ void *get_builtin_so_handle( void *module )
      return ret;
  }
  
@@ -9438,7 +9274,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
  /***********************************************************************
   *           get_unixlib_funcs
-@@ -754,7 +913,7 @@ static NTSTATUS get_unixlib_funcs( void *so_handle, BOOL wow, const void **funcs
+@@ -778,7 +937,7 @@ static NTSTATUS get_unixlib_funcs( void *so_handle, BOOL wow, const void **funcs
  
  
  /***********************************************************************
@@ -9447,7 +9283,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
   */
  static NTSTATUS load_builtin_unixlib( void *module, BOOL wow, const void **funcs )
  {
-@@ -794,6 +953,11 @@ NTSTATUS set_builtin_unixlib_name( void *module, const char *name )
+@@ -818,6 +977,11 @@ NTSTATUS set_builtin_unixlib_name( void *module, const char *name )
      {
          if (!builtin->unix_path) builtin->unix_path = strdup( name );
          else status = STATUS_IMAGE_ALREADY_LOADED;
@@ -9459,7 +9295,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      }
      server_leave_uninterrupted_section( &virtual_mutex, &sigset );
      return status;
-@@ -1072,7 +1236,8 @@ static const char *get_prot_str( BYTE prot )
+@@ -1160,7 +1324,8 @@ static const char *get_prot_str( BYTE prot )
      buffer[0] = (prot & VPROT_COMMITTED) ? 'c' : '-';
      buffer[1] = (prot & VPROT_GUARD) ? 'g' : ((prot & VPROT_WRITEWATCH) ? 'H' : '-');
      buffer[2] = (prot & VPROT_READ) ? 'r' : '-';
@@ -9469,7 +9305,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      buffer[4] = (prot & VPROT_EXEC) ? 'x' : '-';
      buffer[5] = 0;
      return buffer;
-@@ -1110,7 +1275,9 @@ static void dump_view( struct file_view *view )
+@@ -1198,7 +1363,9 @@ static void dump_view( struct file_view *view )
      BYTE prot = get_page_vprot( addr );
  
      TRACE( "View: %p - %p %s", addr, addr + view->size - 1, get_prot_str(view->protect) );
@@ -9480,7 +9316,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          TRACE( " (builtin image)\n" );
      else if (view->protect & VPROT_FREE_PLACEHOLDER)
          TRACE( " (placeholder)\n" );
-@@ -1161,6 +1328,53 @@ static void VIRTUAL_Dump(void)
+@@ -1249,6 +1416,53 @@ static void VIRTUAL_Dump(void)
  #endif
  
  
@@ -9534,7 +9370,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  /***********************************************************************
   *           find_view
   *
-@@ -1224,6 +1438,18 @@ static struct file_view *find_view_range( const void *addr, size_t size )
+@@ -1312,6 +1526,18 @@ static struct file_view *find_view_range( const void *addr, size_t size )
  }
  
  
@@ -9553,7 +9389,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  /***********************************************************************
   *           find_view_inside_range
   *
-@@ -1239,6 +1465,7 @@ static struct wine_rb_entry *find_view_inside_range( void **base_ptr, void **end
+@@ -1327,6 +1553,7 @@ static struct wine_rb_entry *find_view_inside_range( void **base_ptr, void **end
      while (ptr)
      {
          struct file_view *view = WINE_RB_ENTRY_VALUE( ptr, struct file_view, entry );
@@ -9561,7 +9397,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          if ((char *)view->base + view->size >= (char *)end)
          {
              end = min( end, view->base );
-@@ -1261,16 +1488,19 @@ static struct wine_rb_entry *find_view_inside_range( void **base_ptr, void **end
+@@ -1349,16 +1576,19 @@ static struct wine_rb_entry *find_view_inside_range( void **base_ptr, void **end
      return first;
  }
  
@@ -9584,7 +9420,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      while (start && base <= start && (char*)start + size <= (char*)end)
      {
          if (anon_mmap_tryfixed( start, size, unix_prot, 0 ) != MAP_FAILED) return start;
-@@ -1281,11 +1511,19 @@ static void* try_map_free_area( void *base, void *end, ptrdiff_t step,
+@@ -1369,11 +1599,19 @@ static void* try_map_free_area( void *base, void *end, ptrdiff_t step,
                   strerror(errno), start, (char *)start + size, unix_prot );
              return NULL;
          }
@@ -9604,7 +9440,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      }
  
      return NULL;
-@@ -1302,8 +1540,16 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
+@@ -1390,8 +1628,16 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
  {
      struct wine_rb_entry *first = find_view_inside_range( &base, &end, top_down );
      ptrdiff_t step = top_down ? -(align_mask + 1) : (align_mask + 1);
@@ -9621,36 +9457,36 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      if (top_down)
      {
          start = ROUND_ADDR( (char *)end - size, align_mask );
-@@ -1312,9 +1558,9 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
+@@ -1400,8 +1646,8 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
          while (first)
          {
              struct file_view *view = WINE_RB_ENTRY_VALUE( first, struct file_view, entry );
 -            if ((start = try_map_free_area( max( (char *)base, (char *)view->base + view->size ),
 -                                            (char *)start + size, step, start, size, unix_prot )))
--                return start;
 +            if ((start = try_map_free_area( &area, max( (char *)base, (char *)view->base + view->size ),
 +                                            (char *)start + size, start )))
-+                return start;
+                 return start;
              start = ROUND_ADDR( (char *)view->base - size, align_mask );
              /* stop if remaining space is not large enough */
-             if (!start || start >= end || start < base) return NULL;
-@@ -1328,8 +1574,8 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
+@@ -1417,7 +1663,7 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
          while (first)
          {
              struct file_view *view = WINE_RB_ENTRY_VALUE( first, struct file_view, entry );
 -            if ((start = try_map_free_area( start, min( end, view->base ), step, start, size, unix_prot )))
--                return start;
 +            if ((start = try_map_free_area( &area, start, min( end, view->base ), start )))
-+                return start;
+                 return start;
              start = ROUND_ADDR( (char *)view->base + view->size + align_mask, align_mask );
              /* stop if remaining space is not large enough */
-             if (!start || start >= end || (char *)end - (char *)start < size) return NULL;
-@@ -1347,3 +1593,3 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
+@@ -1425,7 +1671,7 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
+             first = rb_next( first );
+         }
      }
 -    return try_map_free_area( base, end, step, start, size, unix_prot );
 +    return try_map_free_area( &area, base, end, start );
  }
-@@ -1541,7 +1787,11 @@ static NTSTATUS create_view( struct file_view **view_ret, void *base, size_t siz
+ 
+ 
+@@ -1671,7 +1917,11 @@ static NTSTATUS create_view( struct file_view **view_ret, void *base, size_t siz
   */
  static DWORD get_win32_prot( BYTE vprot, unsigned int map_prot )
  {
@@ -9663,7 +9499,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      if (vprot & VPROT_GUARD) ret |= PAGE_GUARD;
      if (map_prot & SEC_NOCACHE) ret |= PAGE_NOCACHE;
      return ret;
-@@ -1868,6 +2118,17 @@ failed:
+@@ -2083,6 +2333,17 @@ failed:
      return status;
  }
  
@@ -9681,7 +9517,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  /***********************************************************************
   *           map_view
   *
-@@ -1882,6 +2143,9 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+@@ -2097,6 +2358,9 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
      void *ptr;
      int unix_prot = get_unix_prot( vprot );
      NTSTATUS status;
@@ -9691,7 +9527,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
      if (!align_mask) align_mask = granularity_mask;
      assert( align_mask >= granularity_mask );
-@@ -1927,8 +2191,9 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+@@ -2146,8 +2410,9 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
      else
      {
          void *start = address_space_start;
@@ -9703,7 +9539,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
          if (limit_low && (void *)limit_low > start) start = (void *)limit_low;
          if (limit_high && (void *)limit_high < end) end = (char *)limit_high + 1;
-@@ -1940,15 +2205,25 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+@@ -2160,15 +2425,25 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
          else if (start > address_space_start || end < host_addr_space_limit || top_down)
          {
              if (!(ptr = alloc_free_area( start, end, host_size, top_down, unix_prot, align_mask )))
@@ -9731,7 +9567,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      }
      status = create_view( view_ret, ptr, size, vprot );
      if (status != STATUS_SUCCESS) unmap_area( ptr, size );
-@@ -2885,6 +3160,7 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
+@@ -3116,6 +3391,7 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
  #ifdef VALGRIND_LOAD_PDB_DEBUGINFO
      VALGRIND_LOAD_PDB_DEBUGINFO(fd, ptr, total_size, ptr - (char *)wine_server_get_ptr( image_info->base ));
  #endif
@@ -9739,7 +9575,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      status = STATUS_SUCCESS;
  
  done:
-@@ -3234,6 +3510,7 @@ static unsigned int virtual_map_section( HANDLE handle, PVOID *addr_ptr, ULONG_P
+@@ -3471,6 +3747,7 @@ static unsigned int virtual_map_section( HANDLE handle, PVOID *addr_ptr, ULONG_P
  done:
      server_leave_uninterrupted_section( &virtual_mutex, &sigset );
      if (needs_close) close( unix_handle );
@@ -9747,7 +9583,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      return res;
  }
  
-@@ -3249,6 +3526,10 @@ void virtual_init(void)
+@@ -3486,6 +3763,10 @@ void virtual_init(void)
      pthread_mutexattr_t attr;
  
      pthread_key_create( &thread_data_key, NULL );
@@ -9758,7 +9594,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      pthread_mutexattr_init( &attr );
      pthread_mutexattr_settype( &attr, PTHREAD_MUTEX_RECURSIVE );
      pthread_mutex_init( &virtual_mutex, &attr );
-@@ -3325,6 +3606,7 @@ void virtual_get_system_info( SYSTEM_BASIC_INFORMATION *info, BOOL wow64 )
+@@ -3565,6 +3846,7 @@ void virtual_get_system_info( SYSTEM_BASIC_INFORMATION *info, BOOL wow64 )
      if (!sysinfo(&sinfo))
      {
          ULONG64 total = (ULONG64)sinfo.totalram * sinfo.mem_unit;
@@ -9766,7 +9602,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          info->MmHighestPhysicalPage = max(1, total / page_size);
      }
  #elif defined(_SC_PHYS_PAGES)
-@@ -4067,6 +4349,98 @@ NTSTATUS virtual_clear_tls_index( ULONG index )
+@@ -4342,6 +4624,98 @@ NTSTATUS virtual_clear_tls_index( ULONG index )
  }
  
  
@@ -9865,7 +9701,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  /***********************************************************************
   *           virtual_alloc_thread_stack
   */
-@@ -4103,6 +4477,12 @@ NTSTATUS virtual_alloc_thread_stack( INITIAL_TEB *stack, ULONG_PTR limit_low, UL
+@@ -4378,6 +4752,12 @@ NTSTATUS virtual_alloc_thread_stack( INITIAL_TEB *stack, ULONG_PTR limit_low, UL
                          VPROT_READ | VPROT_WRITE | VPROT_COMMITTED | VPROT_GUARD );
          mprotect_range( view->base, 2 * host_page_size , 0, 0 );
      }
@@ -9878,7 +9714,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      VIRTUAL_DEBUG_DUMP_VIEW( view );
  
      /* note: limit is lower than base since the stack grows down */
-@@ -4675,7 +5055,12 @@ void virtual_set_force_exec( BOOL enable )
+@@ -4964,7 +5344,12 @@ void virtual_set_force_exec( BOOL enable )
          WINE_RB_FOR_EACH_ENTRY( view, &views_tree, struct file_view, entry )
          {
              /* file mappings are always accessible */
@@ -9892,7 +9728,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
              mprotect_range( view->base, view->size, commit, 0 );
          }
-@@ -4827,7 +5212,11 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
+@@ -5116,7 +5501,11 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
          set_arm64ec_range( base, size );
      }
  
@@ -9905,7 +9741,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
      server_leave_uninterrupted_section( &virtual_mutex, &sigset );
  
-@@ -5130,6 +5519,8 @@ NTSTATUS WINAPI NtFreeVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T *si
+@@ -5419,6 +5808,8 @@ NTSTATUS WINAPI NtFreeVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T *si
          *addr_ptr = base;
          *size_ptr = size;
      }
@@ -9914,7 +9750,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      server_leave_uninterrupted_section( &virtual_mutex, &sigset );
      return status;
  }
-@@ -5194,6 +5585,33 @@ NTSTATUS WINAPI NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T
+@@ -5483,6 +5874,33 @@ NTSTATUS WINAPI NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T
          {
              old = get_win32_prot( vprot, view->protect );
              status = set_protection( view, base, size, new_prot );
@@ -9948,7 +9784,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          }
          else status = STATUS_NOT_COMMITTED;
      }
-@@ -5675,6 +6093,86 @@ static NTSTATUS get_working_set_ex( HANDLE process, LPCVOID addr,
+@@ -6004,6 +6422,86 @@ static NTSTATUS get_working_set_ex( HANDLE process, LPCVOID addr,
      return STATUS_SUCCESS;
  }
  
@@ -10035,7 +9871,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  static unsigned int get_memory_section_name( HANDLE process, LPCVOID addr,
                                               MEMORY_SECTION_NAME *info, SIZE_T len, SIZE_T *ret_len )
  {
-@@ -5703,7 +6201,8 @@ static unsigned int get_memory_section_name( HANDLE process, LPCVOID addr,
+@@ -6032,7 +6530,8 @@ static unsigned int get_memory_section_name( HANDLE process, LPCVOID addr,
          }
      }
      SERVER_END_REQ;
@@ -10045,7 +9881,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  }
  
  static unsigned int get_memory_image_info( HANDLE process, LPCVOID addr, MEMORY_IMAGE_INFORMATION *info,
-@@ -6115,7 +6614,11 @@ static NTSTATUS unmap_view_of_section( HANDLE process, PVOID addr, ULONG flags )
+@@ -6444,7 +6943,11 @@ static NTSTATUS unmap_view_of_section( HANDLE process, PVOID addr, ULONG flags )
      SERVER_END_REQ;
      if (!status)
      {
@@ -10058,7 +9894,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          if (flags & MEM_PRESERVE_PLACEHOLDER) free_pages_preserve_placeholder( view, view->base, view->size );
          else delete_view( view );
      }
-@@ -6748,6 +7251,7 @@ NTSTATUS WINAPI NtWow64AllocateVirtualMemory64( HANDLE process, ULONG64 *ret, UL
+@@ -7078,6 +7581,7 @@ NTSTATUS WINAPI NtWow64AllocateVirtualMemory64( HANDLE process, ULONG64 *ret, UL
          *ret = (ULONG_PTR)base;
          *size_ptr = size;
      }
@@ -10067,7 +9903,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  }
  
 diff --git a/dlls/ntdll/unixlib.h b/dlls/ntdll/unixlib.h
-index 9cb444342fe2b9756a28d64778076cb489c46340..7621cef312a24667eb7f4c065f5642daa5b4f393 100644
+index 9cb444342fe..7621cef312a 100644
 --- a/dlls/ntdll/unixlib.h
 +++ b/dlls/ntdll/unixlib.h
 @@ -66,6 +66,48 @@ struct unwind_builtin_dll_params
@@ -10141,10 +9977,10 @@ index 9cb444342fe2b9756a28d64778076cb489c46340..7621cef312a24667eb7f4c065f5642da
 +
  #endif /* __NTDLL_UNIXLIB_H */
 diff --git a/dlls/ntdll/unwind.c b/dlls/ntdll/unwind.c
-index .. 100644
+index 7fd4babc832..931f68f31ff 100644
 --- a/dlls/ntdll/unwind.c
 +++ b/dlls/ntdll/unwind.c
-@@ -79,6 +79,92 @@
+@@ -79,6 +79,92 @@ static RTL_CRITICAL_SECTION_DEBUG dynamic_unwind_debug =
  };
  static RTL_CRITICAL_SECTION dynamic_unwind_section = { &dynamic_unwind_debug, -1, 0, 0, 0, 0 };
  
@@ -10237,7 +10073,7 @@ index .. 100644
  
  static RUNTIME_FUNCTION *lookup_dynamic_function_table( ULONG_PTR pc, ULONG_PTR *base, ULONG *count )
  {
-@@ -2387,4 +2473,14 @@
+@@ -2387,4 +2473,14 @@ void WINAPI _local_unwind( void *frame, void *target_ip )
      RtlUnwind( frame, target_ip, NULL, NULL );
  }
  
@@ -10253,7 +10089,7 @@ index .. 100644
 +
  #endif  /* !__i386__ */
 diff --git a/dlls/sechost/security.c b/dlls/sechost/security.c
-index 5061622d1268243b0687d898a290bda8588cfc2f..d537c9e3f7c571e8e16899488f35550ab2ea276f 100644
+index 17e0f31c9d0..5eee0c0e9e9 100644
 --- a/dlls/sechost/security.c
 +++ b/dlls/sechost/security.c
 @@ -580,9 +580,39 @@ BOOL WINAPI DECLSPEC_HOTPATCH ConvertSecurityDescriptorToStringSecurityDescripto
@@ -10308,7 +10144,7 @@ index 5061622d1268243b0687d898a290bda8588cfc2f..d537c9e3f7c571e8e16899488f35550a
      return TRUE;
  }
 diff --git a/dlls/sechost/service.c b/dlls/sechost/service.c
-index f05fd2d7e80e4e28b6e7a1c27313b3abd96c63a6..b837e86f10d491e9b25e4c21b0484b01458eaad0 100644
+index f05fd2d7e80..b837e86f10d 100644
 --- a/dlls/sechost/service.c
 +++ b/dlls/sechost/service.c
 @@ -312,6 +312,8 @@ SC_HANDLE WINAPI DECLSPEC_HOTPATCH OpenServiceW( SC_HANDLE manager, const WCHAR
@@ -10383,7 +10219,7 @@ index f05fd2d7e80e4e28b6e7a1c27313b3abd96c63a6..b837e86f10d491e9b25e4c21b0484b01
      {
          err = svcctl_QueryServiceStatusEx( service, level, buffer, size, ret_size );
 diff --git a/dlls/vcruntime140_1/vcruntime140_1.spec b/dlls/vcruntime140_1/vcruntime140_1.spec
-index 0b126fa95d463d78ca807010d5f4133f5a274adb..af295940a61a53622705a64296595d1087b9501a 100644
+index 0b126fa95d4..af295940a61 100644
 --- a/dlls/vcruntime140_1/vcruntime140_1.spec
 +++ b/dlls/vcruntime140_1/vcruntime140_1.spec
 @@ -1,3 +1,3 @@
@@ -10392,7 +10228,7 @@ index 0b126fa95d463d78ca807010d5f4133f5a274adb..af295940a61a53622705a64296595d10
  @ stub __NLG_Dispatch2
  @ stub __NLG_Return2
 diff --git a/dlls/wow64/process.c b/dlls/wow64/process.c
-index 16ea09808de1cbc1181d79920cf6481f7de6f9fe..ce051c0047b459cadeaa32f7fdadb8b65b63fc20 100644
+index 16ea09808de..ce051c0047b 100644
 --- a/dlls/wow64/process.c
 +++ b/dlls/wow64/process.c
 @@ -714,6 +714,9 @@ NTSTATUS WINAPI wow64_NtQueryInformationProcess( UINT *args )
@@ -10446,7 +10282,7 @@ index 16ea09808de1cbc1181d79920cf6481f7de6f9fe..ce051c0047b459cadeaa32f7fdadb8b6
          if (len >= sizeof(ULONG))
          {
 diff --git a/dlls/wow64/struct32.h b/dlls/wow64/struct32.h
-index b8531ca644e73e8f1eb7ab96f34e171b4e207d4d..13b695ce92781ee758d2ef53c3ff3a82baac06ce 100644
+index b8531ca644e..13b695ce927 100644
 --- a/dlls/wow64/struct32.h
 +++ b/dlls/wow64/struct32.h
 @@ -322,6 +322,30 @@ typedef struct
@@ -10481,10 +10317,10 @@ index b8531ca644e73e8f1eb7ab96f34e171b4e207d4d..13b695ce92781ee758d2ef53c3ff3a82
  {
      ULONG         BaseAddress;
 diff --git a/dlls/wow64/syscall.c b/dlls/wow64/syscall.c
-index d6fea09cec8f840427ecbb8e64476e9f30d9d413..5f1385c82a135fcc5610464902e5e27d224fd769 100644
+index 4a1b84162e6..04ae24734b2 100644
 --- a/dlls/wow64/syscall.c
 +++ b/dlls/wow64/syscall.c
-@@ -920,7 +920,7 @@ static const WCHAR *get_cpu_dll_name(void)
+@@ -928,7 +928,7 @@ static const WCHAR *get_cpu_dll_name(void)
      {
      case IMAGE_FILE_MACHINE_I386:
          RtlInitUnicodeString( &nameW, L"\\Registry\\Machine\\Software\\Microsoft\\Wow64\\x86" );
@@ -10493,7 +10329,7 @@ index d6fea09cec8f840427ecbb8e64476e9f30d9d413..5f1385c82a135fcc5610464902e5e27d
          break;
      case IMAGE_FILE_MACHINE_ARMNT:
          RtlInitUnicodeString( &nameW, L"\\Registry\\Machine\\Software\\Microsoft\\Wow64\\arm" );
-@@ -937,7 +937,12 @@ static const WCHAR *get_cpu_dll_name(void)
+@@ -945,7 +945,12 @@ static const WCHAR *get_cpu_dll_name(void)
      if (!NtQueryValueKey( key, &nameW, KeyValuePartialInformation, buffer, size, &size ) && info->Type == REG_SZ)
      {
          ((WCHAR *)info->Data)[info->DataLength / sizeof(WCHAR)] = 0;
@@ -10508,7 +10344,7 @@ index d6fea09cec8f840427ecbb8e64476e9f30d9d413..5f1385c82a135fcc5610464902e5e27d
      NtClose( key );
      return ret;
 diff --git a/dlls/wow64/virtual.c b/dlls/wow64/virtual.c
-index 605abe1804cc49626aef10f3d1ff1cbe39abc525..721ef8ebffdb9eb91cd41d5feb339ef409a7e11d 100644
+index 605abe1804c..721ef8ebffd 100644
 --- a/dlls/wow64/virtual.c
 +++ b/dlls/wow64/virtual.c
 @@ -551,10 +551,11 @@ NTSTATUS WINAPI wow64_NtProtectVirtualMemory( UINT *args )
@@ -10542,7 +10378,7 @@ index 605abe1804cc49626aef10f3d1ff1cbe39abc525..721ef8ebffdb9eb91cd41d5feb339ef4
      return status;
  }
 diff --git a/dlls/wow64win/user.c b/dlls/wow64win/user.c
-index 92c1877566b4cb3bccafa200adefc9f2f5a73851..804639566bd60f678c9ebf8dadf072f5a1aff735 100644
+index 0d549da8953..6d90f66afcb 100644
 --- a/dlls/wow64win/user.c
 +++ b/dlls/wow64win/user.c
 @@ -3322,6 +3322,16 @@ NTSTATUS WINAPI wow64_NtUserGetTitleBarInfo( UINT *args )

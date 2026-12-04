@@ -1,5 +1,5 @@
 diff --git a/include/appmodel.h b/include/appmodel.h
-index d9744c2573855744e3d3c0abc24b15f06a620f26..cd462dd8b8b623d65392c0b200f3e65c08c10326 100644
+index d9744c25738..cd462dd8b8b 100644
 --- a/include/appmodel.h
 +++ b/include/appmodel.h
 @@ -130,6 +130,9 @@ LONG WINAPI AppPolicyGetShowDeveloperDiagnostic(HANDLE token, AppPolicyShowDevel
@@ -13,7 +13,7 @@ index d9744c2573855744e3d3c0abc24b15f06a620f26..cd462dd8b8b623d65392c0b200f3e65c
  
  #if defined(__cplusplus)
 diff --git a/include/d3dx10async.h b/include/d3dx10async.h
-index 931458f4813602c4e611460b1420dea63d90db54..bfab25b45616de206f8aa35e3431830d83dd0e7c 100644
+index 931458f4813..bfab25b4561 100644
 --- a/include/d3dx10async.h
 +++ b/include/d3dx10async.h
 @@ -79,5 +79,7 @@ HRESULT WINAPI D3DX10CreateAsyncResourceLoaderW(HMODULE module, const WCHAR *res
@@ -25,7 +25,7 @@ index 931458f4813602c4e611460b1420dea63d90db54..bfab25b45616de206f8aa35e3431830d
  
  #endif
 diff --git a/include/d3dx10tex.h b/include/d3dx10tex.h
-index 33e41e577b4eb002012bb8b0cc90660bec9f23b1..d62032b61a82f0604b02b5369e9851248b8284a9 100644
+index 33e41e577b4..d62032b61a8 100644
 --- a/include/d3dx10tex.h
 +++ b/include/d3dx10tex.h
 @@ -139,6 +139,8 @@ extern "C" {
@@ -67,7 +67,7 @@ index 33e41e577b4eb002012bb8b0cc90660bec9f23b1..d62032b61a82f0604b02b5369e985124
  }
  #endif
 diff --git a/include/d3dx11.h b/include/d3dx11.h
-index e1557857ffa5cf6d238f4e839b993457413bdaf1..7514328f4ce135aefe35ef954c73d18c2f61ebc5 100644
+index e1557857ffa..7514328f4ce 100644
 --- a/include/d3dx11.h
 +++ b/include/d3dx11.h
 @@ -28,8 +28,8 @@
@@ -81,7 +81,7 @@ index e1557857ffa5cf6d238f4e839b993457413bdaf1..7514328f4ce135aefe35ef954c73d18c
  #define _FACDD 0x876
  #define MAKE_DDHRESULT(code) MAKE_HRESULT(SEVERITY_ERROR, _FACDD, code)
 diff --git a/include/d3dx11async.h b/include/d3dx11async.h
-index 2d85e4aa46f3fd036f8849d3992831436e91f6a2..e373b600a8bfc5669ef8179ada1ffb6b2ca90cbe 100644
+index 2d85e4aa46f..e373b600a8b 100644
 --- a/include/d3dx11async.h
 +++ b/include/d3dx11async.h
 @@ -44,6 +44,12 @@ HRESULT WINAPI D3DX11CompileFromFileW(const WCHAR *filename, const D3D10_SHADER_
@@ -98,7 +98,7 @@ index 2d85e4aa46f3fd036f8849d3992831436e91f6a2..e373b600a8bfc5669ef8179ada1ffb6b
  }
  #endif
 diff --git a/include/d3dx11core.idl b/include/d3dx11core.idl
-index f619e3b1b0291038d57c6f4e9f13902778fd6801..3b1339069eed540d14772ee5d7c44842c7e70ed5 100644
+index f619e3b1b02..3b1339069ee 100644
 --- a/include/d3dx11core.idl
 +++ b/include/d3dx11core.idl
 @@ -63,3 +63,5 @@ interface ID3DX11ThreadPump : IUnknown
@@ -108,7 +108,7 @@ index f619e3b1b0291038d57c6f4e9f13902778fd6801..3b1339069eed540d14772ee5d7c44842
 +
 +cpp_quote("HRESULT WINAPI D3DX11CreateThreadPump(UINT io_threads, UINT proc_threads, ID3DX11ThreadPump **pump);")
 diff --git a/include/d3dx11tex.h b/include/d3dx11tex.h
-index 386945fd70d3d4e20dfe2b2929a85bf43b9e27d7..8446c65202812cc29f6cf5b9b8d3f50d2caab067 100644
+index 386945fd70d..8446c652028 100644
 --- a/include/d3dx11tex.h
 +++ b/include/d3dx11tex.h
 @@ -140,6 +140,14 @@ extern "C" {
@@ -127,7 +127,7 @@ index 386945fd70d3d4e20dfe2b2929a85bf43b9e27d7..8446c65202812cc29f6cf5b9b8d3f50d
          D3DX11_IMAGE_LOAD_INFO *load_info, ID3DX11ThreadPump *pump, ID3D11Resource **texture,
          HRESULT *hresult);
 diff --git a/include/docobjectservice.idl b/include/docobjectservice.idl
-index 4e931351b491c8071f7105f8763413f622f04d88..cfa007c75eb8fc593799757b9252813ceecb9208 100644
+index 4e931351b49..cfa007c75eb 100644
 --- a/include/docobjectservice.idl
 +++ b/include/docobjectservice.idl
 @@ -17,23 +17,25 @@
@@ -163,7 +163,7 @@ index 4e931351b491c8071f7105f8763413f622f04d88..cfa007c75eb8fc593799757b9252813c
              [out] BOOL *pfCancel);
  
 diff --git a/include/gameinput.idl b/include/gameinput.idl
-index 9b15e4a22e2b874fa3759b87789bcdcb88743e78..f01bafbd26c7eafb9bb0fdea2e573dec4429a181 100644
+index 9b15e4a22e2..f01bafbd26c 100644
 --- a/include/gameinput.idl
 +++ b/include/gameinput.idl
 @@ -20,10 +20,10 @@ import "unknwn.idl";
@@ -1553,7 +1553,7 @@ index 9b15e4a22e2b874fa3759b87789bcdcb88743e78..f01bafbd26c7eafb9bb0fdea2e573dec
  cpp_quote("struct GameInputLegacy;")
  cpp_quote("STDAPI GameInputCreate( struct GameInputLegacy **out );")
 diff --git a/include/mshtmhst.idl b/include/mshtmhst.idl
-index 6cc500ed7a9eaef1476066ac8ef852ccb25e9cbd..efc51c6a5da24bf607138b16a697530a92036db3 100644
+index 6cc500ed7a9..efc51c6a5da 100644
 --- a/include/mshtmhst.idl
 +++ b/include/mshtmhst.idl
 @@ -163,7 +163,7 @@ typedef enum tagDOCHOSTUIFLAG
@@ -1584,7 +1584,7 @@ index 6cc500ed7a9eaef1476066ac8ef852ccb25e9cbd..efc51c6a5da24bf607138b16a697530a
  interface ICustomDoc : IUnknown
  {
 diff --git a/include/mshtml.idl b/include/mshtml.idl
-index 14a05f7ff9a29d85216ecd11c6f4ef1cb9555960..fe3cd250c4b3fb7bee0ff8d25a953890dd80f1d4 100644
+index 14a05f7ff9a..fe3cd250c4b 100644
 --- a/include/mshtml.idl
 +++ b/include/mshtml.idl
 @@ -30563,7 +30563,11 @@ interface IElementBehaviorFactory : IUnknown
@@ -1653,7 +1653,7 @@ index 14a05f7ff9a29d85216ecd11c6f4ef1cb9555960..fe3cd250c4b3fb7bee0ff8d25a953890
 +#undef IOleCommandTarget
 +#endif
 diff --git a/include/msxml6.idl b/include/msxml6.idl
-index ead87be7516e893e44daa622079cfc2584eb0485..a02f7b2db143c7c6a93a57498d27cd5386a7bafd 100644
+index ead87be7516..a02f7b2db14 100644
 --- a/include/msxml6.idl
 +++ b/include/msxml6.idl
 @@ -1715,17 +1715,6 @@ interface ISAXDeclHandler : IUnknown
@@ -1727,21 +1727,8 @@ index ead87be7516e893e44daa622079cfc2584eb0485..a02f7b2db143c7c6a93a57498d27cd53
  [
      helpstring("XML HTTP 6.0"),
      progid("Msxml2.XMLHTTP.6.0"),
-diff --git a/include/ntgdi.h b/include/ntgdi.h
-index 8d89b318c2d4192183c8955f42f41880bd7a643d..adb7647676da2c3179aa23d7ad940c162f4fd6a4 100644
---- a/include/ntgdi.h
-+++ b/include/ntgdi.h
-@@ -110,6 +110,8 @@ enum
- {
-     NtGdiLPtoDP,
-     NtGdiDPtoLP,
-+    /* not compatible with Windows */
-+    NtGdiLPtoDPRaw,
- };
- 
- enum
 diff --git a/include/ntuser.h b/include/ntuser.h
-index ad0eccb0519fa646d29901ce8e59712f2cce011a..999be702559076c1b5b35b813c6121eb4ebe7ba6 100644
+index 85cbf2b9716..543f7069e1a 100644
 --- a/include/ntuser.h
 +++ b/include/ntuser.h
 @@ -41,6 +41,7 @@ typedef enum MONITOR_DPI_TYPE
@@ -1752,9 +1739,9 @@ index ad0eccb0519fa646d29901ce8e59712f2cce011a..999be702559076c1b5b35b813c6121eb
  } MONITOR_DPI_TYPE;
  
  typedef NTSTATUS (WINAPI *ntuser_callback)( void *args, ULONG len );
-@@ -643,6 +644,9 @@ enum wine_internal_message
-     WM_WINE_SWAPCHAIN_PRESENT,
+@@ -644,6 +645,9 @@ enum wine_internal_message
      WM_WINE_SWAPCHAIN_DESTROY,
+     WM_WINE_SWAPCHAIN_INVALIDATE,
      WM_WINE_SETPIXELFORMAT,
 +    WM_WINE_GETSCROLLBARINFO,
 +    WM_WINE_GETSCROLLINFO,
@@ -1762,7 +1749,7 @@ index ad0eccb0519fa646d29901ce8e59712f2cce011a..999be702559076c1b5b35b813c6121eb
      WM_WINE_FIRST_DRIVER_MSG = 0x80001000,  /* range of messages reserved for the USER driver */
      WM_WINE_CLIPCURSOR = 0x80001ff0, /* internal driver notification messages */
      WM_WINE_SETCURSOR,
-@@ -903,6 +907,7 @@ W32KAPI HMENU   WINAPI NtUserGetSystemMenu( HWND hwnd, BOOL revert );
+@@ -904,6 +908,7 @@ W32KAPI HMENU   WINAPI NtUserGetSystemMenu( HWND hwnd, BOOL revert );
  W32KAPI HDESK   WINAPI NtUserGetThreadDesktop( DWORD thread );
  W32KAPI ULONG_PTR WINAPI NtUserGetThreadState( USERTHREADSTATECLASS cls );
  W32KAPI BOOL    WINAPI NtUserGetTitleBarInfo( HWND hwnd, TITLEBARINFO *info );
@@ -1770,7 +1757,7 @@ index ad0eccb0519fa646d29901ce8e59712f2cce011a..999be702559076c1b5b35b813c6121eb
  W32KAPI INT     WINAPI NtUserGetUpdateRgn( HWND hwnd, HRGN hrgn, BOOL erase );
  W32KAPI BOOL    WINAPI NtUserGetUpdatedClipboardFormats( UINT *formats, UINT size, UINT *out_size );
  W32KAPI BOOL    WINAPI NtUserGetUpdateRect( HWND hwnd, RECT *rect, BOOL erase );
-@@ -924,6 +929,7 @@ W32KAPI BOOL    WINAPI NtUserIsClipboardFormatAvailable( UINT format );
+@@ -925,6 +930,7 @@ W32KAPI BOOL    WINAPI NtUserIsClipboardFormatAvailable( UINT format );
  W32KAPI BOOL    WINAPI NtUserIsMouseInPointerEnabled(void);
  W32KAPI BOOL    WINAPI NtUserInvalidateRect( HWND hwnd, const RECT *rect, BOOL erase );
  W32KAPI BOOL    WINAPI NtUserInvalidateRgn( HWND hwnd, HRGN hrgn, BOOL erase );
@@ -1778,7 +1765,7 @@ index ad0eccb0519fa646d29901ce8e59712f2cce011a..999be702559076c1b5b35b813c6121eb
  W32KAPI BOOL    WINAPI NtUserKillSystemTimer( HWND hwnd, UINT_PTR id );
  W32KAPI BOOL    WINAPI NtUserKillTimer( HWND hwnd, UINT_PTR id );
  W32KAPI BOOL    WINAPI NtUserLockWindowUpdate( HWND hwnd );
-@@ -1126,6 +1132,7 @@ enum
+@@ -1127,6 +1133,7 @@ enum
      NtUserCallOneParam_SetThreadDpiAwarenessContext,
      NtUserCallOneParam_D3DKMTOpenAdapterFromGdiDisplayName,
      NtUserCallOneParam_GetAsyncKeyboardState,
@@ -1786,7 +1773,7 @@ index ad0eccb0519fa646d29901ce8e59712f2cce011a..999be702559076c1b5b35b813c6121eb
      /* temporary exports */
      NtUserGetDeskPattern,
  };
-@@ -1214,6 +1221,7 @@ enum
+@@ -1215,6 +1222,7 @@ enum
      NtUserCallTwoParam_GetMonitorInfo,
      NtUserCallTwoParam_GetSystemMetricsForDpi,
      NtUserCallTwoParam_MonitorFromRect,
@@ -1794,7 +1781,7 @@ index ad0eccb0519fa646d29901ce8e59712f2cce011a..999be702559076c1b5b35b813c6121eb
      NtUserCallTwoParam_SetIconParam,
      NtUserCallTwoParam_SetIMECompositionRect,
      NtUserCallTwoParam_AdjustWindowRect,
-@@ -1609,6 +1617,10 @@ struct raw_mouse
+@@ -1610,6 +1618,10 @@ struct raw_mouse
      POINT data[64]; /* arbitrary buffer size */
  };
  
@@ -1806,7 +1793,7 @@ index ad0eccb0519fa646d29901ce8e59712f2cce011a..999be702559076c1b5b35b813c6121eb
  {
      UINT flags;
 diff --git a/include/shdeprecated.idl b/include/shdeprecated.idl
-index c8bb3fd9bf0746a5e8b991c1a9ca9cd2832619b0..bb0559578e9ad1a37dcd88a1c51e6e4d0557fbd8 100644
+index c8bb3fd9bf0..bb0559578e9 100644
 --- a/include/shdeprecated.idl
 +++ b/include/shdeprecated.idl
 @@ -186,7 +186,7 @@ cpp_quote("#define HLNF_ALLOW_AUTONAVIGATE          0x20000000")
@@ -1828,7 +1815,7 @@ index c8bb3fd9bf0746a5e8b991c1a9ca9cd2832619b0..bb0559578e9ad1a37dcd88a1c51e6e4d
  
      HRESULT IEParseDisplayName(
 diff --git a/include/wine/debug.h b/include/wine/debug.h
-index 8328524ddb9dc729bb8e1f8e9209470a8cbc9dea..381dc0df02ebbac5f8ccf6e95fb5ee5af407f34b 100644
+index 8328524ddb9..381dc0df02e 100644
 --- a/include/wine/debug.h
 +++ b/include/wine/debug.h
 @@ -114,6 +114,7 @@ extern DECLSPEC_EXPORT const char * __cdecl __wine_dbg_strdup( const char *str )
@@ -1876,18 +1863,9 @@ index 8328524ddb9dc729bb8e1f8e9209470a8cbc9dea..381dc0df02ebbac5f8ccf6e95fb5ee5a
  
  #ifdef __cplusplus
 diff --git a/include/wine/gdi_driver.h b/include/wine/gdi_driver.h
-index 1b431fe125fda6701b57502bb2dfe75afe25bdb4..975fe9c3a610c16360d0b696164a97a7994474a2 100644
+index efc43dbe086..25890eaf60d 100644
 --- a/include/wine/gdi_driver.h
 +++ b/include/wine/gdi_driver.h
-@@ -207,7 +207,7 @@ struct gdi_dc_funcs
-     COLORREF (*pSetDCBrushColor)(PHYSDEV, COLORREF);
-     COLORREF (*pSetDCPenColor)(PHYSDEV, COLORREF);
-     INT      (*pSetDIBitsToDevice)(PHYSDEV,INT,INT,DWORD,DWORD,INT,INT,UINT,UINT,LPCVOID,BITMAPINFO*,UINT);
--    VOID     (*pSetDeviceClipping)(PHYSDEV,HRGN);
-+    VOID     (*pSetDeviceClipping)(PHYSDEV,HRGN,HRGN);
-     UINT     (*pSetDeviceGammaRamp)(PHYSDEV,LPVOID);
-     COLORREF (*pSetPixel)(PHYSDEV,INT,INT,COLORREF);
-     COLORREF (*pSetTextColor)(PHYSDEV,COLORREF);
 @@ -335,6 +335,8 @@ W32KAPI struct window_surface *window_surface_create( const struct window_surfac
  W32KAPI void window_surface_add_ref( struct window_surface *surface );
  W32KAPI void window_surface_release( struct window_surface *surface );
@@ -1898,7 +1876,7 @@ index 1b431fe125fda6701b57502bb2dfe75afe25bdb4..975fe9c3a610c16360d0b696164a97a7
  /* display manager interface, used to initialize display device registry data */
  
 diff --git a/include/wine/opengl_driver.h b/include/wine/opengl_driver.h
-index 38bdecd8d1d3ef8ddae9eca277cecb6486b7d4e9..3a910482dfb34e45ff76977ee596f4e93ca65068 100644
+index 0a8767c7b59..176e71bffc0 100644
 --- a/include/wine/opengl_driver.h
 +++ b/include/wine/opengl_driver.h
 @@ -146,19 +146,24 @@ struct opengl_drawable;
@@ -1940,7 +1918,7 @@ index 38bdecd8d1d3ef8ddae9eca277cecb6486b7d4e9..3a910482dfb34e45ff76977ee596f4e9
  
  static inline struct opengl_context *opengl_context_from_handle( HGLRC client_context )
 diff --git a/include/wine/rbtree.h b/include/wine/rbtree.h
-index 81367f3f7c4a6c157285c1de59ccff2c2ceb3cd9..12004010a850d9eb6dc9aa86aa1f48211be5f975 100644
+index 81367f3f7c4..12004010a85 100644
 --- a/include/wine/rbtree.h
 +++ b/include/wine/rbtree.h
 @@ -20,6 +20,10 @@
@@ -1955,7 +1933,7 @@ index 81367f3f7c4a6c157285c1de59ccff2c2ceb3cd9..12004010a850d9eb6dc9aa86aa1f4821
  #define __WINE_WINE_RBTREE_H
  
 diff --git a/include/wine/server.h b/include/wine/server.h
-index 4ebc8aafad5fcbb9c948e49b3c1f010a0de4b7c6..649830fb726dbc081eacb413094420e810430f7b 100644
+index 3d207e9f34b..51039d39894 100644
 --- a/include/wine/server.h
 +++ b/include/wine/server.h
 @@ -26,6 +26,7 @@
@@ -1974,7 +1952,7 @@ index 4ebc8aafad5fcbb9c948e49b3c1f010a0de4b7c6..649830fb726dbc081eacb413094420e8
  };
  
  NTSYSAPI unsigned int CDECL wine_server_call( void *req_ptr );
-@@ -159,6 +161,7 @@ static inline struct rectangle wine_server_rectangle( RECT rect )
+@@ -166,6 +168,7 @@ static inline struct rectangle wine_server_rectangle( RECT rect )
          struct type##_request * const req = &__req.u.req.type##_request; \
          const struct type##_reply * const reply = &__req.u.reply.type##_reply; \
          memset( &__req.u.req, 0, sizeof(__req.u.req) ); \
@@ -1983,10 +1961,10 @@ index 4ebc8aafad5fcbb9c948e49b3c1f010a0de4b7c6..649830fb726dbc081eacb413094420e8
          __req.data_count = 0; \
          (void)reply; \
 diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
-index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d172768438c1d7 100644
+index 251377a8fad..233dd768884 100644
 --- a/include/wine/server_protocol.h
 +++ b/include/wine/server_protocol.h
-@@ -991,6 +991,12 @@ struct obj_locator
+@@ -999,6 +999,12 @@ struct obj_locator
  #define WH_WINEVENT      (WH_MAXHOOK + 1)
  #define NB_HOOKS         (WH_WINEVENT - WH_MINHOOK + 1)
  
@@ -1999,7 +1977,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  struct shared_cursor
  {
      int                  x;
-@@ -1191,6 +1197,13 @@ struct get_startup_info_reply
+@@ -1205,6 +1211,13 @@ struct get_startup_info_reply
  };
  
  
@@ -2013,7 +1991,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  
  struct init_process_done_request
  {
-@@ -1198,6 +1211,7 @@ struct init_process_done_request
+@@ -1212,6 +1225,7 @@ struct init_process_done_request
      char __pad_12[4];
      client_ptr_t teb;
      client_ptr_t peb;
@@ -2021,7 +1999,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  };
  struct init_process_done_reply
  {
-@@ -1217,6 +1231,7 @@ struct init_first_thread_request
+@@ -1231,6 +1245,7 @@ struct init_first_thread_request
      int          reply_fd;
      int          wait_fd;
      unsigned int page_size;
@@ -2029,7 +2007,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      char __pad_36[4];
  };
  struct init_first_thread_reply
-@@ -1464,12 +1479,14 @@ struct suspend_thread_request
+@@ -1478,12 +1493,14 @@ struct suspend_thread_request
  {
      struct request_header __header;
      obj_handle_t handle;
@@ -2045,7 +2023,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  };
  
  
-@@ -2669,6 +2686,25 @@ struct flush_key_request
+@@ -2681,6 +2698,25 @@ struct flush_key_request
      obj_handle_t hkey;
  };
  struct flush_key_reply
@@ -2071,7 +2049,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  {
      struct reply_header __header;
  };
-@@ -2797,12 +2833,19 @@ struct save_registry_request
+@@ -2809,12 +2845,19 @@ struct save_registry_request
  {
      struct request_header __header;
      obj_handle_t hkey;
@@ -2093,7 +2071,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  };
  
  
-@@ -3190,6 +3233,23 @@ struct send_hardware_message_reply
+@@ -3202,6 +3245,23 @@ struct send_hardware_message_reply
  };
  #define SEND_HWMSG_INJECTED    0x01
  #define SEND_HWMSG_RAWINPUT    0x02
@@ -2117,7 +2095,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  
  
  
-@@ -4247,6 +4307,7 @@ struct set_user_object_info_request
+@@ -4244,6 +4304,7 @@ struct set_user_object_info_request
      obj_handle_t handle;
      unsigned int flags;
      unsigned int obj_flags;
@@ -2125,7 +2103,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  };
  struct set_user_object_info_reply
  {
-@@ -4257,6 +4318,7 @@ struct set_user_object_info_reply
+@@ -4254,6 +4315,7 @@ struct set_user_object_info_reply
  };
  #define SET_USER_OBJECT_SET_FLAGS       1
  #define SET_USER_OBJECT_GET_FULL_NAME   2
@@ -2133,7 +2111,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  
  
  
-@@ -5077,11 +5139,13 @@ struct get_security_object_reply
+@@ -5074,11 +5136,13 @@ struct get_security_object_reply
  
  struct handle_info
  {
@@ -2147,7 +2125,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  };
  
  
-@@ -5216,6 +5280,20 @@ struct get_directory_entries_reply
+@@ -5194,6 +5258,20 @@ struct get_directory_entries_reply
      /* VARARG(entries,directory_entries); */
  };
  
@@ -2168,7 +2146,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  
  
  struct create_symlink_request
-@@ -5487,6 +5565,7 @@ struct make_process_system_request
+@@ -5449,6 +5527,7 @@ struct make_process_system_request
  {
      struct request_header __header;
      obj_handle_t handle;
@@ -2176,7 +2154,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  };
  struct make_process_system_reply
  {
-@@ -6083,6 +6162,8 @@ struct get_inproc_sync_fd_reply
+@@ -6018,6 +6097,8 @@ struct get_inproc_sync_fd_reply
      struct reply_header __header;
      int           type;
      unsigned int access;
@@ -2185,7 +2163,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  };
  
  
-@@ -6096,7 +6177,7 @@ struct get_inproc_alert_fd_reply
+@@ -6031,7 +6112,7 @@ struct get_inproc_alert_fd_reply
  {
      struct reply_header __header;
      obj_handle_t handle;
@@ -2194,7 +2172,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  };
  
  
-@@ -6290,6 +6371,30 @@ struct alpc_create_port_reply
+@@ -6246,6 +6327,30 @@ struct alpc_create_port_reply
      char __pad_12[4];
  };
  
@@ -2225,7 +2203,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  
  enum request
  {
-@@ -6384,6 +6489,7 @@ enum request
+@@ -6340,6 +6445,7 @@ enum request
      REQ_open_key,
      REQ_delete_key,
      REQ_flush_key,
@@ -2233,7 +2211,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      REQ_enum_key,
      REQ_set_key_value,
      REQ_get_key_value,
-@@ -6416,6 +6522,7 @@ enum request
+@@ -6372,6 +6478,7 @@ enum request
      REQ_send_message,
      REQ_post_quit_message,
      REQ_send_hardware_message,
@@ -2241,7 +2219,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      REQ_get_message,
      REQ_reply_message,
      REQ_accept_hardware_message,
-@@ -6537,6 +6644,7 @@ enum request
+@@ -6491,6 +6598,7 @@ enum request
      REQ_create_directory,
      REQ_open_directory,
      REQ_get_directory_entries,
@@ -2249,7 +2227,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      REQ_create_symlink,
      REQ_open_symlink,
      REQ_query_symlink,
-@@ -6604,6 +6712,7 @@ enum request
+@@ -6555,6 +6663,7 @@ enum request
      REQ_d3dkmt_sync_wait,
      REQ_d3dkmt_sync_signal,
      REQ_alpc_create_port,
@@ -2257,7 +2235,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      REQ_NB_REQUESTS
  };
  
-@@ -6702,6 +6811,7 @@ union generic_request
+@@ -6653,6 +6762,7 @@ union generic_request
      struct open_key_request open_key_request;
      struct delete_key_request delete_key_request;
      struct flush_key_request flush_key_request;
@@ -2265,7 +2243,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      struct enum_key_request enum_key_request;
      struct set_key_value_request set_key_value_request;
      struct get_key_value_request get_key_value_request;
-@@ -6734,6 +6844,7 @@ union generic_request
+@@ -6685,6 +6795,7 @@ union generic_request
      struct send_message_request send_message_request;
      struct post_quit_message_request post_quit_message_request;
      struct send_hardware_message_request send_hardware_message_request;
@@ -2273,7 +2251,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      struct get_message_request get_message_request;
      struct reply_message_request reply_message_request;
      struct accept_hardware_message_request accept_hardware_message_request;
-@@ -6855,6 +6966,7 @@ union generic_request
+@@ -6804,6 +6915,7 @@ union generic_request
      struct create_directory_request create_directory_request;
      struct open_directory_request open_directory_request;
      struct get_directory_entries_request get_directory_entries_request;
@@ -2281,7 +2259,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      struct create_symlink_request create_symlink_request;
      struct open_symlink_request open_symlink_request;
      struct query_symlink_request query_symlink_request;
-@@ -6922,6 +7034,7 @@ union generic_request
+@@ -6868,6 +6980,7 @@ union generic_request
      struct d3dkmt_sync_wait_request d3dkmt_sync_wait_request;
      struct d3dkmt_sync_signal_request d3dkmt_sync_signal_request;
      struct alpc_create_port_request alpc_create_port_request;
@@ -2289,7 +2267,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
  };
  union generic_reply
  {
-@@ -7018,6 +7131,7 @@ union generic_reply
+@@ -6964,6 +7077,7 @@ union generic_reply
      struct open_key_reply open_key_reply;
      struct delete_key_reply delete_key_reply;
      struct flush_key_reply flush_key_reply;
@@ -2297,7 +2275,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      struct enum_key_reply enum_key_reply;
      struct set_key_value_reply set_key_value_reply;
      struct get_key_value_reply get_key_value_reply;
-@@ -7050,6 +7164,7 @@ union generic_reply
+@@ -6996,6 +7110,7 @@ union generic_reply
      struct send_message_reply send_message_reply;
      struct post_quit_message_reply post_quit_message_reply;
      struct send_hardware_message_reply send_hardware_message_reply;
@@ -2305,7 +2283,7 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      struct get_message_reply get_message_reply;
      struct reply_message_reply reply_message_reply;
      struct accept_hardware_message_reply accept_hardware_message_reply;
-@@ -7171,6 +7286,7 @@ union generic_reply
+@@ -7115,6 +7230,7 @@ union generic_reply
      struct create_directory_reply create_directory_reply;
      struct open_directory_reply open_directory_reply;
      struct get_directory_entries_reply get_directory_entries_reply;
@@ -2313,19 +2291,16 @@ index ac5f07eabf0622582dc5e058e17121e03c6b0858..aaf989404716112d541200caf5d17276
      struct create_symlink_reply create_symlink_reply;
      struct open_symlink_reply open_symlink_reply;
      struct query_symlink_reply query_symlink_reply;
-@@ -7238,8 +7354,9 @@ union generic_reply
+@@ -7179,6 +7295,7 @@ union generic_reply
      struct d3dkmt_sync_wait_reply d3dkmt_sync_wait_reply;
      struct d3dkmt_sync_signal_reply d3dkmt_sync_signal_reply;
      struct alpc_create_port_reply alpc_create_port_reply;
 +    struct fsync_free_shm_idx_reply fsync_free_shm_idx_reply;
  };
  
--#define SERVER_PROTOCOL_VERSION 979
-+#define SERVER_PROTOCOL_VERSION 980
- 
- #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
+ #define SERVER_PROTOCOL_VERSION 991
 diff --git a/include/wine/strmbase.h b/include/wine/strmbase.h
-index a8b852769dcdc6b52fe873e3ce01dbcfc04299a8..dff690d4295a3d3a934c21564de3e45f86703d36 100644
+index a8b852769dc..dff690d4295 100644
 --- a/include/wine/strmbase.h
 +++ b/include/wine/strmbase.h
 @@ -143,6 +143,7 @@ void strmbase_sink_cleanup(struct strmbase_sink *pin);
@@ -2337,7 +2312,7 @@ index a8b852769dcdc6b52fe873e3ce01dbcfc04299a8..dff690d4295a3d3a934c21564de3e45f
      IUnknown *outer_unk;
      LONG refcount;
 diff --git a/include/wine/vulkan.h b/include/wine/vulkan.h
-index 869356f813ccf57c90ffe479febfc9dd23db5052..6ff1409fb6562efbadca2aefb19f29c07782b2b3 100644
+index ccaafa4db6f..09ba325854b 100644
 --- a/include/wine/vulkan.h
 +++ b/include/wine/vulkan.h
 @@ -14,6 +14,10 @@
@@ -2351,7 +2326,7 @@ index 869356f813ccf57c90ffe479febfc9dd23db5052..6ff1409fb6562efbadca2aefb19f29c0
  #ifndef __WINE_VULKAN_H
  #define __WINE_VULKAN_H
  
-@@ -1123,6 +1127,12 @@ typedef void* VkRemoteAddressNV;
+@@ -1132,6 +1136,12 @@ typedef void* VkRemoteAddressNV;
  #define VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_SPEC_VERSION 1
  #define VK_VALVE_VIDEO_ENCODE_RGB_CONVERSION_EXTENSION_NAME "VK_VALVE_video_encode_rgb_conversion"
  #define VK_VALVE_VIDEO_ENCODE_RGB_CONVERSION_SPEC_VERSION 1
@@ -2364,7 +2339,7 @@ index 869356f813ccf57c90ffe479febfc9dd23db5052..6ff1409fb6562efbadca2aefb19f29c0
  
  VK_DEFINE_NON_DISPATCHABLE_HANDLE(VkAccelerationStructureKHR)
  VK_DEFINE_NON_DISPATCHABLE_HANDLE(VkAccelerationStructureNV)
-@@ -5968,6 +5978,8 @@ typedef enum VkStructureType
+@@ -5988,6 +5998,8 @@ typedef enum VkStructureType
      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES = 54,
      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES = 55,
      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_PROPERTIES = 56,
@@ -2373,7 +2348,7 @@ index 869356f813ccf57c90ffe479febfc9dd23db5052..6ff1409fb6562efbadca2aefb19f29c0
      VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR = 1000001000,
      VK_STRUCTURE_TYPE_PRESENT_INFO_KHR = 1000001001,
      VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR = 1000004000,
-@@ -9842,6 +9854,8 @@ typedef VkBool32 (VKAPI_PTR *PFN_vkDebugUtilsMessengerCallbackEXT)(VkDebugUtilsM
+@@ -9870,6 +9882,8 @@ typedef VkBool32 (VKAPI_PTR *PFN_vkDebugUtilsMessengerCallbackEXT)(VkDebugUtilsM
  
  typedef void (VKAPI_PTR *PFN_vkFreeFunction)(void *pUserData, void *pMemory);
  
@@ -2382,7 +2357,7 @@ index 869356f813ccf57c90ffe479febfc9dd23db5052..6ff1409fb6562efbadca2aefb19f29c0
  typedef void (VKAPI_PTR *PFN_vkInternalAllocationNotification)(void *pUserData, size_t size, VkInternalAllocationType allocationType, VkSystemAllocationScope allocationScope);
  
  typedef void (VKAPI_PTR *PFN_vkInternalFreeNotification)(void *pUserData, size_t size, VkInternalAllocationType allocationType, VkSystemAllocationScope allocationScope);
-@@ -11433,6 +11447,10 @@ typedef struct VkXYColorEXT
+@@ -11461,6 +11475,10 @@ typedef struct VkXYColorEXT
      float y;
  } VkXYColorEXT;
  
@@ -2393,7 +2368,7 @@ index 869356f813ccf57c90ffe479febfc9dd23db5052..6ff1409fb6562efbadca2aefb19f29c0
  typedef struct VkAabbPositionsKHR
  {
      float minX;
-@@ -12632,6 +12650,22 @@ typedef struct VkCopyTensorInfoARM
+@@ -12660,6 +12678,22 @@ typedef struct VkCopyTensorInfoARM
      const VkTensorCopyARM *pRegions;
  } VkCopyTensorInfoARM;
  
@@ -2416,7 +2391,7 @@ index 869356f813ccf57c90ffe479febfc9dd23db5052..6ff1409fb6562efbadca2aefb19f29c0
  typedef struct VkCuFunctionCreateInfoNVX
  {
      VkStructureType sType;
-@@ -23888,7 +23922,9 @@ VkResult VKAPI_CALL vkWriteSamplerDescriptorsEXT(VkDevice device, uint32_t sampl
+@@ -23971,7 +24005,9 @@ VkResult VKAPI_CALL vkWriteSamplerDescriptorsEXT(VkDevice device, uint32_t sampl
      USE_VK_EXT(VK_VALVE_fragment_density_map_layered) \
      USE_VK_EXT(VK_VALVE_mutable_descriptor_type) \
      USE_VK_EXT(VK_VALVE_shader_mixed_float_dot_product) \
@@ -2427,7 +2402,7 @@ index 869356f813ccf57c90ffe479febfc9dd23db5052..6ff1409fb6562efbadca2aefb19f29c0
  
  #define ALL_VK_DEVICE_EXTS ALL_VK_CLIENT_DEVICE_EXTS \
      USE_VK_EXT(VK_EXT_external_memory_dma_buf) \
-@@ -24002,7 +24038,8 @@ VkResult VKAPI_CALL vkWriteSamplerDescriptorsEXT(VkDevice device, uint32_t sampl
+@@ -24085,7 +24121,8 @@ VkResult VKAPI_CALL vkWriteSamplerDescriptorsEXT(VkDevice device, uint32_t sampl
      USE_VK_EXT(VK_KHR_portability_enumeration) \
      USE_VK_EXT(VK_KHR_surface) \
      USE_VK_EXT(VK_KHR_surface_maintenance1) \
@@ -2438,7 +2413,7 @@ index 869356f813ccf57c90ffe479febfc9dd23db5052..6ff1409fb6562efbadca2aefb19f29c0
  #define ALL_VK_INSTANCE_EXTS ALL_VK_CLIENT_INSTANCE_EXTS \
      USE_VK_EXT(VK_EXT_headless_surface) \
 diff --git a/include/wine/vulkan_driver.h b/include/wine/vulkan_driver.h
-index d2209a3ef5430b043c2a92c81e74b46710910226..7cd788485cf7483d6ba668c02c2ef6d9c8e7083e 100644
+index d2209a3ef54..7cd788485cf 100644
 --- a/include/wine/vulkan_driver.h
 +++ b/include/wine/vulkan_driver.h
 @@ -17,6 +17,10 @@
@@ -2539,7 +2514,7 @@ index d2209a3ef5430b043c2a92c81e74b46710910226..7cd788485cf7483d6ba668c02c2ef6d9
  
  /* interface between win32u and the user drivers */
 diff --git a/include/winnt.h b/include/winnt.h
-index fa598bda667..95bc4106b41 100644
+index 624a87be8fa..847c8d7b675 100644
 --- a/include/winnt.h
 +++ b/include/winnt.h
 @@ -83,6 +83,16 @@ extern "C" {
@@ -2560,7 +2535,7 @@ index fa598bda667..95bc4106b41 100644
  # ifdef __GNUC__
  #  define DECLSPEC_NOTHROW __attribute__((nothrow))
 diff --git a/include/winternl.h b/include/winternl.h
-index e8f25f9b295040b42ad911c96ab8b643415354aa..993f119a2a8df957bb2461800187c6577d3294e1 100644
+index 94d044d8335..da9b7162493 100644
 --- a/include/winternl.h
 +++ b/include/winternl.h
 @@ -2013,6 +2013,8 @@ typedef enum _PROCESSINFOCLASS {
@@ -2622,7 +2597,7 @@ index e8f25f9b295040b42ad911c96ab8b643415354aa..993f119a2a8df957bb2461800187c657
  
  /* flag for LdrAddRefDll */
  #define LDR_ADDREF_DLL_PIN              0x00000001
-@@ -5579,6 +5617,10 @@ NTSYSAPI HANDLE    WINAPI PsGetCurrentProcessId(void);
+@@ -5580,6 +5618,10 @@ NTSYSAPI HANDLE    WINAPI PsGetCurrentProcessId(void);
  NTSYSAPI HANDLE    WINAPI PsGetCurrentThreadId(void);
  NTSYSAPI NTSTATUS  WINAPI PsTerminateSystemThread(NTSTATUS);
  #endif
@@ -2634,7 +2609,7 @@ index e8f25f9b295040b42ad911c96ab8b643415354aa..993f119a2a8df957bb2461800187c657
  /***********************************************************************
   * Inline functions
 diff --git a/libs/strmbase/filter.c b/libs/strmbase/filter.c
-index 62cfaf9e6c0a897307a2ee03c05e67a81764fee2..1f7e7d88fb754cd08c700e4eedcfa62f08014e5c 100644
+index 62cfaf9e6c0..1f7e7d88fb7 100644
 --- a/libs/strmbase/filter.c
 +++ b/libs/strmbase/filter.c
 @@ -228,6 +228,8 @@ static HRESULT WINAPI filter_inner_QueryInterface(IUnknown *iface, REFIID iid, v
@@ -2707,7 +2682,7 @@ index 62cfaf9e6c0a897307a2ee03c05e67a81764fee2..1f7e7d88fb754cd08c700e4eedcfa62f
      filter->outer_unk = outer ? outer : &filter->IUnknown_inner;
      filter->refcount = 1;
 diff --git a/libs/strmbase/pin.c b/libs/strmbase/pin.c
-index f332ef7ef07ab2d9802f053e282cfd7b635bc082..cf97ec8050c09b8164ac8ededa78fb5efec66bb1 100644
+index f332ef7ef07..cf97ec8050c 100644
 --- a/libs/strmbase/pin.c
 +++ b/libs/strmbase/pin.c
 @@ -571,10 +571,11 @@ static HRESULT WINAPI source_Disconnect(IPin *iface)
@@ -2747,7 +2722,7 @@ index f332ef7ef07ab2d9802f053e282cfd7b635bc082..cf97ec8050c09b8164ac8ededa78fb5e
      return hr;
  }
 diff --git a/libs/winecrt0/arm64ec.c b/libs/winecrt0/arm64ec.c
-index 0744d8771b20b81ddb6184d43b75547276a18231..34a10f000e2758b02d642ffdbf69c25b83b6c70d 100644
+index 0744d8771b2..34a10f000e2 100644
 --- a/libs/winecrt0/arm64ec.c
 +++ b/libs/winecrt0/arm64ec.c
 @@ -47,4 +47,49 @@ __ASM_GLOBAL_FUNC( __icall_helper_arm64ec,
@@ -2801,7 +2776,7 @@ index 0744d8771b20b81ddb6184d43b75547276a18231..34a10f000e2758b02d642ffdbf69c25b
 +
  #endif /* __arm64ec__ */
 diff --git a/libs/winecrt0/debug.c b/libs/winecrt0/debug.c
-index 5f865711256814d09e026fe23178f8cfb2f21453..ff9a7d85431075ec66eef3d8f2e249012d0179d5 100644
+index 5f865711256..ff9a7d85431 100644
 --- a/libs/winecrt0/debug.c
 +++ b/libs/winecrt0/debug.c
 @@ -37,6 +37,7 @@
