@@ -71,7 +71,14 @@ jobs:
           set -euo pipefail
           sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y \
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
             ccache zstd \
             gcc-multilib g++-multilib mingw-w64 \
             flex bison \
