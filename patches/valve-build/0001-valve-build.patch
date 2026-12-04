@@ -17,9 +17,8 @@ diff --git a/configure b/configure
 index 20985fb2730..84359c1abae 100755
 --- a/configure
 +++ b/configure
-@@ -633,6 +633,10 @@ EXTERNAL_SUBDIRS
+@@ -633,5 +633,9 @@ EXTERNAL_SUBDIRS
  RT_LIBS
- WINELOADER_PROGRAMS
  MSVCRTFLAGS
 +PIPER_LIBS
 +PIPER_CFLAGS
@@ -1861,7 +1860,7 @@ index 20985fb2730..84359c1abae 100755
  SANE_CFLAGS = $SANE_CFLAGS
  SANE_LIBS = $SANE_LIBS
  USB_CFLAGS = $USB_CFLAGS
-@@ -24184,6 +25017,10 @@ GSSAPI_LIBS = $GSSAPI_LIBS
+@@ -24349,5 +25182,9 @@ GSSAPI_LIBS = $GSSAPI_LIBS
  PROCSTAT_LIBS = $PROCSTAT_LIBS
  NETAPI_CFLAGS = $NETAPI_CFLAGS
  NETAPI_LIBS = $NETAPI_LIBS
@@ -1870,7 +1869,6 @@ index 20985fb2730..84359c1abae 100755
 +PIPER_CFLAGS = $PIPER_CFLAGS
 +PIPER_LIBS = $PIPER_LIBS
  MSVCRTFLAGS = $MSVCRTFLAGS
- WINELOADER_PROGRAMS = $WINELOADER_PROGRAMS
  RT_LIBS = $RT_LIBS
 diff --git a/configure.ac b/configure.ac
 index 91225fd0410..18e80ac5189 100644
@@ -2863,7 +2861,7 @@ index 00000000000..b8bd6df1151
 +
 +class LoadSymbolFiles(gdb.Command):
 +  'Command to load symbol files directly from /proc/<pid>/maps.'
-+  
++
 +  def __init__(self):
 +    sup = super(LoadSymbolFiles, self)
 +    sup.__init__('load-symbol-files', gdb.COMMAND_FILES, gdb.COMPLETE_NONE,
@@ -3354,10 +3352,11 @@ index a5393b3db28..4f41fc44814 100644
      output_filename( "-Wb,--fake-module" );
      if (!make->is_exe) output_filename( "-shared" );
      if (spec_file) output_filename( spec_file );
-@@ -3930,20 +3964,21 @@ static void output_module( struct makefile *make, unsigned int arch )
+@@ -3930,21 +3964,22 @@ static void output_module( struct makefile *make, unsigned int arch )
      struct strarray all_libs = empty_strarray;
      struct strarray dep_libs = empty_strarray;
      struct strarray imports = make->imports;
+     struct strarray objects = get_all_objects( make, arch );
 -    const char *p, *module_name;
 +    const char *p, *module_name, *module;
      char *spec_file = NULL;
@@ -3442,8 +3441,8 @@ index a5393b3db28..4f41fc44814 100644
 -    output_winegcc_command( make, link_arch );
 +    output_winegcc_command( make, link_arch, 0 );
      output_filenames( make->extradllflags );
-     output_filenames_obj_dir( make, make->object_files[arch] );
-     if (link_arch != arch) output_filenames_obj_dir( make, make->object_files[link_arch] );
+     output_filenames_obj_dir( make, objects );
+     output_debug_files( make, testmodule, arch );
 @@ -4140,7 +4180,7 @@ static void output_test_module( struct makefile *make, unsigned int arch )
      output_filename( arch_make_variable( "LDFLAGS", link_arch ));
      output( "\n" );
@@ -3453,15 +3452,13 @@ index a5393b3db28..4f41fc44814 100644
      output_filename( "-s" );
      output_filename( strmake( "-Wb,-F,%s_test.exe", basemodule ));
      output_filenames( make->extradllflags );
-@@ -4228,7 +4268,7 @@ static void output_programs( struct makefile *make )
-         }
-         strarray_addall( &make->all_targets[arch], symlinks );
- 
--        install_dir = !strcmp( make->obj_dir, "loader" ) ? arch_install_dirs[arch] : "$(bindir)";
-+        install_dir = !strcmp( make->obj_dir, "loader" ) || !strcmp( make->obj_dir, "loader64" ) ? arch_install_dirs[arch] : "$(bindir)";
-         install_program( make, name, arch, program, install_dir );
-         STRARRAY_FOR_EACH( link, &symlinks )
-             install_program_symlink( make, link, obj_dir_path( make, program ),
+@@ -4220,5 +4220,5 @@ static void output_programs( struct makefile *make )
+     STRARRAY_FOR_EACH( name, &make->programs )
+     {
+-        const char *install_dir = !strcmp( make->obj_dir, "loader" ) ? arch_install_dirs[arch] : "$(bindir)";
++        const char *install_dir = !strcmp( make->obj_dir, "loader" ) || !strcmp( make->obj_dir, "loader64" ) ? arch_install_dirs[arch] : "$(bindir)";
+         char *program = strmake( "%s%s", name, exe_ext );
+         struct strarray deps = get_local_dependencies( make, name, make->in_files );
 @@ -4806,6 +4846,8 @@ static void output_top_makefile( struct makefile *make )
      output( ".PRECIOUS: Makefile\n" );
      output( ".MAKEFILEDEPS:\n" );
