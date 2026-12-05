@@ -48671,7 +48671,7 @@ index 884814b355792c2095cc4bf3a624ae38ce58bb0e..09ad9fffba05c8ddeb3104bde78eca5c
  
  /***********************************************************************
   *           call_event_handler
-@@ -368,18 +507,64 @@ BOOL X11DRV_ProcessEvents( DWORD mask )
+@@ -368,18 +507,118 @@ BOOL X11DRV_ProcessEvents( DWORD mask )
  {
      static const INPUT input = { .type = INPUT_MOUSE, .mi.dwFlags = MOUSEEVENTF_MOVE_NOCOALESCE };
      struct x11drv_thread_data *data = x11drv_thread_data();
@@ -48682,10 +48682,64 @@ index 884814b355792c2095cc4bf3a624ae38ce58bb0e..09ad9fffba05c8ddeb3104bde78eca5c
 +    enum event_merge_action action = MERGE_DISCARD;
 +    ULONG_PTR overlay_filter = QS_KEY | QS_MOUSEBUTTON | QS_MOUSEMOVE;
 +    BOOL overlay_enabled = FALSE;
-+    LARGE_INTEGER timeout = {0};
++    /* NtGetTickCount base of the current signaled stretch, 0 = clear. */
++    static DWORD overlay_signaled_since;
++    {
++        OBJECT_ATTRIBUTES overlay_attr;
++        UNICODE_STRING overlay_name;
++        WCHAR overlay_buffer[MAX_PATH];
++        char overlay_path[MAX_PATH];
++        int overlay_length;
++        const char *overlay_layer;
++        const char *overlay_max;
++        HANDLE overlay_event;
++        LARGE_INTEGER overlay_timeout = {0};
++        DWORD overlay_now, overlay_max_ms;
++        int overlay_ms;
 +
-+    if (NtWaitForSingleObject(steam_overlay_event, FALSE, &timeout) == WAIT_OBJECT_0)
-+        overlay_enabled = TRUE;
++        /* Open-only probe, no cached handle: owner death destroys the named
++         * object, so open failure means "owner gone" and must fail open. */
++        overlay_layer = getenv( "WINE_WAYLAND_STEAM_OVERLAY_LAYER" );
++        if (overlay_layer && atoi( overlay_layer ) &&
++            !(getenv( "DISABLE_WINE_WAYLAND_STEAM_OVERLAY_LAYER" ) &&
++              atoi( getenv( "DISABLE_WINE_WAYLAND_STEAM_OVERLAY_LAYER" ) )))
++        {
++            overlay_length = snprintf( overlay_path, sizeof(overlay_path),
++                                       "\\Sessions\\%u\\BaseNamedObjects\\__wine_steamclient_GameOverlayActivated",
++                                       (unsigned int)NtCurrentTeb()->Peb->SessionId );
++            if (overlay_length > 0 && (size_t)overlay_length < sizeof(overlay_path) &&
++                (size_t)overlay_length < ARRAY_SIZE(overlay_buffer))
++            {
++                ascii_to_unicode( overlay_buffer, overlay_path, overlay_length + 1 );
++                overlay_name.Buffer = overlay_buffer;
++                overlay_name.Length = overlay_length * sizeof(WCHAR);
++                overlay_name.MaximumLength = (overlay_length + 1) * sizeof(WCHAR);
++                InitializeObjectAttributes( &overlay_attr, &overlay_name, OBJ_CASE_INSENSITIVE, 0, NULL );
++                if (NtOpenEvent( &overlay_event, SYNCHRONIZE, &overlay_attr ) == STATUS_SUCCESS)
++                {
++                    if (NtWaitForSingleObject( overlay_event, FALSE, &overlay_timeout ) == STATUS_WAIT_0)
++                        overlay_enabled = TRUE;
++                    NtClose( overlay_event );
++                }
++            }
++            if (overlay_enabled)
++            {
++                /* Safety valve: one signaled stretch may not suppress forever. */
++                overlay_max = getenv( "WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS" );
++                overlay_ms = overlay_max ? atoi( overlay_max ) : 300000;
++                overlay_max_ms = (DWORD)(overlay_ms < 1000 ? 1000 : overlay_ms);
++                overlay_now = NtGetTickCount();
++                if (!overlay_signaled_since) overlay_signaled_since = overlay_now;
++                if (overlay_now - overlay_signaled_since > overlay_max_ms)
++                {
++                    overlay_enabled = FALSE;
++                    overlay_signaled_since = 0;
++                }
++            }
++            else overlay_signaled_since = 0;
++        }
++        else overlay_signaled_since = 0;
++    }
  
      if (!data) return FALSE;
      if (data->current_event) mask = 0;  /* don't process nested events */
@@ -50780,7 +50834,7 @@ index 22462df6051aee8f0bfc58ad85c9fb9b0c8f8c91..e93e8d829b8837e6d1247acbf7600d7a
  };
  
  extern struct x11drv_thread_data *x11drv_init_thread_data(void);
-@@ -487,14 +494,17 @@ extern BOOL use_primary_selection;
+@@ -487,14 +494,16 @@ extern BOOL use_primary_selection;
  extern BOOL use_system_cursors;
  extern BOOL grab_fullscreen;
  extern BOOL usexcomposite;
@@ -50794,7 +50848,6 @@ index 22462df6051aee8f0bfc58ad85c9fb9b0c8f8c91..e93e8d829b8837e6d1247acbf7600d7a
 +extern int xfixes_event_base;
  extern char *process_name;
  extern Display *clipboard_display;
-+extern HANDLE steam_overlay_event;
  
  /* atoms */
  
@@ -50967,14 +51020,13 @@ index b14d4d1af6a14769ae4f8dccfc49f3085e4aea6c..cbf1a0dfea933abd64931c0a0fb6582d
  BOOL use_take_focus = TRUE;
  BOOL use_primary_selection = FALSE;
  BOOL use_system_cursors = TRUE;
-@@ -81,9 +83,12 @@ BOOL shape_layered_windows = TRUE;
+@@ -81,9 +83,11 @@ BOOL shape_layered_windows = TRUE;
  int copy_default_colors = 128;
  int alloc_system_colors = 256;
  int xrender_error_base = 0;
 +int xfixes_event_base = 0;
  char *process_name = NULL;
  pthread_key_t x11drv_thread_data_key = 0;
-+HANDLE steam_overlay_event;
  
 +static BOOL err_locked_display;
  static x11drv_error_callback err_callback;   /* current callback for error */
@@ -51129,26 +51181,6 @@ index b14d4d1af6a14769ae4f8dccfc49f3085e4aea6c..cbf1a0dfea933abd64931c0a0fb6582d
  static void init_visuals( Display *display, int screen )
  {
      int count;
-@@ -626,6 +717,19 @@ NTSTATUS __wine_unix_lib_init(void)
- {
-     Display *display;
-     void *libx11 = dlopen( SONAME_LIBX11, RTLD_NOW|RTLD_GLOBAL );
-+    OBJECT_ATTRIBUTES attr;
-+    WCHAR buffer[MAX_PATH];
-+    char path[MAX_PATH];
-+    UNICODE_STRING str;
-+
-+    RtlInitUnicodeString( &str, buffer );
-+    InitializeObjectAttributes( &attr, &str, OBJ_CASE_INSENSITIVE | OBJ_OPENIF, 0, NULL );
-+
-+    str.Length = sprintf( path, "\\Sessions\\%u\\BaseNamedObjects\\__wine_steamclient_GameOverlayActivated",
-+                          (int)NtCurrentTeb()->Peb->SessionId );
-+    ascii_to_unicode( buffer, path, str.Length + 1 );
-+    str.Length *= sizeof(WCHAR);
-+    NtCreateEvent( &steam_overlay_event, EVENT_ALL_ACCESS, &attr, NotificationEvent, FALSE );
- 
-     if (!libx11)
-     {
 @@ -669,6 +773,9 @@ NTSTATUS __wine_unix_lib_init(void)
      X11DRV_XF86VM_Init();
      /* initialize XRandR */

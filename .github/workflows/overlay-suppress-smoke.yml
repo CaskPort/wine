@@ -1,0 +1,63 @@
+name: overlay-suppress-smoke
+
+# Issue #22 signal-and-abandon smoke: owner-liveness + fail-open policy for
+# the Steam overlay hardware-input suppress gates. Runs without a Wine
+# build, compositor, or hardware: the test pins the real *.patch text to
+# the policy (open-only probe, no cached handle, fail-open valve) and runs
+# the three acceptance scenarios against a faithful policy model.
+# Real-hardware entry symmetry stays delegated; see the PR body.
+
+on:
+  push:
+    paths:
+      - 'patches/ge-em-fixups/0007*'
+      - 'patches/valve-device-input/**'
+      - 'patches/valve-graphics-wsi/**'
+      - 'scripts/tests/test_overlay_suppress_failopen.py'
+      - '.github/workflows/overlay-suppress-smoke.yml'
+  pull_request:
+    paths:
+      - 'patches/ge-em-fixups/0007*'
+      - 'patches/valve-device-input/**'
+      - 'patches/valve-graphics-wsi/**'
+      - 'scripts/tests/test_overlay_suppress_failopen.py'
+      - '.github/workflows/overlay-suppress-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: overlay-suppress-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: signal-and-abandon smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Run overlay suppress smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/tests/test_overlay_suppress_failopen.py
+
+      - name: Confirm no cached overlay handles remain
+        shell: bash
+        run: |
+          set -euo pipefail
+          # _is_signaled suffix excluded: that is the new open-only probe helper.
+          if grep -rn "steam_overlay_event[^_]" patches/ge-em-fixups/0007*.patch \
+              patches/valve-device-input/0001*.patch \
+              patches/valve-graphics-wsi/0001*.patch; then
+            echo "::error::cached steam_overlay_event handle reintroduced"
+            exit 1
+          fi
+          echo "no cached overlay handles: OK"
