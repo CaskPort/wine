@@ -1,0 +1,66 @@
+name: Winebus UHID feasibility
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/winebus-uhid.yml'
+      - 'scripts/ci/winebus/**'
+
+permissions:
+  contents: read
+
+jobs:
+  uhid-feasibility:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Compile and test synthetic UHID transport
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=scripts/ci/winebus
+          cc -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+            -o "$RUNNER_TEMP/uhid-probe" "$d/uhid-probe.c"
+          cc -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+            -o "$RUNNER_TEMP/test-uhid-probe" "$d/test-uhid-probe.c"
+          timeout --kill-after=2s 8s "$RUNNER_TEMP/test-uhid-probe"
+
+      - name: Probe a disposable runner as its ordinary user
+        id: probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/uhid-probe.log"
+          printf 'image=%s\nkernel=%s\n' "${ImageOS:-unknown}" "$(uname -r)" > "$log"
+          rc=0
+          timeout --kill-after=2s 8s "$RUNNER_TEMP/uhid-probe" --isolated-runner >> "$log" 2>&1 || rc=$?
+          cat -- "$log"
+          case "$rc" in
+            0)
+              grep -Fx 'UHID_PROBE status=PASS stage=start-stop-confirmed errno=0' "$log"
+              echo 'UHID kernel lifecycle: PASS. Wine/hidraw enumeration has not been tested.' >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            77)
+              grep -Ex 'UHID_PROBE status=UNSUPPORTED stage=(open|create2) errno=[0-9]+' "$log"
+              echo 'UHID kernel lifecycle: UNSUPPORTED. Real hidraw coverage remains an isolated hardware/manual test.' >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              printf 'UHID kernel lifecycle: FAIL (exit %s). See archived log.\n' "$rc" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+              ;;
+          esac
+
+      - name: Keep the probe evidence
+        if: ${{ always() && (steps.probe.outcome == 'success' || steps.probe.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: winebus-uhid-feasibility-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/uhid-probe.log
+          if-no-files-found: error
+          retention-days: 7
