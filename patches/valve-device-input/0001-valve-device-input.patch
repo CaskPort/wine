@@ -2281,7 +2281,7 @@ index 21b512763797bacf10def53381013e9a293a30de..3589196dc87690b7a646ef632d54c6c3
      return &Unknown;
  }
  
-@@ -1261,6 +1586,13 @@ static NTSTATUS lnxev_device_create(struct udev_device *dev, int fd, const char
+@@ -1261,7 +1586,17 @@ static NTSTATUS lnxev_device_create(struct udev_device *dev, int fd, const char
      if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(info.key)), info.key) == -1) memset(info.key, 0, sizeof(info.key));
      if (ioctl(fd, EVIOCGBIT(EV_FF, sizeof(info.ff)), info.ff) == -1) memset(info.ff, 0, sizeof(info.ff));
  
@@ -2290,12 +2290,17 @@ index 21b512763797bacf10def53381013e9a293a30de..3589196dc87690b7a646ef632d54c6c3
 +     * the X-Box pad number in a local and only use it for the version spoof.
 +     * desc.interface (PHYS /inputN or USB bInterfaceNumber) is left untouched
 +     * to preserve DX device/interface property semantics. */
++    BOOL steaminput_spoof = FALSE;
 +    { unsigned int steaminput_pad = 0;
-+      if (sscanf(info.name, "Microsoft X-Box 360 pad %u", &steaminput_pad) == 1) desc.version = 0; }
++      if (sscanf(info.name, "Microsoft X-Box 360 pad %u", &steaminput_pad) == 1)
++      { desc.version = 0; steaminput_spoof = TRUE; } }
      if (!desc.vid) desc.vid = info.id.vendor;
      if (!desc.pid) desc.pid = info.id.product;
-     if (!desc.version) desc.version = info.id.version;
-@@ -1268,6 +1600,9 @@ static NTSTATUS lnxev_device_create(struct udev_device *dev, int fd, const char
+-    if (!desc.version) desc.version = info.id.version;
++    /* Guard the writeback so a spoofed 0 survives (issue #27 dead store). */
++    if (!desc.version && !steaminput_spoof) desc.version = info.id.version;
+     if (!desc.manufacturer[0]) memcpy(desc.manufacturer, evdev, sizeof(evdev));
+@@ -1268,6 +1603,9 @@ static NTSTATUS lnxev_device_create(struct udev_device *dev, int fd, const char
      if (!desc.product[0]) ntdll_umbstowcs(info.name, strlen(info.name) + 1, desc.product, ARRAY_SIZE(desc.product));
      if (!desc.serialnumber[0]) ntdll_umbstowcs(info.uniq, strlen(info.uniq) + 1, desc.serialnumber, ARRAY_SIZE(desc.serialnumber));
  
