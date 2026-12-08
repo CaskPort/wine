@@ -2341,7 +2341,7 @@ index 21b512763797bacf10def53381013e9a293a30de..3589196dc87690b7a646ef632d54c6c3
      if (disable_udevd) monitor_fd = create_inotify();
      if (monitor_fd < 0) disable_udevd = FALSE;
 diff --git a/dlls/winebus.sys/main.c b/dlls/winebus.sys/main.c
-index 97ca27163096b393354b7395a17de309714c7228..37a25541a3dfbed290caaaadf9e0dbea5efc5478 100644
+index 97ca27163096b393354b7395a17de309714c7228..0155e4386c35a8d1589ff1718baff934f4dab319 100644
 --- a/dlls/winebus.sys/main.c
 +++ b/dlls/winebus.sys/main.c
 @@ -332,6 +332,26 @@ static WCHAR *get_device_text(DEVICE_OBJECT *device)
@@ -2541,16 +2541,6 @@ index 97ca27163096b393354b7395a17de309714c7228..37a25541a3dfbed290caaaadf9e0dbea
              if (device) IoInvalidateDeviceRelations(bus_pdo, BusRelations);
              else
              {
-@@ -1333,8 +1449,8 @@ static NTSTATUS fdo_pnp_dispatch(DEVICE_OBJECT *device, IRP *irp)
-         mouse_device_create();
-         keyboard_device_create();
- 
--        if (!sdl_driver_init()) options.disable_input = TRUE;
-         udev_driver_init();
-+        sdl_driver_init();
-         iohid_driver_init();
- 
-         irp->IoStatus.Status = STATUS_SUCCESS;
 diff --git a/dlls/winebus.sys/unix_private.h b/dlls/winebus.sys/unix_private.h
 index c39c8787247ba9b3f5c5274e490bc66a96499813..ededade648a73f62a612acfaf95872226f4535bf 100644
 --- a/dlls/winebus.sys/unix_private.h
