@@ -124,7 +124,7 @@ index c264e36b0773c3831f957ced055c094f292c12cf..7e0be95de4c9052b898620c7849ee144
  #ifdef __ASM_USE_FASTCALL_WRAPPER
  extern void * WINAPI wrap_fastcall_func1(void *func, const void *a);
  __ASM_STDCALL_FUNC(wrap_fastcall_func1, 8,
-@@ -1117,8 +1117,10 @@ static DWORD CALLBACK bus_main_thread(void *args)
+@@ -1117,22 +1117,28 @@ static DWORD CALLBACK bus_main_thread(void *args)
              else if (desc.is_hidraw && hidraw_enabled)
              {
                  RtlEnterCriticalSection(&device_list_cs);
@@ -135,7 +135,14 @@ index c264e36b0773c3831f957ced055c094f292c12cf..7e0be95de4c9052b898620c7849ee144
                  device = bus_create_hid_device(&event->device_created.desc, event->device);
                  RtlLeaveCriticalSection(&device_list_cs);
              }
-@@ -1133,8 +1135,11 @@ static DWORD CALLBACK bus_main_thread(void *args)
+             else /* desc.is_hidraw == FALSE */
+             {
+                 RtlEnterCriticalSection(&device_list_cs);
+-                if (hidraw_enabled && bus_find_device_from_vid_pid(TRUE, &event->device_created.desc, &usages)) device = NULL;
++                if (is_dualsense_gamepad(desc.vid, desc.pid)) device = NULL;
++                else if (hidraw_enabled && bus_find_device_from_vid_pid(TRUE, &event->device_created.desc, &usages)) device = NULL;
+                 else device = bus_create_hid_device(&event->device_created.desc, event->device);
+                 RtlLeaveCriticalSection(&device_list_cs);
              }
  
  
