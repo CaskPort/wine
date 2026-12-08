@@ -48715,9 +48715,9 @@ index 884814b355792c2095cc4bf3a624ae38ce58bb0e..09ad9fffba05c8ddeb3104bde78eca5c
 +                overlay_name.Length = overlay_length * sizeof(WCHAR);
 +                overlay_name.MaximumLength = (overlay_length + 1) * sizeof(WCHAR);
 +                InitializeObjectAttributes( &overlay_attr, &overlay_name, OBJ_CASE_INSENSITIVE, 0, NULL );
-+                if (NtOpenEvent( &overlay_event, SYNCHRONIZE, &overlay_attr ) == STATUS_SUCCESS)
++                if (!NtOpenEvent( &overlay_event, SYNCHRONIZE, &overlay_attr ))
 +                {
-+                    if (NtWaitForSingleObject( overlay_event, FALSE, &overlay_timeout ) == STATUS_WAIT_0)
++                    if (NtWaitForSingleObject( overlay_event, FALSE, &overlay_timeout ) == 0 /* STATUS_WAIT_0 (ntstatus.h not included in event.c) */)
 +                        overlay_enabled = TRUE;
 +                    NtClose( overlay_event );
 +                }
