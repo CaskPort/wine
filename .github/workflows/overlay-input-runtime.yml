@@ -59,7 +59,10 @@ jobs:
 
       - name: Install build + X11 test dependencies
         shell: bash
-        timeout-minutes: 20
+        # Cold apt mirror downloads (~1 GB i386+mingw set) vary widely run to
+        # run: 20 min timed out mid-download (run 48243005226, Get:105 at
+        # 07:02 after a 06:42 start). Job budget is 180 min; give apt room.
+        timeout-minutes: 45
         run: |
           set -euo pipefail
           sudo dpkg --add-architecture i386
