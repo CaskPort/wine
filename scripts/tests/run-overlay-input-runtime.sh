@@ -75,6 +75,21 @@ if [[ -n "$FORCE_GRAPHICS" ]]; then
 fi
 echo "DISPLAY=${DISPLAY} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-<unset>} OVERLAY_LAYER=${WINE_WAYLAND_STEAM_OVERLAY_LAYER}"
 
+# Diag: does console wine userspace run at all here? Splits a loader/CRT
+# problem (both exes silent) from a GUI/winex11-only wedge (fixture OK,
+# observer silent). Short timeout so a hang cannot eat the step budget.
+echo "== diag: console fixture smoke =="
+ls -l "$OBS" "$FIX" || true
+diag_rc=0
+timeout -k 5 30 "$WINE_BIN" "$FIX" >"$OUTDIR/diag-fixture.log" 2>&1 || diag_rc=$?
+echo "diag fixture rc=$diag_rc (expect 0 in ~6s)"
+cat "$OUTDIR/diag-fixture.log" || true
+if [[ "$diag_rc" == 0 ]] && grep -q "FIXTURE signaled" "$OUTDIR/diag-fixture.log"; then
+  ok "diag: console wine userspace runs (loader/CRT OK)"
+else
+  bad "diag: console fixture did not run (rc=$diag_rc)"
+fi
+
 find_win() { # retry ~30s (cold prefix first boot is slow)
   local wid="" tries
   for tries in $(seq 1 150); do : "$tries";
@@ -178,8 +193,10 @@ if [[ "$NEG_ONLY" == 1 ]]; then
     inject_move_click_key "$WID"; sleep 2
     DOWN=$(grep -c WM_LBUTTONDOWN "$NEGLOG" || true)
     MOVE=$(grep -c WM_MOUSEMOVE "$NEGLOG" || true)
-    if [[ "$DOWN" == 0 && "$MOVE" == 0 ]]; then
+    if has "$NEGLOG" "^START" && [[ "$DOWN" == 0 && "$MOVE" == 0 ]]; then
       ok "NEG suppression observed while stuck-signaled (DOWN=$DOWN MOVE=$MOVE): harness non-vacuous, pre-fix symptom reproduced"
+    elif ! has "$NEGLOG" "^START"; then
+      bad "NEG observer never started; non-vacuous proof missing (DOWN=$DOWN MOVE=$MOVE)"
     else
       bad "NEG input arrived while stuck-signaled (DOWN=$DOWN MOVE=$MOVE): gate not engaging"
     fi
@@ -223,7 +240,11 @@ if [[ -n "${WID:-}" ]]; then
   inject_move_click_key "$WID"; sleep 2
   MID=$(grep -c WM_LBUTTONDOWN "$S2LOG" || true)
   if [[ "$MID" == "$PRE" ]]; then
-    ok "S2 input suppressed while overlay active (spec, DOWN $PRE->$MID)"
+    if has "$S2LOG" "^START"; then
+      ok "S2 input suppressed while overlay active (spec, DOWN $PRE->$MID)"
+    else
+      bad "S2 observer never started; suppress check vacuous (DOWN $PRE->$MID)"
+    fi
   else
     echo "note: S2 input arrived while signaled (gate not suppressing on this path, DOWN $PRE->$MID)"
   fi
