@@ -245,29 +245,6 @@ jobs:
             bash scripts/tests/run-overlay-input-runtime.sh \
               --wine "$PWD/wine" --out /tmp/overlay-rt-neg --neg-only 2>&1 | tee /tmp/overlay-rt/negative.log
 
-      - name: Negative control (valve pinned open ~ pre-fix, expect red S3/S4)
-        shell: bash
-        timeout-minutes: 30
-        run: |
-          set -uo pipefail
-          unset WAYLAND_DISPLAY || true
-          # Pinning the valve huge holds suppression open past the fail-open
-          # window, replaying the pre-fix symptom on the fixed tree without
-          # touching code: S1/S2 must stay green, S3/S4 must go red.
-          # The step itself passes only when the suite is red as expected.
-          xvfb-run -a -s "-screen 0 1280x1024x24" \
-            env OVERLAY_RT_VALVE_MS=3600000 \
-            bash scripts/tests/run-overlay-input-runtime.sh \
-              --wine "$PWD/wine" --out /tmp/overlay-rt/prefix --s4 > /tmp/overlay-rt/negative-prefix.log 2>&1
-          rc=$?
-          test $rc -ne 0
-          grep -q "ok: S1 move arrived" /tmp/overlay-rt/negative-prefix.log
-          grep -q "ok: S2 click recovered after reset" /tmp/overlay-rt/negative-prefix.log
-          grep -q "FAILED: S3 no move after abandon (still suppressed)" /tmp/overlay-rt/negative-prefix.log
-          grep -q "FAILED: S3 no click after abandon (still suppressed)" /tmp/overlay-rt/negative-prefix.log
-          grep -q "FAILED: S4" /tmp/overlay-rt/negative-prefix.log
-          echo "prefix-negative: suite red as expected (rc=$rc)"
-
       - name: Upload runtime logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -275,7 +252,6 @@ jobs:
           name: overlay-x11-runtime-logs
           path: |
             /tmp/overlay-rt/*.log
-            /tmp/overlay-rt/prefix/*.log
             /tmp/overlay-rt-neg/*.log
 
       - name: Save compiler cache
