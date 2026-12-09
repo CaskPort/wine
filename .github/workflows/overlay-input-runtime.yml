@@ -160,30 +160,38 @@ jobs:
           # (tools/makedep.c output_winegcc_command): includes resolve to
           # <objdir>/include and import libs to <objdir>/dlls + <objdir>/libs.
           # With --wine-objdir winegcc adds NO default libs (winegcc.c:1300),
-          # so mirror make's default import set (makedep.c add_default_imports)
-          # as explicit in-tree paths; native arch has no arch subdir
-          # (makedep.c arch_dirs[0]="").
-          for lib in dlls/shell32/libshell32.a dlls/comdlg32/libcomdlg32.a \
-              dlls/gdi32/libgdi32.a dlls/advapi32/libadvapi32.a \
-              dlls/user32/libuser32.a libs/winecrt0/libwinecrt0.a \
-              libs/compiler-rt/libcompiler-rt.a dlls/kernel32/libkernel32.a; do
-            test -f "$PWD/$lib" || { echo "MISSING import/static lib: $lib"; exit 1; }
-          done
-          DEFLIBS="$PWD/dlls/shell32/libshell32.a $PWD/dlls/comdlg32/libcomdlg32.a"
-          DEFLIBS="$DEFLIBS $PWD/dlls/gdi32/libgdi32.a $PWD/dlls/advapi32/libadvapi32.a"
-          DEFLIBS="$DEFLIBS $PWD/dlls/user32/libuser32.a $PWD/libs/winecrt0/libwinecrt0.a"
+          # so mirror make's default import set (makedep.c add_default_imports).
+          # Layout differs per arch (makedep.c arch_dirs), so resolve each lib
+          # in the just-built tree instead of hard-coding paths; prefer the
+          # native (non-i386-windows) variant to match winegcc's default target.
+          pick_lib() { # $1 = module dir, $2 = lib base name
+            local d="$PWD/$1" cand
+            cand="$d/lib$2.a"
+            if [ -f "$cand" ]; then echo "$cand"; return 0; fi
+            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | grep -v "i386-windows" | sort | head -n 1)"
+            if [ -n "$cand" ]; then echo "$cand"; return 0; fi
+            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | sort | head -n 1)"
+            if [ -n "$cand" ]; then echo "$cand"; return 0; fi
+            echo "MISSING lib: $1/lib$2.a (dir listing: $(ls "$d" 2>/dev/null | head -n 10 | tr '\n' ' '))" >&2
+            return 1
+          }
+          SHLIB="$(pick_lib dlls/shell32 shell32)"; COMLIB="$(pick_lib dlls/comdlg32 comdlg32)"
+          GDILIB="$(pick_lib dlls/gdi32 gdi32)"; ADVLIB="$(pick_lib dlls/advapi32 advapi32)"
+          ULIB="$(pick_lib dlls/user32 user32)"; WLIB="$(pick_lib libs/winecrt0 winecrt0)"
+          CRTLIB="$(pick_lib libs/compiler-rt compiler-rt)"
+          KLIB="$(pick_lib dlls/kernel32 kernel32)"
+          DEFLIBS="$SHLIB $COMLIB $GDILIB $ADVLIB $ULIB $WLIB"
+          echo "DEFLIBS: $DEFLIBS $CRTLIB $KLIB"
           # shellcheck disable=SC2086
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
             -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c \
-            $DEFLIBS $PWD/libs/compiler-rt/libcompiler-rt.a $PWD/dlls/kernel32/libkernel32.a
+            $DEFLIBS $CRTLIB $KLIB
           # shellcheck disable=SC2086
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
             -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c \
-            $PWD/dlls/advapi32/libadvapi32.a $PWD/dlls/user32/libuser32.a \
-            $PWD/libs/winecrt0/libwinecrt0.a $PWD/libs/compiler-rt/libcompiler-rt.a \
-            $PWD/dlls/kernel32/libkernel32.a
+            $ADVLIB $ULIB $WLIB $CRTLIB $KLIB
           ls -l "$OUT"
 
       - name: Run X11 runtime scenarios (S1/S2/S3 + S4)
