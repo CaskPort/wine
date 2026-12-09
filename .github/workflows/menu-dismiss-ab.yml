@@ -1,0 +1,128 @@
+name: Wine menu dismissal comparison
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/menu-dismiss-ab.yml'
+      - 'scripts/ci/menu-dismiss-ab/**'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  x11-menu-dismiss:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - name: Check out the test fixture
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Verify immutable stock Wine 11.21 artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15301479462" \
+            --jq '[.name, .workflow_run.id, .workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/stock-artifact.id"
+          printf '%s\t%s\t%s\n' stock-wine-11.21-2528aff-1 \
+            46239147656 5b73dcdf4a64662d56a91f1f3049773ecb5e0543 |
+            cmp - "$RUNNER_TEMP/stock-artifact.id"
+      - name: Download preserved stock Wine 11.21
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: 15301479462
+          github-token: ${{ github.token }}
+          run-id: 46239147656
+          merge-multiple: true
+          path: ${{ runner.temp }}/stock-reuse
+
+      - name: Verify the previously built candidate artifact identity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15296882699" \
+            --jq '[.name, .workflow_run.id, .workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/artifact-id"
+          printf '%s\t%s\t%s\n' \
+            wow64-candidate-9a4f3631293aab5ba5684e630a07759e7ae28c88-1 \
+            46227958670 f2ed391a7ec1fb85dd21e4d7854913fe240c5202 |
+            cmp -- - "$RUNNER_TEMP/artifact-id"
+
+      - name: Retrieve that candidate without rebuilding
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: 15296882699
+          github-token: ${{ github.token }}
+          run-id: 46227958670
+          merge-multiple: true
+          path: ${{ runner.temp }}/cask-artifact
+
+      - name: Install fixture and isolated X11 dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Use only official HTTPS archive URLs with Ubuntu's normal signing keys
+          # on this disposable runner; regional HTTP mirrors failed to fetch xinput.
+          cat > "$RUNNER_TEMP/ubuntu-ci.list" <<'APT'
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu/ noble main universe
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu/ noble-updates main universe
+          deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://security.ubuntu.com/ubuntu/ noble-security main universe
+          APT
+          apt_opts=(-o "Dir::Etc::sourcelist=$RUNNER_TEMP/ubuntu-ci.list" -o Dir::Etc::sourceparts=- \
+                    -o Acquire::Retries=3 -o Acquire::https::Timeout=20)
+          sudo apt-get "${apt_opts[@]}" update
+          sudo apt-get "${apt_opts[@]}" install --yes --no-install-recommends \
+            gcc-mingw-w64-i686 libx11-dev libfreetype6 libxext6 libxfixes3 \
+            libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 libxcomposite1 \
+            libgl1 libgnutls30t64 zstd xvfb xauth xdotool xinput x11-utils openbox
+
+      - name: Exercise outside-click vs menu selection
+        id: run_ab
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p -- "$RUNNER_TEMP/menu-ab-logs" "$RUNNER_TEMP/cask-install"
+          (
+            cd -- "$RUNNER_TEMP/cask-artifact"
+            test "$(wc -l < SHA256SUMS)" -eq 1
+            grep -Ex '[[:xdigit:]]{64}  wine-wow64\.tar\.zst' SHA256SUMS
+            sha256sum --check --strict SHA256SUMS
+            cp -- SHA256SUMS BUILD-INFO.txt "$RUNNER_TEMP/menu-ab-logs/"
+            tar --extract --zstd --no-same-owner --no-same-permissions \
+              --file wine-wow64.tar.zst --directory "$RUNNER_TEMP/cask-install"
+          )
+          mkdir -p "$RUNNER_TEMP/stock-install/usr"
+          (
+            cd "$RUNNER_TEMP/stock-reuse"
+            grep -Fx '2528aff26208257fdbf980666a4f0e66d47563ce' stock-commit.txt
+            test "$(wc -l < SHA256SUMS)" -eq 1
+            grep -Ex '[[:xdigit:]]{64}  stock-wow64\.tar\.zst' SHA256SUMS
+            sha256sum --check --strict SHA256SUMS
+            cp -- SHA256SUMS "$RUNNER_TEMP/menu-ab-logs/stock-SHA256SUMS"
+            cp -- stock-commit.txt "$RUNNER_TEMP/menu-ab-logs/"
+            tar --extract --zstd --no-same-owner --no-same-permissions \
+              --file stock-wow64.tar.zst --directory "$RUNNER_TEMP/stock-install/usr"
+          )
+          fixture=scripts/ci/menu-dismiss-ab
+          cc -std=c11 -Wall -Wextra -Werror -O2 "$fixture/pointer-child.c" -o "$RUNNER_TEMP/pointer-child" -lX11
+          i686-w64-mingw32-gcc -O2 "$fixture/fullscreen-input.c" \
+            -o "$RUNNER_TEMP/menu-probe.exe" -luser32 -lgdi32
+          export POINTER_CHILD="$RUNNER_TEMP/pointer-child"
+          export CASK_TEST_XVFB_INTERVENTION=1
+          timeout --kill-after=20s 20m xvfb-run --auto-servernum --server-args='-screen 0 1024x768x24' \
+            bash "$fixture/menu-dismiss-ab.sh" "$RUNNER_TEMP/stock-install/usr" \
+            "$RUNNER_TEMP/cask-install" "$RUNNER_TEMP/menu-probe.exe" "$RUNNER_TEMP/menu-ab-logs" \
+            2>&1 | tee "$RUNNER_TEMP/menu-ab-logs/exercise.log"
+
+      - name: Upload per-case Win32 and X11 evidence
+        if: ${{ always() && (steps.run_ab.outcome == 'success' || steps.run_ab.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wine-menu-dismiss-ab-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/menu-ab-logs/
+          retention-days: 7
