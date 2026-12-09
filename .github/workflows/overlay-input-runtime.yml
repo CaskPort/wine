@@ -150,12 +150,21 @@ jobs:
 
       - name: Build observer + fixture with in-tree winegcc
         shell: bash
+        env:
+          CC: gcc
         run: |
           set -euo pipefail
           OUT=/tmp/overlay-rt
           mkdir -p "$OUT"
-          ./tools/winegcc/winegcc -o "$OUT/input_observer.exe" scripts/tests/input_observer.c
-          ./tools/winegcc/winegcc -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c
+          # --wine-objdir is how the tree's own make drives winegcc
+          # (tools/makedep.c output_winegcc_command): includes resolve to
+          # <objdir>/include and import libs to <objdir>/dlls + <objdir>/libs.
+          ./tools/winegcc/winegcc --wine-objdir "$PWD" \
+            --winebuild "$PWD/tools/winebuild/winebuild" \
+            -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c
+          ./tools/winegcc/winegcc --wine-objdir "$PWD" \
+            --winebuild "$PWD/tools/winebuild/winebuild" \
+            -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c
           ls -l "$OUT"
 
       - name: Run X11 runtime scenarios (S1/S2/S3 + S4)
@@ -209,13 +218,15 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            weston wayland-utils wtype 2>/dev/null || true
+            weston wtype 2>/dev/null || true
           {
             echo "## Wayland real-path probe (ubuntu-24.04 runner)"
-            echo "weston: $(command -v weston || echo MISSING)"
-            echo "weston-info: $(command -v weston-info || echo MISSING)"
+            echo "weston: $(command -v weston || echo MISSING) $(weston --version 2>/dev/null || true)"
             echo "wtype: $(command -v wtype || echo MISSING)"
           } | tee "$RUNNER_TEMP/wayland-probe.log"
+          # Functional gate, no info-tool dependency: wtype needs a
+          # keyboard-capable wl_seat, so its exit status proves both the
+          # seat and the out-of-band injection path at once.
           avail=false
           if command -v weston >/dev/null && command -v wtype >/dev/null; then
             SOCK_NAME="wl-issue22-test"
@@ -225,14 +236,11 @@ jobs:
             sleep 5
             export XDG_RUNTIME_DIR="$RUNNER_TEMP"
             export WAYLAND_DISPLAY="$SOCK_NAME"
-            if weston-info 2>/dev/null | grep -qi "wl_seat"; then
-              if wtype "a" 2>/dev/null; then
-                avail=true
-              else
-                echo "wtype injection into headless weston FAILED" >> "$RUNNER_TEMP/wayland-probe.log"
-              fi
+            if wtype "a" 2>>"$RUNNER_TEMP/wayland-probe.log"; then
+              avail=true
+              echo "wtype injection into headless weston: OK (seat + injection path present)" >> "$RUNNER_TEMP/wayland-probe.log"
             else
-              echo "no wl_seat exposed by headless weston" >> "$RUNNER_TEMP/wayland-probe.log"
+              echo "wtype injection into headless weston FAILED" >> "$RUNNER_TEMP/wayland-probe.log"
             fi
             kill "$WESTON_PID" 2>/dev/null || true
           else
