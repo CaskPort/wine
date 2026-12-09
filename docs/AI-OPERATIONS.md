@@ -5,8 +5,11 @@ How to live with this repo day to day. Read before touching anything.
 ## Mental model (from project knowledge)
 
 - `upstream` branch = pristine upstream, only the sync workflow moves it.
-- `master` = `upstream` + overlay (`patches/`, `scripts/`, `.github/`, `docs/`).
-  Wine source files on `master` are byte-identical to `upstream`.
+- `develop` = rolling `upstream` + overlay (`patches/`, `scripts/`,
+  `.github/`, `docs/`). All PRs base here. All automation pushes here.
+- `master` = released state. Advances only by PR from `develop` after
+  `scripts/apply-patches.sh --check` is green (FAILED=0/OBSOLETE=0).
+  Wine source files on `master`/`develop` are byte-identical to `upstream`.
 - Patches live as files, applied at build time — never as tree edits.
   So merges never conflict; only patch application can fail, and the
   dry-run catches it before anything is pushed.
@@ -25,10 +28,14 @@ scripts/apply-patches.sh --check
 
 One patchset = one concern. If it can't be dropped independently, split it.
 
-## Daily sync (automatic)
+## Weekly sync (automatic)
 
-`upstream-sync.yml` runs 03:00 UTC + on manual dispatch.
-Success → `upstream` + `master` pushed. Nothing to do.
+`upstream-sync.yml` runs the rebase window only: Fri 15:00 UTC
+(Sat 00:00 JST) + on manual dispatch. Window ends Mon 23:59 JST.
+Success → `upstream` + `develop` pushed. Nothing to do.
+Outside the window: land PRs into `develop`, prune merged
+`sync/*`/`conflict/*` branches; do not merge upstream or retarget `.patch`
+files. Unfinished window branches are discarded and redone next window.
 
 ## Conflict repair (Issue arrives with label `upstream-conflict`)
 
@@ -42,7 +49,7 @@ git checkout conflict/<date>-<sha>   # from the Issue
 2. If upstream accepted the change upstream, delete the patchset dir +
    its `series.conf` line instead (record the upstream commit in the PR text).
 3. `--check` must print `check passed`.
-4. Push to the conflict branch, open PR to `master`. One patchset per commit.
+4. Push to the conflict branch, open PR to `develop`. One patchset per commit.
 5. CI re-runs the check on the PR.
 
 ## Retarget after upstream moves
@@ -178,9 +185,9 @@ remain (the reports are still written), 2 = usage or precondition error,
 
 ## Safety invariants (non-negotiable)
 
-- Never `push --force` on `master` or `upstream`. Conflict branches are
-  disposable; shared branches are not.
-- Never edit Wine source on `master` — fix the `.patch` files.
+- Never `push --force` on `master`, `develop`, or `upstream`. Conflict
+  branches are disposable; shared branches are not.
+- Never edit Wine source on `master` or `develop` — fix the `.patch` files.
 - Never delete a failing patch to "pass". Fix it or upstream it.
 - Verify by running (`--check`, real apply in a scratch worktree), not by reading.
 - Small batches: rebase one patchset per commit so bisect keeps working.
