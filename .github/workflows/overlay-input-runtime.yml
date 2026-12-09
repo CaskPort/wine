@@ -168,11 +168,11 @@ jobs:
             local d="$PWD/$1" cand
             cand="$d/lib$2.a"
             if [ -f "$cand" ]; then echo "$cand"; return 0; fi
-            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | grep -v "i386-windows" | sort | head -n 1)"
+            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | grep -v "i386-windows" | sort | sed -n '1p')"
             if [ -n "$cand" ]; then echo "$cand"; return 0; fi
-            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | sort | head -n 1)"
+            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | sort | sed -n '1p')"
             if [ -n "$cand" ]; then echo "$cand"; return 0; fi
-            echo "MISSING lib: $1/lib$2.a (dir listing: $(ls "$d" 2>/dev/null | head -n 10 | tr '\n' ' '))" >&2
+            echo "MISSING lib: $1/lib$2.a (dir listing: $(ls "$d" 2>/dev/null | sed -n '1,10p' | tr '\n' ' '))" >&2
             return 1
           }
           SHLIB="$(pick_lib dlls/shell32 shell32)"; COMLIB="$(pick_lib dlls/comdlg32 comdlg32)"
@@ -186,10 +186,12 @@ jobs:
           # that winebuild compiles the .spec.o as PE; without it the spec.o
           # comes out ELF and the PE import libs cannot link. Discover the
           # triplet from the generated top Makefile (var shape: $(arch_VAR)).
-          grep -E "TARGET|_CC" Makefile | head -n 10
-          T64="$(grep -E '\(x86_64_TARGET\)|^x86_64_TARGET' Makefile | head -n 1 | sed 's/[^=]*= *//')"
+          # NOTE: no `| head` anywhere below: under `set -o pipefail` head
+          # closing the pipe kills grep with SIGPIPE and fails the step.
+          grep -E "TARGET|_CC" Makefile || true
+          T64="$(grep -E 'x86_64_TARGET' Makefile | sed -n '1p' | sed 's/[^=]*= *//')"
           if [ -z "$T64" ]; then
-            T64="$(grep -E 'TARGET' Makefile | grep -i 'x86_64.*mingw\|mingw.*x86_64' | head -n 1 | sed 's/[^=]*= *//')"
+            T64="$(grep -E 'TARGET' Makefile | grep -i 'x86_64.*mingw\|mingw.*x86_64' | sed -n '1p' | sed 's/[^=]*= *//')"
           fi
           test -n "$T64" || { echo "could not discover x86_64 TARGET triplet"; exit 1; }
           echo "x86_64 TARGET: $T64"

@@ -69,7 +69,7 @@ echo "DISPLAY=${DISPLAY} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-<unset>} OVERLAY_LAY
 find_win() { # retry ~30s (cold prefix first boot is slow)
   local wid="" tries
   for tries in $(seq 1 150); do : "$tries";
-    wid=$(xdotool search --name '^Issue22InputObserver$' 2>/dev/null | head -n1 || true)
+    wid=$(xdotool search --name '^Issue22InputObserver$' 2>/dev/null | sed -n '1p' || true)
     [[ -n "$wid" ]] && { echo "$wid"; return 0; }
     sleep 0.2
   done
@@ -77,7 +77,7 @@ find_win() { # retry ~30s (cold prefix first boot is slow)
 }
 
 cur_wid() { # re-resolve (wine may recreate the X window after naming it)
-  xdotool search --name '^Issue22InputObserver$' 2>/dev/null | head -n1 || true
+  xdotool search --name '^Issue22InputObserver$' 2>/dev/null | sed -n '1p' || true
 }
 
 inject_move_click_key() { # $1=wid (hint; re-resolved to survive X-window recreation)
