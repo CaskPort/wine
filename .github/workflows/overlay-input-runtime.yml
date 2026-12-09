@@ -180,8 +180,13 @@ jobs:
           ULIB="$(pick_lib dlls/user32 user32)"; WLIB="$(pick_lib libs/winecrt0 winecrt0)"
           CRTLIB="$(pick_lib libs/compiler-rt compiler-rt)"
           KLIB="$(pick_lib dlls/kernel32 kernel32)"
+          # __main + mainCRTStartup live in the msvcrt import lib
+          # (dlls/msvcrt/crt_gccmain.c + crt_main.c, both `#pragma makedep implib`);
+          # ucrtbase alone cannot satisfy the mingw-ld default entry.
+          MSVCRT="$(pick_lib dlls/msvcrt msvcrt)"
+          NTDLL="$(pick_lib dlls/ntdll ntdll)"
           DEFLIBS="$SHLIB $COMLIB $GDILIB $ADVLIB $ULIB $WLIB"
-          echo "DEFLIBS: $DEFLIBS $CRTLIB $KLIB"
+          echo "DEFLIBS: $DEFLIBS $CRTLIB $MSVCRT $KLIB $NTDLL"
           # make's program links pass -b <TARGET> (makedep.c target_flags) so
           # that winebuild compiles the .spec.o as PE; without it the spec.o
           # comes out ELF and the PE import libs cannot link. Discover the
@@ -199,12 +204,12 @@ jobs:
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
             -b "$T64" -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c \
-            $DEFLIBS $CRTLIB $KLIB
+            -I"$PWD/include/msvcrt" $DEFLIBS $CRTLIB $MSVCRT $KLIB $NTDLL
           # shellcheck disable=SC2086
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
             -b "$T64" -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c \
-            $ADVLIB $ULIB $WLIB $CRTLIB $KLIB
+            -I"$PWD/include/msvcrt" $ADVLIB $ULIB $WLIB $CRTLIB $MSVCRT $KLIB $NTDLL
           ls -l "$OUT"
 
       - name: Run X11 runtime scenarios (S1/S2/S3 + S4)
