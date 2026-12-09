@@ -90,6 +90,17 @@ else
   bad "diag: console fixture did not run (rc=$diag_rc)"
 fi
 
+# Diag2: WHERE does userspace stop? Inline WINEDEBUG overrides the global
+# -all for these two commands only. rc=124 means the process was still
+# alive at timeout (wedged); anything else is loader/CRT death.
+echo "== diag2: fixture loader trace =="
+WINEDEBUG=+process timeout -k 5 30 "$WINE_BIN" "$FIX" \
+  >"$OUTDIR/diag2-fixture.log" 2>&1 || echo "diag2 fixture rc=$?"
+echo "== diag2: observer startup trace (15s window) =="
+WINEDEBUG=+process,+tid timeout -k 5 40 "$WINE_BIN" "$OBS" \
+  "$OUTDIR/diag2-obs.log" 15000 >"$OUTDIR/diag2-obs.out.log" 2>&1 || \
+  echo "diag2 observer rc=$? (124 = alive at timeout, wedged)"
+
 find_win() { # retry ~30s (cold prefix first boot is slow)
   local wid="" tries
   for tries in $(seq 1 150); do : "$tries";

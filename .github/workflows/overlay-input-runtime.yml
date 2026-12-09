@@ -212,6 +212,13 @@ jobs:
             -b "$T64" -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c \
             -I"$PWD/include/msvcrt" $ADVLIB $ULIB $WLIB $CRTLIB $MSVCRT $UCRT $KLIB $NTDLL
           ls -l "$OUT"
+          # Import table in the build log: proves which CRT/dlls the link
+          # actually resolved to (retrievable via gh run view --log).
+          for e in input_observer overlay_owner_fixture; do
+            echo "== imports: $e =="
+            x86_64-w64-mingw32-objdump -p "$OUT/$e.exe" \
+              | grep -E "DLL Name|Subsystem" || true
+          done
 
       - name: Run X11 runtime scenarios (S1/S2/S3 + S4)
         shell: bash
