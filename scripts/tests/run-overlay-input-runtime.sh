@@ -83,7 +83,11 @@ cur_wid() { # re-resolve (wine may recreate the X window after naming it)
 inject_move_click_key() { # $1=wid (hint; re-resolved to survive X-window recreation)
   local wid="$1"
   wid=$(cur_wid); [[ -n "$wid" ]] || wid="$1"
-  xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || xdotool windowactivate "$wid" >/dev/null 2>&1 || true
+  # NOTE: no `windowactivate --sync` anywhere: bare xvfb-run ships no EWMH
+  # window manager, so _NET_ACTIVE_WINDOW is never honored and --sync waits
+  # forever. Plain activate + XSetInputFocus (windowfocus) is enough; the
+  # pointer warp below delivers the input regardless of active state.
+  xdotool windowactivate "$wid" >/dev/null 2>&1 || true
   xdotool windowraise "$wid" >/dev/null 2>&1 || true
   xdotool windowfocus "$wid" >/dev/null 2>&1 || true
   sleep 0.5
