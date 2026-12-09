@@ -1,13 +1,13 @@
 name: upstream-sync
 
-# Daily upstream tracking: fast-forward `upstream`, merge into `master`
+# Weekly window (Sat 00:00 JST): fast-forward `upstream`, merge into `develop`
 # (overlay files never collide with upstream paths), then dry-run all
 # patchsets. On failure: push a conflict branch + open an Issue with
 # logs and repair instructions. Never force-push shared branches.
 
 on:
   schedule:
-    - cron: "0 3 * * *" # 03:00 UTC = 12:00 JST
+    - cron: "0 15 * * 5" # Fri 15:00 UTC = Sat 00:00 JST (window opens)
   workflow_dispatch:
     inputs:
       upstream_url:
@@ -30,16 +30,17 @@ concurrency:
 env:
   UPSTREAM_URL: ${{ inputs.upstream_url || 'https://github.com/wine-mirror/wine.git' }}
   UPSTREAM_BRANCH: upstream
-  MAIN_BRANCH: master
+  MAIN_BRANCH: develop
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout master (full history)
+      - name: Checkout main branch (full history)
         uses: actions/checkout@v4
         with:
-          ref: master
+          ref: develop # keep in sync with MAIN_BRANCH (env context is not
+          # available in every `with`; two places, same value — check both)
           fetch-depth: 0
 
       - name: Git identity
@@ -67,13 +68,13 @@ jobs:
           fi
           git checkout "$MAIN_BRANCH"
 
-      - name: Merge upstream into master
+      - name: Merge upstream into develop
         id: merge
         run: |
           if git merge --no-edit "$UPSTREAM_BRANCH"; then
             echo "merged=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::master merge conflicted — overlay touched an upstream path. Fix by hand."
+            echo "::error::$MAIN_BRANCH merge conflicted — overlay touched an upstream path. Fix by hand."
             git merge --abort
             exit 1
           fi
@@ -157,12 +158,12 @@ jobs:
           1. Fix the \`.patch\` files in the failed \`patches/<name>/\` dir (rebase hunks onto new upstream).
           2. Update \`definition\` if scope changed; drop the patchset if upstream accepted it.
           3. \`./scripts/apply-patches.sh --check\` must print \`check passed\`.
-          4. Open a PR \`$CONFLICT_BRANCH\` -> \`master\`. CI re-runs the check.
-          5. Small batches: one patchset per commit. Never force-push \`master\`/\`upstream\`.
+          4. Open a PR \`$CONFLICT_BRANCH\` -> \`develop\` (\`$MAIN_BRANCH\`). CI re-runs the check.
+          5. Small batches: one patchset per commit. Never force-push \`master\`/\`develop\`/\`upstream\`.
 
           ## Safety
 
-          - Conflict branches are disposable (\`cattle\`); \`master\`/\`upstream\` are not.
+          - Conflict branches are disposable (\`cattle\`); \`master\`/\`develop\`/\`upstream\` are not.
           - Do not edit Wine source directly — fix the \`.patch\` files.
           EOF
           )"
@@ -171,7 +172,7 @@ jobs:
           else
             # Fall back to a pull request if issue creation fails.
             gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label upstream-conflict --body "$BODY" 2>/dev/null || \
-            gh pr create -R "$GITHUB_REPOSITORY" --base master --head "$CONFLICT_BRANCH" --title "$TITLE" --body "$BODY" || true
+            gh pr create -R "$GITHUB_REPOSITORY" --base develop --head "$CONFLICT_BRANCH" --title "$TITLE" --body "$BODY" || true
           fi
 
       - name: Upload log
