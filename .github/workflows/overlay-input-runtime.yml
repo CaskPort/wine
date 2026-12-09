@@ -72,7 +72,7 @@ jobs:
             ccache zstd \
             gcc-multilib g++-multilib mingw-w64 \
             flex bison \
-            xvfb xdotool x11-utils \
+            xvfb xdotool x11-utils openbox \
             libx11-dev libx11-dev:i386 \
             libfreetype-dev libfreetype-dev:i386 \
             libxcursor-dev libxcursor-dev:i386 \

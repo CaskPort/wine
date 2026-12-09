@@ -56,6 +56,15 @@ ok()   { echo "ok: $1"; pass=$((pass+1)); }
 bad()  { echo "FAILED: $1"; fail=$((fail+1)); }
 has()  { grep -q "$2" "$1"; }
 
+# A real (if minimal) EWMH window manager: wine's activation path
+# (_NET_ACTIVE_WINDOW, SetForegroundWindow) wedges on bare Xvfb with no WM
+# (measured: observer X window maps but Win32 creation never returns, S1
+# silent until the 30-min step timeout). openbox honors the focus protocol.
+if command -v openbox >/dev/null 2>&1; then
+  openbox >/dev/null 2>&1 &
+  sleep 1
+fi
+
 echo "== preinit wineprefix =="
 "$WINE_BIN" wineboot --init >/dev/null 2>&1 || true
 sleep 1
@@ -134,7 +143,15 @@ start_observer() { # $1=log $2=run_ms -> sets WID_OBS + OBSPID globals (no $() :
 
 
 wait_observer_done() { # $1=log $2=loader-pid: END line first (loader may exit early), then reap
-  wait_log_grep "$1" "^END" 60 || true
+  # Never block forever on a wedged wine process: without END the scenario
+  # asserts below go red honestly instead of eating the 30-min step timeout.
+  if ! wait_log_grep "$1" "^END" 60; then
+    bad "observer produced no END in 60s ($1): wedged startup, killing"
+    kill -9 "$2" 2>/dev/null || true
+    # the wine loader may already be gone while its app process lingers under
+    # wineserver; reap by image path so the next scenario finds no stale window
+    pkill -9 -f "input_observer\.exe" 2>/dev/null || true
+  fi
   wait "$2" 2>/dev/null || true
 }
 
