@@ -18,7 +18,7 @@ static void flog(const char *msg)
     const char *path = getenv("FIXTURE_LOG");
     FILE *f;
     if (!path) return;
-    f = fopen(path, "a");
+    f = fopen(path, "ab");
     if (!f) return;
     fprintf(f, "FIXTURE %s\n", msg);
     fclose(f);

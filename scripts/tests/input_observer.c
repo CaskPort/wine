@@ -50,7 +50,7 @@ int main(int argc, char **argv)
     if (argc >= 2) logpath = argv[1];
     if (argc >= 3) run_ms = (DWORD)atoi(argv[2]);
 
-    g_log = fopen(logpath, "w");
+    g_log = fopen(logpath, "wb");
     if (!g_log) return 1;
 
     wc.lpfnWndProc = wndproc;
