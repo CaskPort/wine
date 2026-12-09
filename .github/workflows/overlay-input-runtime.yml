@@ -159,14 +159,31 @@ jobs:
           # --wine-objdir is how the tree's own make drives winegcc
           # (tools/makedep.c output_winegcc_command): includes resolve to
           # <objdir>/include and import libs to <objdir>/dlls + <objdir>/libs.
+          # With --wine-objdir winegcc adds NO default libs (winegcc.c:1300),
+          # so mirror make's default import set (makedep.c add_default_imports)
+          # as explicit in-tree paths; native arch has no arch subdir
+          # (makedep.c arch_dirs[0]="").
+          for lib in dlls/shell32/libshell32.a dlls/comdlg32/libcomdlg32.a \
+              dlls/gdi32/libgdi32.a dlls/advapi32/libadvapi32.a \
+              dlls/user32/libuser32.a libs/winecrt0/libwinecrt0.a \
+              libs/compiler-rt/libcompiler-rt.a dlls/kernel32/libkernel32.a; do
+            test -f "$PWD/$lib" || { echo "MISSING import/static lib: $lib"; exit 1; }
+          done
+          DEFLIBS="$PWD/dlls/shell32/libshell32.a $PWD/dlls/comdlg32/libcomdlg32.a"
+          DEFLIBS="$DEFLIBS $PWD/dlls/gdi32/libgdi32.a $PWD/dlls/advapi32/libadvapi32.a"
+          DEFLIBS="$DEFLIBS $PWD/dlls/user32/libuser32.a $PWD/libs/winecrt0/libwinecrt0.a"
+          # shellcheck disable=SC2086
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
             -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c \
-            -luser32 -lkernel32
+            $DEFLIBS $PWD/libs/compiler-rt/libcompiler-rt.a $PWD/dlls/kernel32/libkernel32.a
+          # shellcheck disable=SC2086
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
             -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c \
-            -lkernel32
+            $PWD/dlls/advapi32/libadvapi32.a $PWD/dlls/user32/libuser32.a \
+            $PWD/libs/winecrt0/libwinecrt0.a $PWD/libs/compiler-rt/libcompiler-rt.a \
+            $PWD/dlls/kernel32/libkernel32.a
           ls -l "$OUT"
 
       - name: Run X11 runtime scenarios (S1/S2/S3 + S4)
