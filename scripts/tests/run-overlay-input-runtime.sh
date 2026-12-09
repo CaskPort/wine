@@ -8,6 +8,10 @@
 #   WINE_WAYLAND_STEAM_OVERLAY_LAYER=1 turns the suppress gate on.
 #   WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS caps one signaled stretch
 #     (min 1000, default 300000); per-event getenv, so set per scenario.
+#   OVERLAY_RT_VALVE_MS overrides all per-scenario valves at once:
+#     pin it huge (e.g. 3600000) to hold suppression open past the fail-open
+#     window, which replays the pre-fix symptom on the fixed tree
+#     (S1/S2 stay green, S3/S4 go red as expected).
 # Scenarios:
 #   S1 baseline, S2 hold-then-reset, S3 signal-and-abandon (fail-open),
 #   S4 key held across the transition (opt-in --s4).
@@ -224,7 +228,7 @@ fi
 
 # ---------------- S1 baseline: no overlay, input must arrive ----------------
 echo "== S1 baseline =="
-export WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS=3000
+export WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS=${OVERLAY_RT_VALVE_MS:-3000}
 S1LOG="$OUTDIR/s1.log"
 start_observer "$S1LOG" 25000 || true; WID="$WID_OBS"
 if [[ -n "${WID:-}" ]]; then
@@ -240,7 +244,7 @@ fi
 
 # ---------------- S2 normal end: suppress while held, recover after reset ---
 echo "== S2 hold then reset =="
-export WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS=60000
+export WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS=${OVERLAY_RT_VALVE_MS:-60000}
 S2LOG="$OUTDIR/s2.log"
 start_observer "$S2LOG" 45000 || true; WID="$WID_OBS"
 if [[ -n "${WID:-}" ]]; then
@@ -271,7 +275,7 @@ fi
 
 # ---------------- S3 signal-and-abandon: fail-open recovery ------------------
 echo "== S3 signal-and-abandon =="
-export WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS=3000
+export WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS=${OVERLAY_RT_VALVE_MS:-3000}
 S3LOG="$OUTDIR/s3.log"
 start_observer "$S3LOG" 35000 || true; WID="$WID_OBS"
 if [[ -n "${WID:-}" ]]; then
@@ -289,7 +293,7 @@ fi
 # ---------------- S4 (optional): key held across transition ------------------
 if [[ "$WANT_S4" == 1 ]]; then
   echo "== S4 key across transition =="
-  export WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS=3000
+  export WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS=${OVERLAY_RT_VALVE_MS:-3000}
   S4LOG="$OUTDIR/s4.log"
   start_observer "$S4LOG" 35000 || true; WID="$WID_OBS"
   if [[ -n "${WID:-}" ]]; then
