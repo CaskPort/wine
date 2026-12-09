@@ -182,15 +182,26 @@ jobs:
           KLIB="$(pick_lib dlls/kernel32 kernel32)"
           DEFLIBS="$SHLIB $COMLIB $GDILIB $ADVLIB $ULIB $WLIB"
           echo "DEFLIBS: $DEFLIBS $CRTLIB $KLIB"
+          # make's program links pass -b <TARGET> (makedep.c target_flags) so
+          # that winebuild compiles the .spec.o as PE; without it the spec.o
+          # comes out ELF and the PE import libs cannot link. Discover the
+          # triplet from the generated top Makefile (var shape: $(arch_VAR)).
+          grep -E "TARGET|_CC" Makefile | head -n 10
+          T64="$(grep -E '\(x86_64_TARGET\)|^x86_64_TARGET' Makefile | head -n 1 | sed 's/[^=]*= *//')"
+          if [ -z "$T64" ]; then
+            T64="$(grep -E 'TARGET' Makefile | grep -i 'x86_64.*mingw\|mingw.*x86_64' | head -n 1 | sed 's/[^=]*= *//')"
+          fi
+          test -n "$T64" || { echo "could not discover x86_64 TARGET triplet"; exit 1; }
+          echo "x86_64 TARGET: $T64"
           # shellcheck disable=SC2086
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
-            -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c \
+            -b "$T64" -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c \
             $DEFLIBS $CRTLIB $KLIB
           # shellcheck disable=SC2086
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
-            -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c \
+            -b "$T64" -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c \
             $ADVLIB $ULIB $WLIB $CRTLIB $KLIB
           ls -l "$OUT"
 
