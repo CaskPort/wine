@@ -161,10 +161,12 @@ jobs:
           # <objdir>/include and import libs to <objdir>/dlls + <objdir>/libs.
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
-            -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c
+            -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c \
+            -luser32 -lkernel32
           ./tools/winegcc/winegcc --wine-objdir "$PWD" \
             --winebuild "$PWD/tools/winebuild/winebuild" \
-            -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c
+            -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c \
+            -lkernel32
           ls -l "$OUT"
 
       - name: Run X11 runtime scenarios (S1/S2/S3 + S4)
