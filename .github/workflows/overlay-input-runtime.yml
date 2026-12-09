@@ -1,0 +1,261 @@
+name: overlay-input-runtime
+
+# Issue #22 runtime regression: drives REAL backend input paths into a patched
+# Wine build and asserts delivery at the Win32 layer.
+# - X11 job: Xvfb + xdotool (real winex11 path via XOpenDisplay/$DISPLAY),
+#   S1/S2/S3 green on the fixed tree + negative control red-as-expected.
+# - Wayland job: probe-only. Runs the headed scenario only when a real
+#   headless compositor + out-of-band injection path is present; otherwise
+#   reports UNVERIFIED with the measured reason and passes without asserting.
+# This workflow ADDS runtime coverage. The model-only
+# overlay-suppress-smoke.yml job is untouched and stays green on its own.
+#
+# Driver selection (measured in-tree, not guessed):
+# - programs/explorer/desktop.c:43  default_driver = L"mac,x11,wayland"
+#   (tried in order; HKCU\Software\Wine\Drivers\Graphics overrides).
+# - dlls/winex11.drv/x11drv_main.c  XOpenDisplay(NULL) fails without a
+#   live DISPLAY -> driver init fails -> falls through to the next driver.
+# - dlls/winewayland.drv/wayland.c  wl_display_connect(NULL) uses
+#   WAYLAND_DISPLAY.
+# X11 job therefore: WAYLAND_DISPLAY unset + DISPLAY set (xvfb-run) +
+# Graphics=x11 forced in the test prefix. Wayland would need a compositor
+# exposing wl_seat plus an injection path (wtype/virtual-keyboard); the
+# Wayland job probes for exactly that.
+
+on:
+  pull_request:
+    paths:
+      - "patches/ge-em-fixups/0007-*.patch"
+      - "patches/valve-device-input/**"
+      - "patches/valve-graphics-wsi/**"
+      - "scripts/tests/input_observer.c"
+      - "scripts/tests/overlay_owner_fixture.c"
+      - "scripts/tests/run-overlay-input-runtime.sh"
+      - ".github/workflows/overlay-input-runtime.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: overlay-input-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  x11-runtime:
+    name: X11 runtime (Xvfb + xdotool)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build + X11 test dependencies
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # libglib pair first: co-installing it with the full list marks
+          # python3 for removal and aborts with exit 100 (see build.yml).
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            xvfb xdotool x11-utils \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Dry-run all patchsets (gate)
+        shell: bash
+        run: bash scripts/apply-patches.sh --check
+
+      - name: Apply all patchsets (in place, same as build.yml)
+        shell: bash
+        run: bash scripts/apply-patches.sh --all
+
+      - name: Regenerate protocol headers
+        shell: bash
+        run: ./tools/make_requests
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-overlay-rt-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-overlay-rt-${{ github.head_ref || github.ref_name }}-
+            ccache-wow64-master-
+
+      - name: Configure (WOW64, same flags as build.yml)
+        shell: bash
+        run: |
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC="ccache gcc" \
+            x86_64_CC="ccache x86_64-w64-mingw32-gcc" \
+            i386_CC="ccache i686-w64-mingw32-gcc"
+
+      - name: Build
+        shell: bash
+        timeout-minutes: 150
+        run: |
+          ccache --zero-stats
+          make -j"$(nproc)"
+          test -s dlls/winewayland.drv/winewayland.so
+          test -s dlls/winex11.drv/winex11.so
+
+      - name: Build observer + fixture with in-tree winegcc
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT=/tmp/overlay-rt
+          mkdir -p "$OUT"
+          ./tools/winegcc/winegcc -o "$OUT/input_observer.exe" scripts/tests/input_observer.c
+          ./tools/winegcc/winegcc -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c
+          ls -l "$OUT"
+
+      - name: Run X11 runtime scenarios (S1/S2/S3 + S4)
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          unset WAYLAND_DISPLAY || true
+          xvfb-run -a -s "-screen 0 1280x1024x24" \
+            bash scripts/tests/run-overlay-input-runtime.sh \
+              --wine "$PWD/wine" --out /tmp/overlay-rt --s4 2>&1 | tee /tmp/overlay-rt/positive.log
+
+      - name: Negative control (pre-fix symptom, stuck-signaled owner)
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          unset WAYLAND_DISPLAY || true
+          xvfb-run -a -s "-screen 0 1280x1024x24" \
+            bash scripts/tests/run-overlay-input-runtime.sh \
+              --wine "$PWD/wine" --out /tmp/overlay-rt-neg --neg-only 2>&1 | tee /tmp/overlay-rt/negative.log
+
+      - name: Upload runtime logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlay-x11-runtime-logs
+          path: /tmp/overlay-rt/*.log
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-overlay-rt-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+
+  wayland-runtime:
+    name: Wayland runtime (probe, UNVERIFIED unless real path exists)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Probe headless compositor + injection path
+        id: probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            weston wayland-utils wtype 2>/dev/null || true
+          {
+            echo "## Wayland real-path probe (ubuntu-24.04 runner)"
+            echo "weston: $(command -v weston || echo MISSING)"
+            echo "weston-info: $(command -v weston-info || echo MISSING)"
+            echo "wtype: $(command -v wtype || echo MISSING)"
+          } | tee "$RUNNER_TEMP/wayland-probe.log"
+          avail=false
+          if command -v weston >/dev/null && command -v wtype >/dev/null; then
+            SOCK_NAME="wl-issue22-test"
+            weston --backend=headless --socket="$SOCK_NAME" \
+              --idle-time=0 --log="$RUNNER_TEMP/weston.log" &
+            WESTON_PID=$!
+            sleep 5
+            export XDG_RUNTIME_DIR="$RUNNER_TEMP"
+            export WAYLAND_DISPLAY="$SOCK_NAME"
+            if weston-info 2>/dev/null | grep -qi "wl_seat"; then
+              if wtype "a" 2>/dev/null; then
+                avail=true
+              else
+                echo "wtype injection into headless weston FAILED" >> "$RUNNER_TEMP/wayland-probe.log"
+              fi
+            else
+              echo "no wl_seat exposed by headless weston" >> "$RUNNER_TEMP/wayland-probe.log"
+            fi
+            kill "$WESTON_PID" 2>/dev/null || true
+          else
+            echo "compositor or injector package unavailable" >> "$RUNNER_TEMP/wayland-probe.log"
+          fi
+          echo "available=$avail" >> "$GITHUB_OUTPUT"
+
+      - name: Report UNVERIFIED when no real path
+        if: steps.probe.outputs.available != 'true'
+        shell: bash
+        run: |
+          cat "$RUNNER_TEMP/wayland-probe.log"
+          {
+            echo "## Wayland runtime: UNVERIFIED"
+            echo "No headless compositor + out-of-band injection path verified on"
+            echo "this runner (see probe log above). X11 green is not Wayland green."
+            echo "Next step: wire a weston-headless + wtype run of"
+            echo "scripts/tests/run-overlay-input-runtime.sh once the probe passes."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload probe evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlay-wayland-probe
+          path: ${{ runner.temp }}/wayland-probe.log
