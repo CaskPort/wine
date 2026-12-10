@@ -9391,7 +9391,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
  ULONG_PTR user_space_wow_limit = 0;
  struct _KUSER_SHARED_DATA *user_shared_data = (void *)0x7ffe0000;
-@@ -234,7 +363,13 @@ static int uffd_fd, pagemap_fd;
+@@ -234,7 +363,11 @@ static int uffd_fd, pagemap_fd;
  #endif
  
  static struct file_view *view_block_start, *view_block_end, *next_free_view;
@@ -9400,12 +9400,10 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
 +#else
  static const size_t view_block_size = 0x100000;
 +#endif
-+static void *preload_reserve_start;
-+static void *preload_reserve_end;
  static BOOL force_exec_prot;  /* whether to force PROT_EXEC on all PROT_READ mmaps */
  static BOOL enable_write_exceptions;  /* raise exception on writes to executable memory */
  
-@@ -741,6 +876,30 @@ void *get_builtin_so_handle( void *module )
+@@ -741,6 +874,30 @@ void *get_builtin_so_handle( void *module )
      return ret;
  }
  
@@ -9436,7 +9434,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
  /***********************************************************************
   *           get_unixlib_funcs
-@@ -754,7 +913,7 @@ static NTSTATUS get_unixlib_funcs( void *so_handle, BOOL wow, const void **funcs
+@@ -754,7 +911,7 @@ static NTSTATUS get_unixlib_funcs( void *so_handle, BOOL wow, const void **funcs
  
  
  /***********************************************************************
@@ -9445,7 +9443,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
   */
  static NTSTATUS load_builtin_unixlib( void *module, BOOL wow, const void **funcs )
  {
-@@ -794,6 +953,11 @@ NTSTATUS set_builtin_unixlib_name( void *module, const char *name )
+@@ -794,6 +951,11 @@ NTSTATUS set_builtin_unixlib_name( void *module, const char *name )
      {
          if (!builtin->unix_path) builtin->unix_path = strdup( name );
          else status = STATUS_IMAGE_ALREADY_LOADED;
@@ -9457,7 +9455,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      }
      server_leave_uninterrupted_section( &virtual_mutex, &sigset );
      return status;
-@@ -1072,7 +1236,8 @@ static const char *get_prot_str( BYTE prot )
+@@ -1072,7 +1234,8 @@ static const char *get_prot_str( BYTE prot )
      buffer[0] = (prot & VPROT_COMMITTED) ? 'c' : '-';
      buffer[1] = (prot & VPROT_GUARD) ? 'g' : ((prot & VPROT_WRITEWATCH) ? 'H' : '-');
      buffer[2] = (prot & VPROT_READ) ? 'r' : '-';
@@ -9467,7 +9465,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      buffer[4] = (prot & VPROT_EXEC) ? 'x' : '-';
      buffer[5] = 0;
      return buffer;
-@@ -1110,7 +1275,9 @@ static void dump_view( struct file_view *view )
+@@ -1110,7 +1273,9 @@ static void dump_view( struct file_view *view )
      BYTE prot = get_page_vprot( addr );
  
      TRACE( "View: %p - %p %s", addr, addr + view->size - 1, get_prot_str(view->protect) );
@@ -9478,7 +9476,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          TRACE( " (builtin image)\n" );
      else if (view->protect & VPROT_FREE_PLACEHOLDER)
          TRACE( " (placeholder)\n" );
-@@ -1161,6 +1328,53 @@ static void VIRTUAL_Dump(void)
+@@ -1161,6 +1326,53 @@ static void VIRTUAL_Dump(void)
  #endif
  
  
@@ -9532,7 +9530,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  /***********************************************************************
   *           find_view
   *
-@@ -1224,6 +1438,18 @@ static struct file_view *find_view_range( const void *addr, size_t size )
+@@ -1224,6 +1436,18 @@ static struct file_view *find_view_range( const void *addr, size_t size )
  }
  
  
@@ -9551,7 +9549,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  /***********************************************************************
   *           find_view_inside_range
   *
-@@ -1239,6 +1465,7 @@ static struct wine_rb_entry *find_view_inside_range( void **base_ptr, void **end
+@@ -1239,6 +1463,7 @@ static struct wine_rb_entry *find_view_inside_range( void **base_ptr, void **end
      while (ptr)
      {
          struct file_view *view = WINE_RB_ENTRY_VALUE( ptr, struct file_view, entry );
@@ -9559,7 +9557,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          if ((char *)view->base + view->size >= (char *)end)
          {
              end = min( end, view->base );
-@@ -1261,16 +1488,19 @@ static struct wine_rb_entry *find_view_inside_range( void **base_ptr, void **end
+@@ -1261,16 +1486,19 @@ static struct wine_rb_entry *find_view_inside_range( void **base_ptr, void **end
      return first;
  }
  
@@ -9582,7 +9580,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      while (start && base <= start && (char*)start + size <= (char*)end)
      {
          if (anon_mmap_tryfixed( start, size, unix_prot, 0 ) != MAP_FAILED) return start;
-@@ -1281,11 +1511,19 @@ static void* try_map_free_area( void *base, void *end, ptrdiff_t step,
+@@ -1281,11 +1509,19 @@ static void* try_map_free_area( void *base, void *end, ptrdiff_t step,
                   strerror(errno), start, (char *)start + size, unix_prot );
              return NULL;
          }
@@ -9602,7 +9600,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      }
  
      return NULL;
-@@ -1302,8 +1540,16 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
+@@ -1302,8 +1538,16 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
  {
      struct wine_rb_entry *first = find_view_inside_range( &base, &end, top_down );
      ptrdiff_t step = top_down ? -(align_mask + 1) : (align_mask + 1);
@@ -9619,7 +9617,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      if (top_down)
      {
          start = ROUND_ADDR( (char *)end - size, align_mask );
-@@ -1312,9 +1558,9 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
+@@ -1312,9 +1556,9 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
          while (first)
          {
              struct file_view *view = WINE_RB_ENTRY_VALUE( first, struct file_view, entry );
@@ -9632,7 +9630,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
              start = ROUND_ADDR( (char *)view->base - size, align_mask );
              /* stop if remaining space is not large enough */
              if (!start || start >= end || start < base) return NULL;
-@@ -1328,8 +1574,8 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
+@@ -1328,8 +1572,8 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
          while (first)
          {
              struct file_view *view = WINE_RB_ENTRY_VALUE( first, struct file_view, entry );
@@ -9643,12 +9641,12 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
              start = ROUND_ADDR( (char *)view->base + view->size + align_mask, align_mask );
              /* stop if remaining space is not large enough */
              if (!start || start >= end || (char *)end - (char *)start < size) return NULL;
-@@ -1347,3 +1593,3 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
+@@ -1347,3 +1591,3 @@ static void *map_free_area( void *base, void *end, size_t size, int top_down, in
      }
 -    return try_map_free_area( base, end, step, start, size, unix_prot );
 +    return try_map_free_area( &area, base, end, start );
  }
-@@ -1541,7 +1787,11 @@ static NTSTATUS create_view( struct file_view **view_ret, void *base, size_t siz
+@@ -1541,7 +1785,11 @@ static NTSTATUS create_view( struct file_view **view_ret, void *base, size_t siz
   */
  static DWORD get_win32_prot( BYTE vprot, unsigned int map_prot )
  {
@@ -9661,7 +9659,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      if (vprot & VPROT_GUARD) ret |= PAGE_GUARD;
      if (map_prot & SEC_NOCACHE) ret |= PAGE_NOCACHE;
      return ret;
-@@ -1868,6 +2118,17 @@ failed:
+@@ -1868,6 +2116,17 @@ failed:
      return status;
  }
  
@@ -9679,7 +9677,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  /***********************************************************************
   *           map_view
   *
-@@ -1882,6 +2143,9 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+@@ -1882,6 +2141,9 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
      void *ptr;
      int unix_prot = get_unix_prot( vprot );
      NTSTATUS status;
@@ -9689,7 +9687,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
      if (!align_mask) align_mask = granularity_mask;
      assert( align_mask >= granularity_mask );
-@@ -1927,8 +2191,9 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+@@ -1927,8 +2189,9 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
      else
      {
          void *start = address_space_start;
@@ -9701,7 +9699,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
          if (limit_low && (void *)limit_low > start) start = (void *)limit_low;
          if (limit_high && (void *)limit_high < end) end = (char *)limit_high + 1;
-@@ -1940,15 +2205,25 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+@@ -1940,15 +2203,25 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
          else if (start > address_space_start || end < host_addr_space_limit || top_down)
          {
              if (!(ptr = alloc_free_area( start, end, host_size, top_down, unix_prot, align_mask )))
@@ -9729,7 +9727,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      }
      status = create_view( view_ret, ptr, size, vprot );
      if (status != STATUS_SUCCESS) unmap_area( ptr, size );
-@@ -2885,6 +3160,7 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
+@@ -2885,6 +3158,7 @@ static NTSTATUS map_image_into_view( struct file_view *view, const UNICODE_STRIN
  #ifdef VALGRIND_LOAD_PDB_DEBUGINFO
      VALGRIND_LOAD_PDB_DEBUGINFO(fd, ptr, total_size, ptr - (char *)wine_server_get_ptr( image_info->base ));
  #endif
@@ -9737,7 +9735,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      status = STATUS_SUCCESS;
  
  done:
-@@ -3234,6 +3510,7 @@ static unsigned int virtual_map_section( HANDLE handle, PVOID *addr_ptr, ULONG_P
+@@ -3234,6 +3508,7 @@ static unsigned int virtual_map_section( HANDLE handle, PVOID *addr_ptr, ULONG_P
  done:
      server_leave_uninterrupted_section( &virtual_mutex, &sigset );
      if (needs_close) close( unix_handle );
@@ -9745,18 +9743,19 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      return res;
  }
  
-@@ -3249,6 +3526,10 @@ void virtual_init(void)
+@@ -3249,6 +3524,11 @@ void virtual_init(void)
      pthread_mutexattr_t attr;
++    struct r_debug **r_debug;
  
      pthread_key_create( &thread_data_key, NULL );
-+    struct r_debug **r_debug = dlsym( RTLD_DEFAULT, "wine_r_debug" );
++    r_debug = dlsym( RTLD_DEFAULT, "wine_r_debug" );
 +
 +    if (r_debug && (wine_r_debug = *r_debug)) r_debug_set_state( RT_CONSISTENT );
 +
      pthread_mutexattr_init( &attr );
      pthread_mutexattr_settype( &attr, PTHREAD_MUTEX_RECURSIVE );
      pthread_mutex_init( &virtual_mutex, &attr );
-@@ -3325,6 +3606,7 @@ void virtual_get_system_info( SYSTEM_BASIC_INFORMATION *info, BOOL wow64 )
+@@ -3325,6 +3605,7 @@ void virtual_get_system_info( SYSTEM_BASIC_INFORMATION *info, BOOL wow64 )
      if (!sysinfo(&sinfo))
      {
          ULONG64 total = (ULONG64)sinfo.totalram * sinfo.mem_unit;
@@ -9764,7 +9763,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          info->MmHighestPhysicalPage = max(1, total / page_size);
      }
  #elif defined(_SC_PHYS_PAGES)
-@@ -4067,6 +4349,98 @@ NTSTATUS virtual_clear_tls_index( ULONG index )
+@@ -4067,6 +4348,98 @@ NTSTATUS virtual_clear_tls_index( ULONG index )
  }
  
  
@@ -9863,7 +9862,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  /***********************************************************************
   *           virtual_alloc_thread_stack
   */
-@@ -4103,6 +4477,12 @@ NTSTATUS virtual_alloc_thread_stack( INITIAL_TEB *stack, ULONG_PTR limit_low, UL
+@@ -4103,6 +4476,12 @@ NTSTATUS virtual_alloc_thread_stack( INITIAL_TEB *stack, ULONG_PTR limit_low, UL
                          VPROT_READ | VPROT_WRITE | VPROT_COMMITTED | VPROT_GUARD );
          mprotect_range( view->base, 2 * host_page_size , 0, 0 );
      }
@@ -9876,7 +9875,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      VIRTUAL_DEBUG_DUMP_VIEW( view );
  
      /* note: limit is lower than base since the stack grows down */
-@@ -4675,7 +5055,12 @@ void virtual_set_force_exec( BOOL enable )
+@@ -4675,7 +5054,12 @@ void virtual_set_force_exec( BOOL enable )
          WINE_RB_FOR_EACH_ENTRY( view, &views_tree, struct file_view, entry )
          {
              /* file mappings are always accessible */
@@ -9890,7 +9889,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
              mprotect_range( view->base, view->size, commit, 0 );
          }
-@@ -4827,7 +5212,11 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
+@@ -4827,7 +5211,11 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
          set_arm64ec_range( base, size );
      }
  
@@ -9903,7 +9902,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  
      server_leave_uninterrupted_section( &virtual_mutex, &sigset );
  
-@@ -5130,6 +5519,8 @@ NTSTATUS WINAPI NtFreeVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T *si
+@@ -5130,6 +5518,8 @@ NTSTATUS WINAPI NtFreeVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T *si
          *addr_ptr = base;
          *size_ptr = size;
      }
@@ -9912,7 +9911,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
      server_leave_uninterrupted_section( &virtual_mutex, &sigset );
      return status;
  }
-@@ -5194,6 +5585,33 @@ NTSTATUS WINAPI NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T
+@@ -5194,6 +5584,33 @@ NTSTATUS WINAPI NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T
          {
              old = get_win32_prot( vprot, view->protect );
              status = set_protection( view, base, size, new_prot );
@@ -9946,7 +9945,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          }
          else status = STATUS_NOT_COMMITTED;
      }
-@@ -5675,6 +6093,86 @@ static NTSTATUS get_working_set_ex( HANDLE process, LPCVOID addr,
+@@ -5675,6 +6092,86 @@ static NTSTATUS get_working_set_ex( HANDLE process, LPCVOID addr,
      return STATUS_SUCCESS;
  }
  
@@ -10033,7 +10032,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  static unsigned int get_memory_section_name( HANDLE process, LPCVOID addr,
                                               MEMORY_SECTION_NAME *info, SIZE_T len, SIZE_T *ret_len )
  {
-@@ -5703,7 +6201,8 @@ static unsigned int get_memory_section_name( HANDLE process, LPCVOID addr,
+@@ -5703,7 +6200,8 @@ static unsigned int get_memory_section_name( HANDLE process, LPCVOID addr,
          }
      }
      SERVER_END_REQ;
@@ -10043,7 +10042,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
  }
  
  static unsigned int get_memory_image_info( HANDLE process, LPCVOID addr, MEMORY_IMAGE_INFORMATION *info,
-@@ -6115,7 +6614,11 @@ static NTSTATUS unmap_view_of_section( HANDLE process, PVOID addr, ULONG flags )
+@@ -6115,7 +6613,11 @@ static NTSTATUS unmap_view_of_section( HANDLE process, PVOID addr, ULONG flags )
      SERVER_END_REQ;
      if (!status)
      {
@@ -10056,7 +10055,7 @@ index b61da59918fcd577d281ae6fe049d7225cd1ddd5..2e81a74ae79e77af3a1a0cd4dc657914
          if (flags & MEM_PRESERVE_PLACEHOLDER) free_pages_preserve_placeholder( view, view->base, view->size );
          else delete_view( view );
      }
-@@ -6748,6 +7251,7 @@ NTSTATUS WINAPI NtWow64AllocateVirtualMemory64( HANDLE process, ULONG64 *ret, UL
+@@ -6748,6 +7250,7 @@ NTSTATUS WINAPI NtWow64AllocateVirtualMemory64( HANDLE process, ULONG64 *ret, UL
          *ret = (ULONG_PTR)base;
          *size_ptr = size;
      }
