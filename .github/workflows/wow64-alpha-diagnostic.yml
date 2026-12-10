@@ -111,7 +111,7 @@ jobs:
             libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 \
             libxrender1 libxinerama1 libgl1 libgnutls30t64
           if [[ "$BACKEND" == wayland ]]; then
-            sudo apt-get install --yes weston xdotool imagemagick libwayland-client0 libxkbcommon0
+            sudo apt-get install --yes weston xdotool imagemagick libwayland-client0 libxkbcommon0 libxkbregistry0
           else
             sudo apt-get install --yes xcompmgr libx11-dev libxcomposite-dev
           fi
