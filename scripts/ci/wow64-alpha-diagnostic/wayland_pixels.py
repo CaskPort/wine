@@ -94,6 +94,23 @@ def measure(image, preflight=False, log=print, bands=BANDS):
     return 0 if match else 1
 
 
+def stock_witness(image, log=print):
+    """Find the independent two-color weston-image fixture at any location."""
+    width, _, data = image
+    red_count = green_count = red_x = green_x = 0
+    for i, (r, g, b) in enumerate(zip(data[::3], data[1::3], data[2::3])):
+        if r >= 250 and g <= 5 and b <= 5:
+            red_count += 1
+            red_x += i % width
+        if g >= 250 and r <= 5 and b <= 5:
+            green_count += 1
+            green_x += i % width
+    log(f"weston-stock-client red={red_count} green={green_count}")
+    # Both regions must be sizeable, and red must be to the left of green.
+    return 0 if (red_count >= 512 and green_count >= 512
+                 and green_x * red_count - red_x * green_count >= 20 * red_count * green_count) else 2
+
+
 def selftest():
     width, height = 700, 420
     x, y = 83, 123
@@ -136,13 +153,20 @@ def selftest():
     assert measure(image, False, log) == 2, "one marker only must be unverified"
     box(0, 0, width, height, (20, 20, 20))
     assert measure(image, True, log) == 2, "wrong backdrop must be unverified"
+    assert stock_witness(image, log) == 2, "plain backdrop is not the stock-client witness"
+    box(x, y, 140, 120, (255, 0, 0))
+    box(x + 140, y, 140, 120, GREEN)
+    assert stock_witness(image, log) == 0, "known native-client image should be found"
+    box(x, y, 140, 120, GREEN)
+    box(x + 140, y, 140, 120, (255, 0, 0))
+    assert stock_witness(image, log) == 2, "swapped regions must not pass the witness"
     print("PASS: synthetic oracle controls only; no Wine or Weston executed")
     return 0
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["preflight", "verify", "plain-opaque", "layered-opaque", "selftest"])
+    parser.add_argument("mode", choices=["preflight", "verify", "plain-opaque", "layered-opaque", "stock", "selftest"])
     parser.add_argument("image", type=Path, nargs="?")
     config = parser.parse_args()
     if config.mode == "selftest":
@@ -150,6 +174,8 @@ def main():
     if not config.image:
         parser.error("PPM image required")
     try:
+        if config.mode == "stock":
+            return stock_witness(ppm(config.image))
         bands = {"plain-opaque": PLAIN_BANDS, "layered-opaque": LAYERED_OPAQUE_BANDS}.get(config.mode, BANDS)
         return measure(ppm(config.image), config.mode == "preflight", bands=bands)
     except (ValueError, OSError) as error:

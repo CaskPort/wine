@@ -43,7 +43,9 @@ locking=false
 EOF
 : >"$logs/weston.log"
 : >"$logs/weston-window.log"
-env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET weston --backend=x11-backend.so \
+# Debug capture is limited to this process's 0700 runtime directory and
+# the dedicated Xvfb session; never enable it on a user's compositor.
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET weston --debug --backend=x11-backend.so \
     --shell=desktop-shell.so --config="$logs/weston.ini" --socket="$WAYLAND_DISPLAY" \
     --width=800 --height=600 --use-pixman --log="$logs/weston.log" >"$logs/weston-stdio.log" 2>&1 &
 compositor=$!
@@ -101,6 +103,62 @@ for _ in {1..15}; do
     sleep 0.3
 done
 [[ "$ready" == true ]] || unverified "independent blue backdrop control failed"
+
+# Compare host-window readback with Weston compositor-native screenshots.
+# Ubuntu's existing weston package ships both native test clients, and
+# ImageMagick is already used for host captures. No new dependencies.
+native_capture() {
+    local name="$1" dir
+    local -a shots
+    dir=$(mktemp -d "$XDG_RUNTIME_DIR/capture.XXXXXX") || return 2
+    if ! (
+        cd "$dir" || exit 2
+        timeout --kill-after=1s 5s env -u DISPLAY -u XAUTHORITY -u WAYLAND_SOCKET \
+            XDG_PICTURES_DIR="$dir" weston-screenshooter
+    ) >"$logs/$name-screenshooter.log" 2>&1; then
+        return 2
+    fi
+    shots=("$dir"/wayland-screenshot-*.png)
+    [[ ${#shots[@]} == 1 && -s "${shots[0]}" ]] || return 2
+    convert "${shots[0]}" -depth 8 "PPM:$logs/$name.ppm"
+}
+
+stock_client_witness() {
+    local host_result=UNVERIFIED native_result=UNVERIFIED
+    if ! command -v weston-image >/dev/null || ! command -v weston-screenshooter >/dev/null ||
+        ! command -v convert >/dev/null; then
+        echo 'Stock Wayland witness: UNVERIFIED (distro utility unavailable)'
+        return
+    fi
+    if ! convert -size 140x120 xc:'#ff0000' xc:'#00ff00' +append "PNG24:$logs/stock-source.png"; then
+        echo 'Stock Wayland witness: UNVERIFIED (could not generate synthetic image)'
+        return
+    fi
+    WAYLAND_DEBUG=client env -u DISPLAY -u XAUTHORITY -u WAYLAND_SOCKET \
+        weston-image "$logs/stock-source.png" >"$logs/stock-client.log" 2>&1 &
+    target=$!
+    for _ in {1..20}; do
+        if grep -Eq 'wl_surface@[0-9]+\.attach\(wl_buffer@' "$logs/stock-client.log"; then break; fi
+        kill -0 "$target" 2>/dev/null || break
+        sleep 0.2
+    done
+    if grep -Eq 'wl_surface@[0-9]+\.attach\(wl_buffer@' "$logs/stock-client.log"; then
+        if native_capture stock-native &&
+            python3 "$d/wayland_pixels.py" stock "$logs/stock-native.ppm" >"$logs/stock-native-pixels.log"; then
+            native_result=VISIBLE
+        fi
+        if capture "$logs/stock-host.ppm" &&
+            python3 "$d/wayland_pixels.py" stock "$logs/stock-host.ppm" >"$logs/stock-host-pixels.log"; then
+            host_result=VISIBLE
+        fi
+    fi
+    kill "$target" 2>/dev/null || true
+    wait "$target" || true
+    target=''
+    printf 'Stock Wayland witness: compositor=%s host-X11=%s\n' "$native_result" "$host_result"
+}
+
+stock_client_witness
 wine_native() { env -u DISPLAY -u XAUTHORITY -u WAYLAND_SOCKET "$install/bin/wine" "$@"; }
 WINEDEBUG=-all wine_native reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d wayland /f \
     >"$logs/backend.log" 2>&1
@@ -139,6 +197,17 @@ opaque_control() {
         kill -0 "$target" 2>/dev/null || break
         sleep 0.3
     done
+    # For only the plain Wine fixture, retain one second-perspective
+    # photograph. This diagnostic never substitutes for the alpha oracle.
+    if [[ "$name" == plain ]] && command -v weston-screenshooter >/dev/null &&
+        command -v convert >/dev/null; then
+        if native_capture plain-compositor &&
+            python3 "$d/wayland_pixels.py" plain-opaque "$logs/plain-compositor.ppm" >"$logs/plain-compositor-pixels.log"; then
+            echo 'Plain Wine compositor witness: VISIBLE'
+        else
+            echo 'Plain Wine compositor witness: UNVERIFIED'
+        fi
+    fi
     kill "$target" 2>/dev/null || true
     timeout --kill-after=2s 8s "$install/bin/wineserver" -k || true
     if ! timeout --kill-after=2s 8s "$install/bin/wineserver" -w; then
