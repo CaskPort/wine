@@ -1,0 +1,296 @@
+name: overlay-input-runtime
+
+# Issue #22 runtime regression: both jobs drive REAL compositor input into Wine.
+# X11: Xvfb + xdotool, existing scenarios and negative control.
+# Native Wayland: isolated Weston window under Xvfb; Wine sees only Wayland.
+# Each job builds once and reuses that binary for all of its assertions.
+# The model-only overlay-suppress-smoke workflow is independent and unchanged.
+
+on:
+  pull_request:
+    paths:
+      - "patches/ge-em-fixups/0007-*.patch"
+      - "patches/valve-device-input/**"
+      - "patches/valve-graphics-wsi/**"
+      - "scripts/tests/input_observer.c"
+      - "scripts/tests/overlay_owner_fixture.c"
+      - "scripts/tests/run-overlay-input-runtime.sh"
+      - "scripts/tests/run-overlay-wayland-runtime.sh"
+      - ".github/workflows/overlay-input-runtime.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: overlay-input-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - backend: x11
+            label: X11 runtime (Xvfb + xdotool)
+          - backend: wayland
+            label: Native Wayland runtime (nested Weston)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build and runtime dependencies
+        shell: bash
+        # Cold apt mirror downloads (~1 GB i386+mingw set) vary widely run to
+        # run: 20 min timed out mid-download (run 48243005226, Get:105 at
+        # 07:02 after a 06:42 start). Job budget is 180 min; give apt room.
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # libglib pair first: co-installing it with the full list marks
+          # python3 for removal and aborts with exit 100 (see build.yml).
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            xvfb xdotool x11-utils openbox \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Install isolated Weston compositor
+        if: matrix.backend == 'wayland'
+        shell: bash
+        run: sudo apt-get install -y --no-install-recommends weston
+
+      - name: Dry-run all patchsets (gate)
+        shell: bash
+        run: bash scripts/apply-patches.sh --check
+
+      - name: Apply all patchsets (in place, same as build.yml)
+        shell: bash
+        run: bash scripts/apply-patches.sh --all
+
+      - name: Regenerate protocol headers
+        shell: bash
+        run: ./tools/make_requests
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-overlay-rt-${{ matrix.backend }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-overlay-rt-${{ matrix.backend }}-${{ github.head_ref || github.ref_name }}-
+            ccache-overlay-rt-${{ github.head_ref || github.ref_name }}-
+            ccache-wow64-master-
+
+      - name: Configure (WOW64, same flags as build.yml)
+        shell: bash
+        run: |
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC="ccache gcc" \
+            x86_64_CC="ccache x86_64-w64-mingw32-gcc" \
+            i386_CC="ccache i686-w64-mingw32-gcc"
+
+      - name: Build
+        shell: bash
+        timeout-minutes: 150
+        run: |
+          ccache --zero-stats
+          make -j"$(nproc)"
+          test -s dlls/winewayland.drv/winewayland.so
+          test -s dlls/winex11.drv/winex11.so
+
+      - name: Build observer + fixture with in-tree winegcc
+        shell: bash
+        env:
+          CC: gcc
+        run: |
+          set -euo pipefail
+          OUT=/tmp/overlay-rt
+          mkdir -p "$OUT"
+          # --wine-objdir is how the tree's own make drives winegcc
+          # (tools/makedep.c output_winegcc_command): includes resolve to
+          # <objdir>/include and import libs to <objdir>/dlls + <objdir>/libs.
+          # With --wine-objdir winegcc adds NO default libs (winegcc.c:1300),
+          # so mirror make's default import set (makedep.c add_default_imports).
+          # Layout differs per arch (makedep.c arch_dirs), so resolve each lib
+          # in the just-built tree instead of hard-coding paths; prefer the
+          # native (non-i386-windows) variant to match winegcc's default target.
+          pick_lib() { # $1 = module dir, $2 = lib base name
+            local d="$PWD/$1" cand
+            cand="$d/lib$2.a"
+            if [ -f "$cand" ]; then echo "$cand"; return 0; fi
+            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | grep -v "i386-windows" | sort | sed -n '1p')"
+            if [ -n "$cand" ]; then echo "$cand"; return 0; fi
+            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | sort | sed -n '1p')"
+            if [ -n "$cand" ]; then echo "$cand"; return 0; fi
+            echo "MISSING lib: $1/lib$2.a (dir listing: $(find "$d" -maxdepth 1 -printf '%f\n' 2>/dev/null | sed -n '1,10p' | tr '\n' ' '))" >&2
+            return 1
+          }
+          SHLIB="$(pick_lib dlls/shell32 shell32)"; COMLIB="$(pick_lib dlls/comdlg32 comdlg32)"
+          GDILIB="$(pick_lib dlls/gdi32 gdi32)"; ADVLIB="$(pick_lib dlls/advapi32 advapi32)"
+          ULIB="$(pick_lib dlls/user32 user32)"; WLIB="$(pick_lib libs/winecrt0 winecrt0)"
+          CRTLIB="$(pick_lib libs/compiler-rt compiler-rt)"
+          KLIB="$(pick_lib dlls/kernel32 kernel32)"
+          # Default CRT is ucrtbase (makedep.c get_default_crt for programs).
+          # Linking msvcrt too puts two CRT startups in one image and the
+          # process dies in CRT init (measured: 0xc0000008 before main,
+          # diag2-fixture.log), so msvcrt is deliberately absent here.
+          UCRT="$(pick_lib dlls/ucrtbase ucrtbase)"
+          NTDLL="$(pick_lib dlls/ntdll ntdll)"
+          DEFLIBS="$SHLIB $COMLIB $GDILIB $ADVLIB $ULIB $WLIB"
+          echo "DEFLIBS: $DEFLIBS $CRTLIB $UCRT $KLIB $NTDLL"
+          # make's program links pass -b <TARGET> (makedep.c target_flags) so
+          # that winebuild compiles the .spec.o as PE; without it the spec.o
+          # comes out ELF and the PE import libs cannot link. Discover the
+          # triplet from the generated top Makefile (var shape: $(arch_VAR)).
+          # NOTE: no `| head` anywhere below: under `set -o pipefail` head
+          # closing the pipe kills grep with SIGPIPE and fails the step.
+          grep -E "TARGET|_CC" Makefile || true
+          T64="$(grep -E 'x86_64_TARGET' Makefile | sed -n '1p' | sed 's/[^=]*= *//')"
+          if [ -z "$T64" ]; then
+            T64="$(grep -E 'TARGET' Makefile | grep -i 'x86_64.*mingw\|mingw.*x86_64' | sed -n '1p' | sed 's/[^=]*= *//')"
+          fi
+          test -n "$T64" || { echo "could not discover x86_64 TARGET triplet"; exit 1; }
+          echo "x86_64 TARGET: $T64"
+          # shellcheck disable=SC2086
+          ./tools/winegcc/winegcc --wine-objdir "$PWD" \
+            --winebuild "$PWD/tools/winebuild/winebuild" \
+            -b "$T64" -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c \
+            -I"$PWD/include" -I"$PWD/include/msvcrt" -D_UCRT -D__WINESRC__ \
+            $DEFLIBS $CRTLIB $UCRT $KLIB $NTDLL
+          # shellcheck disable=SC2086
+          ./tools/winegcc/winegcc --wine-objdir "$PWD" \
+            --winebuild "$PWD/tools/winebuild/winebuild" \
+            -b "$T64" -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c \
+            -I"$PWD/include" -I"$PWD/include/msvcrt" -D_UCRT -D__WINESRC__ \
+            $ADVLIB $ULIB $WLIB $CRTLIB $UCRT $KLIB $NTDLL
+          ls -l "$OUT"
+          # Import table in the build log: proves which CRT/dlls the link
+          # actually resolved to (retrievable via gh run view --log).
+          for e in input_observer overlay_owner_fixture; do
+            echo "== imports: $e =="
+            x86_64-w64-mingw32-objdump -p "$OUT/$e.exe" \
+              | grep -E "DLL Name|Subsystem" || true
+          done
+
+      - name: Run X11 runtime scenarios (S1/S2/S3 + S4)
+        if: matrix.backend == 'x11'
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          unset WAYLAND_DISPLAY || true
+          xvfb-run -a -s "-screen 0 1280x1024x24" \
+            bash scripts/tests/run-overlay-input-runtime.sh \
+              --wine "$PWD/wine" --out /tmp/overlay-rt --s4 2>&1 | tee /tmp/overlay-rt/positive.log
+
+      - name: Negative control (pre-fix symptom, stuck-signaled owner)
+        if: matrix.backend == 'x11'
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          unset WAYLAND_DISPLAY || true
+          xvfb-run -a -s "-screen 0 1280x1024x24" \
+            bash scripts/tests/run-overlay-input-runtime.sh \
+              --wine "$PWD/wine" --out /tmp/overlay-rt-neg --neg-only 2>&1 | tee /tmp/overlay-rt/negative.log
+
+      - name: Run native Wayland runtime and negative control
+        if: matrix.backend == 'wayland'
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/overlay-wayland"
+          mkdir -p "$out"
+          if xvfb-run -a -s "-screen 0 1280x1024x24" \
+            bash scripts/tests/run-overlay-wayland-runtime.sh \
+              --wine "$PWD/wine" --out "$out" \
+              --observer /tmp/overlay-rt/input_observer.exe \
+              --fixture /tmp/overlay-rt/overlay_owner_fixture.exe \
+              2>&1 | tee "$out/assertions.log"; then
+            echo "Native Wayland runtime: PASS" >> "$GITHUB_STEP_SUMMARY"
+          else
+            # Never let an unavailable native path count as a successful test.
+            summary="Native Wayland runtime: FAILED (see test logs)"
+            if grep -q '^UNVERIFIED:' "$out/assertions.log"; then
+              summary="Native Wayland runtime: UNVERIFIED (see test logs)"
+            fi
+            echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Upload X11 runtime logs
+        if: always() && matrix.backend == 'x11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlay-x11-runtime-logs
+          path: |
+            /tmp/overlay-rt/*.log
+            /tmp/overlay-rt-neg/*.log
+
+      - name: Upload native Wayland evidence
+        if: always() && matrix.backend == 'wayland'
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlay-wayland-runtime-logs
+          path: ${{ runner.temp }}/overlay-wayland/*.log
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-overlay-rt-${{ matrix.backend }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+
