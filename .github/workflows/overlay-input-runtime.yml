@@ -1,26 +1,10 @@
 name: overlay-input-runtime
 
-# Issue #22 runtime regression: drives REAL backend input paths into a patched
-# Wine build and asserts delivery at the Win32 layer.
-# - X11 job: Xvfb + xdotool (real winex11 path via XOpenDisplay/$DISPLAY),
-#   S1/S2/S3 green on the fixed tree + negative control red-as-expected.
-# - Wayland job: probe-only. Runs the headed scenario only when a real
-#   headless compositor + out-of-band injection path is present; otherwise
-#   reports UNVERIFIED with the measured reason and passes without asserting.
-# This workflow ADDS runtime coverage. The model-only
-# overlay-suppress-smoke.yml job is untouched and stays green on its own.
-#
-# Driver selection (measured in-tree, not guessed):
-# - programs/explorer/desktop.c:43  default_driver = L"mac,x11,wayland"
-#   (tried in order; HKCU\Software\Wine\Drivers\Graphics overrides).
-# - dlls/winex11.drv/x11drv_main.c  XOpenDisplay(NULL) fails without a
-#   live DISPLAY -> driver init fails -> falls through to the next driver.
-# - dlls/winewayland.drv/wayland.c  wl_display_connect(NULL) uses
-#   WAYLAND_DISPLAY.
-# X11 job therefore: WAYLAND_DISPLAY unset + DISPLAY set (xvfb-run) +
-# Graphics=x11 forced in the test prefix. Wayland would need a compositor
-# exposing wl_seat plus an injection path (wtype/virtual-keyboard); the
-# Wayland job probes for exactly that.
+# Issue #22 runtime regression: both jobs drive REAL compositor input into Wine.
+# X11: Xvfb + xdotool, existing scenarios and negative control.
+# Native Wayland: isolated Weston window under Xvfb; Wine sees only Wayland.
+# Each job builds once and reuses that binary for all of its assertions.
+# The model-only overlay-suppress-smoke workflow is independent and unchanged.
 
 on:
   pull_request:
@@ -31,6 +15,7 @@ on:
       - "scripts/tests/input_observer.c"
       - "scripts/tests/overlay_owner_fixture.c"
       - "scripts/tests/run-overlay-input-runtime.sh"
+      - "scripts/tests/run-overlay-wayland-runtime.sh"
       - ".github/workflows/overlay-input-runtime.yml"
   workflow_dispatch:
 
@@ -42,8 +27,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  x11-runtime:
-    name: X11 runtime (Xvfb + xdotool)
+  runtime:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - backend: x11
+            label: X11 runtime (Xvfb + xdotool)
+          - backend: wayland
+            label: Native Wayland runtime (nested Weston)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -57,7 +50,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Install build + X11 test dependencies
+      - name: Install build and runtime dependencies
         shell: bash
         # Cold apt mirror downloads (~1 GB i386+mingw set) vary widely run to
         # run: 20 min timed out mid-download (run 48243005226, Get:105 at
@@ -113,6 +106,11 @@ jobs:
             libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
             libgstreamer-plugins-base1.0-dev
 
+      - name: Install isolated Weston compositor
+        if: matrix.backend == 'wayland'
+        shell: bash
+        run: sudo apt-get install -y --no-install-recommends weston
+
       - name: Dry-run all patchsets (gate)
         shell: bash
         run: bash scripts/apply-patches.sh --check
@@ -129,8 +127,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-overlay-rt-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          key: ccache-overlay-rt-${{ matrix.backend }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
           restore-keys: |
+            ccache-overlay-rt-${{ matrix.backend }}-${{ github.head_ref || github.ref_name }}-
             ccache-overlay-rt-${{ github.head_ref || github.ref_name }}-
             ccache-wow64-master-
 
@@ -175,7 +174,7 @@ jobs:
             if [ -n "$cand" ]; then echo "$cand"; return 0; fi
             cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | sort | sed -n '1p')"
             if [ -n "$cand" ]; then echo "$cand"; return 0; fi
-            echo "MISSING lib: $1/lib$2.a (dir listing: $(ls "$d" 2>/dev/null | sed -n '1,10p' | tr '\n' ' '))" >&2
+            echo "MISSING lib: $1/lib$2.a (dir listing: $(find "$d" -maxdepth 1 -printf '%f\n' 2>/dev/null | sed -n '1,10p' | tr '\n' ' '))" >&2
             return 1
           }
           SHLIB="$(pick_lib dlls/shell32 shell32)"; COMLIB="$(pick_lib dlls/comdlg32 comdlg32)"
@@ -226,6 +225,7 @@ jobs:
           done
 
       - name: Run X11 runtime scenarios (S1/S2/S3 + S4)
+        if: matrix.backend == 'x11'
         shell: bash
         timeout-minutes: 30
         run: |
@@ -236,6 +236,7 @@ jobs:
               --wine "$PWD/wine" --out /tmp/overlay-rt --s4 2>&1 | tee /tmp/overlay-rt/positive.log
 
       - name: Negative control (pre-fix symptom, stuck-signaled owner)
+        if: matrix.backend == 'x11'
         shell: bash
         timeout-minutes: 30
         run: |
@@ -245,8 +246,33 @@ jobs:
             bash scripts/tests/run-overlay-input-runtime.sh \
               --wine "$PWD/wine" --out /tmp/overlay-rt-neg --neg-only 2>&1 | tee /tmp/overlay-rt/negative.log
 
-      - name: Upload runtime logs
-        if: always()
+      - name: Run native Wayland runtime and negative control
+        if: matrix.backend == 'wayland'
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/overlay-wayland"
+          mkdir -p "$out"
+          if xvfb-run -a -s "-screen 0 1280x1024x24" \
+            bash scripts/tests/run-overlay-wayland-runtime.sh \
+              --wine "$PWD/wine" --out "$out" \
+              --observer /tmp/overlay-rt/input_observer.exe \
+              --fixture /tmp/overlay-rt/overlay_owner_fixture.exe \
+              2>&1 | tee "$out/assertions.log"; then
+            echo "Native Wayland runtime: PASS" >> "$GITHUB_STEP_SUMMARY"
+          else
+            # Never let an unavailable native path count as a successful test.
+            summary="Native Wayland runtime: FAILED (see test logs)"
+            if grep -q '^UNVERIFIED:' "$out/assertions.log"; then
+              summary="Native Wayland runtime: UNVERIFIED (see test logs)"
+            fi
+            echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Upload X11 runtime logs
+        if: always() && matrix.backend == 'x11'
         uses: actions/upload-artifact@v4
         with:
           name: overlay-x11-runtime-logs
@@ -254,76 +280,17 @@ jobs:
             /tmp/overlay-rt/*.log
             /tmp/overlay-rt-neg/*.log
 
+      - name: Upload native Wayland evidence
+        if: always() && matrix.backend == 'wayland'
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlay-wayland-runtime-logs
+          path: ${{ runner.temp }}/overlay-wayland/*.log
+
       - name: Save compiler cache
         if: always()
         uses: actions/cache/save@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-overlay-rt-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          key: ccache-overlay-rt-${{ matrix.backend }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
 
-  wayland-runtime:
-    name: Wayland runtime (probe, UNVERIFIED unless real path exists)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Probe headless compositor + injection path
-        id: probe
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            weston wtype 2>/dev/null || true
-          {
-            echo "## Wayland real-path probe (ubuntu-24.04 runner)"
-            echo "weston: $(command -v weston || echo MISSING) $(weston --version 2>/dev/null || true)"
-            echo "wtype: $(command -v wtype || echo MISSING)"
-          } | tee "$RUNNER_TEMP/wayland-probe.log"
-          # Functional gate, no info-tool dependency: wtype needs a
-          # keyboard-capable wl_seat, so its exit status proves both the
-          # seat and the out-of-band injection path at once.
-          avail=false
-          if command -v weston >/dev/null && command -v wtype >/dev/null; then
-            SOCK_NAME="wl-issue22-test"
-            weston --backend=headless --socket="$SOCK_NAME" \
-              --idle-time=0 --log="$RUNNER_TEMP/weston.log" &
-            WESTON_PID=$!
-            sleep 5
-            export XDG_RUNTIME_DIR="$RUNNER_TEMP"
-            export WAYLAND_DISPLAY="$SOCK_NAME"
-            if wtype "a" 2>>"$RUNNER_TEMP/wayland-probe.log"; then
-              avail=true
-              echo "wtype injection into headless weston: OK (seat + injection path present)" >> "$RUNNER_TEMP/wayland-probe.log"
-            else
-              echo "wtype injection into headless weston FAILED" >> "$RUNNER_TEMP/wayland-probe.log"
-            fi
-            kill "$WESTON_PID" 2>/dev/null || true
-          else
-            echo "compositor or injector package unavailable" >> "$RUNNER_TEMP/wayland-probe.log"
-          fi
-          echo "available=$avail" >> "$GITHUB_OUTPUT"
-
-      - name: Report UNVERIFIED when no real path
-        if: steps.probe.outputs.available != 'true'
-        shell: bash
-        run: |
-          cat "$RUNNER_TEMP/wayland-probe.log"
-          {
-            echo "## Wayland runtime: UNVERIFIED"
-            echo "No headless compositor + out-of-band injection path verified on"
-            echo "this runner (see probe log above). X11 green is not Wayland green."
-            echo "Next step: wire a weston-headless + wtype run of"
-            echo "scripts/tests/run-overlay-input-runtime.sh once the probe passes."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload probe evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: overlay-wayland-probe
-          path: ${{ runner.temp }}/wayland-probe.log
