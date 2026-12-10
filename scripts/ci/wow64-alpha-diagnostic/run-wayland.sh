@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# GitHub-hosted only. Args: verified install, PE32 fixture, logs, optional PE64 fixture.
+# GitHub-hosted only. Args: verified install, PE32 fixture, logs, optional PE64 fixture or PE32 queue trace flag.
 set -euo pipefail
 alpha_started=$SECONDS
-if [[ $# != 3 && $# != 4 ]]; then echo "usage: $0 INSTALL PE32 LOG_DIR [PE64]" >&2; exit 2; fi
+if [[ $# != 3 && $# != 4 ]]; then echo "usage: $0 INSTALL PE32 LOG_DIR [PE64|--trace-pe32-queue]" >&2; exit 2; fi
 install=$(realpath "$1")
 exe=$(realpath "$2")
 logs=$(realpath -m "$3")
@@ -250,10 +250,47 @@ clear_plain_capture() {
     return 2
 }
 
+# Queue trace stderr and unrecognized stdout must never enter the artifact.
+# Keep one well-formed selected row only; an extra row invalidates the result.
+queue_projection_row() {
+    local line row='' n=0
+    local correlated='^PE_QUEUE_CORRELATED: pid=[0-9a-f]{8} tid=[0-9a-f]{8} call=[1-9][0-9]{0,3} get_message\(flags=[0-9a-f]{8},win=0,internal=0\) -> (NO_SUCH_FILE|OBJECT_NAME_NOT_FOUND) LastError=2 client_call_ms=[0-9]{1,3} reply_to_marker_ms=[0-9]{1,3}\.[0-9]{3}$'
+    local unavailable='^PE_QUEUE_UNVERIFIED: (requires the existing isolated hosted draft diagnostic|fixture PID/TID or call marker not correlated|GetMessage failed without replacing LastError sentinel|no unique immediate get_message reply matching LastError|private trace exceeded its input budget|no confirmed terminal fixture GetMessage witness|collector input or launch failed)$'
+    while IFS= read -r line; do
+        n=$((n+1))
+        if (( n == 1 )) && [[ "$line" =~ $correlated || "$line" =~ $unavailable ]]; then row=$line; fi
+    done
+    [[ "$n" == 1 && -n "$row" ]] || return 2
+    printf '%s\n' "$row"
+}
+
 if [[ $# == 4 ]]; then
     # Both optional variants share this compositor. No layered fixture runs.
     # shellcheck source=scripts/ci/wow64-alpha-diagnostic/plain-width-control.sh
     source "$d/plain-width-control.sh"
+    if [[ "$4" == --trace-pe32-queue ]]; then
+        # No workflow enables this by default. Use only the verified pinned
+        # install with a synthetic PE32 in the isolated hosted draft.
+        diag_result="$logs/getmessage-sanitized.log"
+        if ! ulimit -c 0 || ! width_stop_fixture; then
+            echo 'PE_QUEUE_UNVERIFIED: cannot start clean private diagnostic' | tee "$diag_result"
+            exit 2
+        fi
+        diag_row="$XDG_RUNTIME_DIR/getmessage-projection.txt"
+        diag_rc=0
+        timeout --kill-after=2s 18s python3 "$d/server-getmessage-diag.py" "$install" "$exe" \
+            2>/dev/null | queue_projection_row >"$diag_row" || diag_rc=$?
+        if (( diag_rc == 0 )) && grep -q '^PE_QUEUE_CORRELATED:' "$diag_row"; then
+            tee "$diag_result" <"$diag_row"
+            exit 0
+        fi
+        if (( diag_rc == 2 )) && grep -q '^PE_QUEUE_UNVERIFIED:' "$diag_row"; then
+            tee "$diag_result" <"$diag_row"
+        else
+            echo 'PE_QUEUE_UNVERIFIED: collector timeout, exit or invalid projection' | tee "$diag_result"
+        fi
+        exit 2
+    fi
     run_plain_width_pair "$exe" "$(realpath -- "$4")"
     exit $?
 fi

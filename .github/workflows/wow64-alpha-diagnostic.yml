@@ -256,11 +256,8 @@ jobs:
 
       - name: Compare plain framed PE32 and PE64 on the verified Wine install
         id: plain-width-control
-        if: >-
-          ${{ !cancelled() && matrix.backend == 'wayland' &&
-              github.event.pull_request.number == 47 && github.event.pull_request.draft &&
-              github.head_ref == 'dot/wow64-alpha-diagnostic' &&
-              steps.verified-wine.outcome == 'success' && steps.fixture-build.outcome == 'success' }}
+        # Preserved for the width discriminator, not launched in this queue probe.
+        if: ${{ false }}
         continue-on-error: true
         timeout-minutes: 5
         shell: bash
@@ -309,10 +306,7 @@ jobs:
           exit "$rc"
 
       - name: Summarize optional PE width evidence (not an alpha verdict)
-        if: >-
-          ${{ !cancelled() && matrix.backend == 'wayland' &&
-              github.event.pull_request.number == 47 && github.event.pull_request.draft &&
-              github.head_ref == 'dot/wow64-alpha-diagnostic' }}
+        if: ${{ false }}
         shell: bash
         run: |
           result="$RUNNER_TEMP/alpha-logs/plain-width/result.log"
@@ -324,6 +318,65 @@ jobs:
               echo 'PE_WIDTH_UNVERIFIED: no complete optional comparison.'
             fi
             echo 'This does not change the X11 or native Wayland composited-alpha verdict.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Trace one synthetic PE32 GetMessage call (non-gating)
+        if: >-
+          ${{ !cancelled() && matrix.backend == 'wayland' &&
+              github.repository == 'CaskPort/wine' &&
+              github.event.pull_request.head.repo.full_name == github.repository &&
+              github.event.pull_request.number == 47 && github.event.pull_request.draft &&
+              github.head_ref == 'dot/wow64-alpha-diagnostic' &&
+              steps.verified-wine.outcome == 'success' && steps.fixture-build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          d=scripts/ci/wow64-alpha-diagnostic
+          logs="$RUNNER_TEMP/alpha-logs/getmessage"
+          mkdir -p "$logs"
+          state=$(mktemp -d "$RUNNER_TEMP/alpha-queue-private.XXXXXX")
+          trap 'rm -rf -- "$state"' EXIT
+          rc=0
+          # Runtime/prefix/capture files stay outside the uploaded tree even
+          # if a hard timeout prevents the native helper's ordinary cleanup.
+          # Neither runtime stderr nor wrapper/interpreter crashes are printed.
+          {
+            timeout --kill-after=5s 75s xvfb-run -a -s '-screen 0 1024x768x24' \
+              bash "$d/run-wayland.sh" "$RUNNER_TEMP/alpha-install" "$RUNNER_TEMP/alpha.exe" \
+              "$state" --trace-pe32-queue || rc=$?
+          } >/dev/null 2>&1
+          selected="$state/getmessage-sanitized.log"
+          result="$logs/getmessage-sanitized.log"
+          # Validate a second time at the artifact boundary; only one bounded
+          # record is accepted, never a private log or a crash excerpt.
+          if ! { python3 "$d/server-getmessage-diag.py" --validate-projection \
+              "$selected" "$rc" >"$result"; } 2>/dev/null; then
+            printf 'PE_QUEUE_UNVERIFIED: no complete queue trace (diagnostic rc=%s)\n' "$rc" >"$result"
+            (( rc != 0 )) || rc=2
+          fi
+          exit "$rc"
+
+      - name: Summarize optional PE32 queue status (not an alpha verdict)
+        if: >-
+          ${{ !cancelled() && matrix.backend == 'wayland' &&
+              github.repository == 'CaskPort/wine' &&
+              github.event.pull_request.head.repo.full_name == github.repository &&
+              github.event.pull_request.number == 47 && github.event.pull_request.draft &&
+              github.head_ref == 'dot/wow64-alpha-diagnostic' }}
+        shell: bash
+        run: |
+          result="$RUNNER_TEMP/alpha-logs/getmessage/getmessage-sanitized.log"
+          {
+            echo '### Native Wayland synthetic PE32 queue status (non-gating)'
+            if [[ -s "$result" ]]; then
+              grep -E '^PE_QUEUE_(CORRELATED|UNVERIFIED):' "$result"
+            else
+              echo 'PE_QUEUE_UNVERIFIED: optional queue trace was unavailable.'
+            fi
+            echo 'This is queue evidence, not a composited-alpha verdict.'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Preserve fixture and compositor evidence

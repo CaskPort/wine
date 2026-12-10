@@ -36,8 +36,17 @@ static int width_message_loop(HWND hwnd)
 {
     MSG msg;
     BOOL got;
-    unsigned int early_quits=0;
+    unsigned int early_quits=0, trace_seq=0;
+    char trace_flag[2];
+    BOOL trace=GetEnvironmentVariableA("CASK_WIDTH_QUEUE_SENTINEL",trace_flag,sizeof(trace_flag)) == 1
+            && trace_flag[0] == '1';
+    DWORD trace_pid=0, trace_tid=0;
 
+    if (trace)
+    {
+        trace_pid=GetCurrentProcessId();
+        trace_tid=GetCurrentThreadId();
+    }
     width_event("loop-enter",0);
     for (;;)
     {
@@ -51,7 +60,22 @@ static int width_message_loop(HWND hwnd)
             width_event("window-no-longer-visible",0);
             return 2;
         }
-        got=GetMessageA(&msg,NULL,0,0);
+        if (trace)
+        {
+            fprintf(stderr,"PE_QUEUE_BEGIN pid=%08lx tid=%08lx seq=%u tick=%08lx\n",
+                    (unsigned long)trace_pid,(unsigned long)trace_tid,++trace_seq,
+                    (unsigned long)GetTickCount());
+            fflush(stderr);
+            SetLastError(0xe000ca5c);
+            got=GetMessageA(&msg,NULL,0,0);
+            DWORD last_error=GetLastError();
+            fprintf(stderr,"PE_QUEUE_END pid=%08lx tid=%08lx seq=%u tick=%08lx result=%d last=%08lx\n",
+                    (unsigned long)trace_pid,(unsigned long)trace_tid,trace_seq,
+                    (unsigned long)GetTickCount(),(int)got,(unsigned long)last_error);
+            fflush(stderr);
+            SetLastError(last_error);
+        }
+        else got=GetMessageA(&msg,NULL,0,0);
         if (got < 0)
         {
             width_event("getmessage-error",GetLastError());
