@@ -17,11 +17,33 @@ static int stage_failed(const char *name)
     return 2;
 }
 
+enum { FIXTURE_WIDTH = 300, FIXTURE_HEIGHT = 100 };
+static HDC plain_source;
+static BOOL plain_painted;
+
+static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
+{
+    if (message == WM_PAINT)
+    {
+        PAINTSTRUCT paint;
+        HDC target=BeginPaint(hwnd,&paint);
+        if (target)
+        {
+            plain_painted=BitBlt(target,0,0,FIXTURE_WIDTH,FIXTURE_HEIGHT,plain_source,0,0,SRCCOPY);
+            EndPaint(hwnd,&paint);
+        }
+        return 0;
+    }
+    return DefWindowProcA(hwnd,message,wp,lp);
+}
+
 int main(int argc, char **argv)
 {
-    BOOL weston = argc == 2 && !strcmp(argv[1], "--weston");
+    BOOL plain = argc == 2 && !strcmp(argv[1], "--plain");
+    BOOL opaque_layered = argc == 2 && !strcmp(argv[1], "--weston-opaque-layered");
+    BOOL weston = plain || opaque_layered || (argc == 2 && !strcmp(argv[1], "--weston"));
     POINT dst = {200,160}, src = {0,0};
-    SIZE size = {300,100};
+    SIZE size = {FIXTURE_WIDTH,FIXTURE_HEIGHT};
     BITMAPINFO bi = {0};
     BLENDFUNCTION blend = {AC_SRC_OVER,0,255,AC_SRC_ALPHA};
     HDC dc;
@@ -34,18 +56,6 @@ int main(int argc, char **argv)
     DWORD error;
     setvbuf(stdout,NULL,_IONBF,0);
     stage("main");
-    if (argc == 2 && !strcmp(argv[1], "--plain"))
-    {
-        stage("plain-create-window");
-        hwnd=CreateWindowExA(0,"STATIC","Cask plain window control",
-                             WS_OVERLAPPEDWINDOW,100,100,240,120,NULL,NULL,GetModuleHandleA(NULL),NULL);
-        if (!hwnd) return stage_failed("plain-create-window");
-        stage("plain-show-window");
-        ShowWindow(hwnd,SW_SHOW);
-        puts("plain-visible");
-        while (GetMessageA(&msg,NULL,0,0)>0) DispatchMessageA(&msg);
-        return 0;
-    }
     stage("create-compatible-dc");
     dc=CreateCompatibleDC(NULL);
     bi.bmiHeader.biSize=sizeof(bi.bmiHeader);
@@ -61,13 +71,36 @@ int main(int argc, char **argv)
     old=SelectObject(dc,bmp);
     if (!old || old==HGDI_ERROR) return stage_failed("select-bitmap");
     for (int y=0;y<size.cy;y++) for (int x=0;x<size.cx;x++)
-        px[y*size.cx+x]=x<100?0x00000000u:x<200?0x80800000u:0xff000000u;
+        if (plain) px[y*size.cx+x]=0xff00ff00u;
+        else if (opaque_layered) px[y*size.cx+x]=0xffffff00u;
+        else px[y*size.cx+x]=x<100?0x00000000u:x<200?0x80800000u:0xff000000u;
     /* Native Wayland does not expose global window coordinates. Mark the
        top corners with opaque fiducials for outside-the-app pixel capture. */
     if (weston) for (int y=0;y<10;y++) for (int x=0;x<16;x++)
     {
         px[y*size.cx+x]=0xffff00ffu;
         px[y*size.cx+size.cx-16+x]=0xff00ffffu;
+    }
+    if (plain)
+    {
+        WNDCLASSA cls={0};
+        cls.lpfnWndProc=plain_proc;
+        cls.hInstance=GetModuleHandleA(NULL);
+        cls.lpszClassName="CaskPlainAlphaControl";
+        plain_source=dc;
+        stage("plain-register-window");
+        if (!RegisterClassA(&cls)) return stage_failed("plain-register-window");
+        stage("plain-create-window");
+        hwnd=CreateWindowExA(0,cls.lpszClassName,"Cask plain opaque control",
+                             WS_POPUP,dst.x,dst.y,size.cx,size.cy,NULL,NULL,cls.hInstance,NULL);
+        if (!hwnd) return stage_failed("plain-create-window");
+        stage("plain-paint-window");
+        ShowWindow(hwnd,SW_SHOW);
+        UpdateWindow(hwnd);
+        if (!plain_painted) return stage_failed("plain-paint-window");
+        printf("opaque-gdi=1 hwnd=%p bits=%u\n",hwnd,(unsigned)(sizeof(void *)*8));
+        puts("visible");
+        goto message_loop;
     }
     stage("layered-create-window");
     hwnd=CreateWindowExA(WS_EX_LAYERED|WS_EX_TOOLWINDOW,"STATIC","Cask alpha fixture",
@@ -84,6 +117,7 @@ int main(int argc, char **argv)
     ShowWindow(hwnd,SW_SHOWNOACTIVATE);
     SetWindowPos(hwnd,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
     puts("visible");
+message_loop:
     while (GetMessageA(&msg,NULL,0,0)>0) DispatchMessageA(&msg);
     DestroyWindow(hwnd);
     SelectObject(dc,old);

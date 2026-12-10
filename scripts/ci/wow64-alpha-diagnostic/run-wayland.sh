@@ -116,30 +116,48 @@ while IFS= read -r -d '' driver; do
     ldd "$driver" || true
 done < <(find "$install/lib" -type f -name 'winewayland.so' -print0) >"$logs/wayland-unix-libs.log"
 
-# Only use the plain window as a diagnostic on alpha startup failure, so
-# its surface can never enter the independent pixel comparison.
-plain_control() {
-    local pid plain_rc=0
+# Use the same archive, prefix, Weston output and capture path for both
+# controls. Run them in isolation so an older surface cannot satisfy a later
+# fixture; only the original three-band probe can report an alpha pass.
+opaque_control() {
+    local name="$1" flag="$2" api="$3" rc=2 normalized
     WINEDEBUG=-all,+loaddll,+waylanddrv WAYLAND_DEBUG=client \
-        wine_native "$exe" --plain >"$logs/plain.log" 2>"$logs/plain-wayland.log" &
-    pid=$!
-    for _ in {1..60}; do
-        if tr -d '\r' <"$logs/plain.log" | grep -qx plain-visible &&
-            grep -Eq 'wl_surface@[0-9]+\.commit\(' "$logs/plain-wayland.log"; then
-            echo 'PLAIN_NATIVE_WAYLAND_WINDOW_MAPPED'
-            kill "$pid" 2>/dev/null || true
-            return
+        env -u DISPLAY -u XAUTHORITY -u WAYLAND_SOCKET "$install/bin/wine" \
+        "$exe" "$flag" >"$logs/$name-win32.log" 2>"$logs/$name-native.log" &
+    target=$!
+    for _ in {1..40}; do
+        normalized=$(tr -d '\r' <"$logs/$name-win32.log")
+        if grep -Eq "$api" <<<"$normalized" && grep -qx visible <<<"$normalized" &&
+            grep -Eiq '(winewayland\.drv|winewayland\.so|waylanddrv:.*wl_display=)' "$logs/$name-native.log" &&
+            grep -Eq 'wl_surface@[0-9]+\.attach\(wl_buffer@' "$logs/$name-native.log" &&
+            grep -Eq 'wl_surface@[0-9]+\.commit\(' "$logs/$name-native.log" &&
+            capture "$logs/$name.ppm"; then
+            rc=0
+            python3 "$d/wayland_pixels.py" "$name-opaque" "$logs/$name.ppm" >"$logs/$name-pixels.log" || rc=$?
+            if (( rc == 0 )); then break; fi
         fi
-        kill -0 "$pid" 2>/dev/null || break
-        sleep 0.25
+        kill -0 "$target" 2>/dev/null || break
+        sleep 0.3
     done
-    if kill -0 "$pid" 2>/dev/null; then
-        kill "$pid" 2>/dev/null || true
-    else
-        wait "$pid" || plain_rc=$?
+    kill "$target" 2>/dev/null || true
+    timeout --kill-after=2s 8s "$install/bin/wineserver" -k || true
+    if ! timeout --kill-after=2s 8s "$install/bin/wineserver" -w; then
+        unverified "cannot isolate the Wine processes after $name control"
     fi
-    echo "PLAIN_NATIVE_WAYLAND_WINDOW_NOT_VERIFIED (exit=$plain_rc)"
+    wait "$target" || true
+    target=''
+    if [[ -f "$logs/$name-pixels.log" ]]; then cat "$logs/$name-pixels.log"; fi
+    case "$rc" in
+        0) echo "$name opaque control: PASS" ;;
+        1) echo "$name opaque control: MISMATCH" ;;
+        *) echo "$name opaque control: UNVERIFIED (see control logs)" ;;
+    esac
+    return "$rc"
 }
+
+controls_ok=true
+opaque_control plain --plain '^opaque-gdi=1 .*bits=32$' || controls_ok=false
+opaque_control layered --weston-opaque-layered '^ulw=1 .*bits=32$' || controls_ok=false
 
 WINEDEBUG=-all,+loaddll,+waylanddrv WAYLAND_DEBUG=client \
     wine_native "$exe" --weston >"$logs/win32.log" 2>"$logs/wine-native.log" &
@@ -161,8 +179,7 @@ if ! grep -Eq '^ulw=1 .*bits=32$' "$logs/win32-normalized.log" ||
         echo "Layered fixture launcher exited (status=$rc)"
     fi
     grep -E 'PE32_(STAGE|FAILURE)' "$logs/wine-native.log" || true
-    plain_control
-    unverified "PE32 layered fixture did not reach ULW success and visibility; see stage and plain-window control logs"
+    unverified "PE32 layered fixture did not reach ULW success and visibility; see fixture logs"
 fi
 if ! grep -Eiq '(winewayland\.drv|winewayland\.so|waylanddrv:.*wl_display=)' "$logs/wine-native.log" ||
     ! grep -Eq 'wl_surface@[0-9]+\.commit\(' "$logs/wine-native.log"; then
@@ -181,6 +198,9 @@ for _ in {1..15}; do
     sleep 0.3
 done
 if [[ -f "$logs/pixels.log" ]]; then cat "$logs/pixels.log"; fi
+if (( rc == 0 )) && [[ "$controls_ok" != true ]]; then
+    unverified "alpha samples matched but at least one opaque control was not verified"
+fi
 case "$rc" in
     0) echo NATIVE_WAYLAND_PER_PIXEL_ALPHA_PASS ;;
     1) echo NATIVE_WAYLAND_COMPOSITED_PIXELS_MISMATCH ;;

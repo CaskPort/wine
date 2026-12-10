@@ -7,6 +7,10 @@ BLUE = (0, 0, 255)
 MAGENTA = (255, 0, 255)
 CYAN = (0, 255, 255)
 BANDS = ((50, BLUE), (150, (128, 0, 127)), (250, (0, 0, 0)))
+GREEN = (0, 255, 0)
+YELLOW = (255, 255, 0)
+PLAIN_BANDS = tuple((offset, GREEN) for offset, _ in BANDS)
+LAYERED_OPAQUE_BANDS = tuple((offset, YELLOW) for offset, _ in BANDS)
 
 
 def close(rgb, expected, tolerance=5):
@@ -40,7 +44,7 @@ def ppm(path):
     return width, height, data
 
 
-def measure(image, preflight=False, log=print):
+def measure(image, preflight=False, log=print, bands=BANDS):
     width, height, data = image
 
     def px(x, y):
@@ -81,7 +85,7 @@ def measure(image, preflight=False, log=print):
 
     x, y = markers[0]
     match = True
-    for offset, expected in BANDS:
+    for offset, expected in bands:
         # Nine interior pixels: one anomalous/bare window pixel cannot pass.
         got = [px(x + offset + dx, y + dy) for dx in (-6, 0, 6) for dy in (42, 50, 58)]
         ok = all(close(color, expected) for color in got)
@@ -114,6 +118,20 @@ def selftest():
         box(x + offset - 10, y + 40, 20, 20, (255, 255, 255))
         assert measure(image, False, log) == 1, f"wrong band at {offset} must fail"
         box(x + offset - 10, y + 40, 20, 20, correct)
+    assert measure(image, False, log, PLAIN_BANDS) == 1, "alpha bands must not pass opaque control"
+    box(x, y, 300, 100, GREEN)
+    box(x, y, 16, 10, MAGENTA)
+    box(x + 284, y, 16, 10, CYAN)
+    assert measure(image, False, log, PLAIN_BANDS) == 0, "opaque control should pass"
+    assert measure(image, False, log) == 1, "opaque control must not pass alpha oracle"
+    assert measure(image, False, log, LAYERED_OPAQUE_BANDS) == 1, "stale plain frame cannot pass layered control"
+    box(x, y, 300, 100, YELLOW)
+    box(x, y, 16, 10, MAGENTA)
+    box(x + 284, y, 16, 10, CYAN)
+    assert measure(image, False, log, LAYERED_OPAQUE_BANDS) == 0, "opaque layering control should pass"
+    assert measure(image, False, log) == 1, "opaque layered control must not pass alpha oracle"
+    box(x + 240, y + 40, 20, 20, BLUE)
+    assert measure(image, False, log, LAYERED_OPAQUE_BANDS) == 1, "incorrect opaque control must fail"
     box(x + 284, y, 16, 10, BLUE)
     assert measure(image, False, log) == 2, "one marker only must be unverified"
     box(0, 0, width, height, (20, 20, 20))
@@ -124,7 +142,7 @@ def selftest():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["preflight", "verify", "selftest"])
+    parser.add_argument("mode", choices=["preflight", "verify", "plain-opaque", "layered-opaque", "selftest"])
     parser.add_argument("image", type=Path, nargs="?")
     config = parser.parse_args()
     if config.mode == "selftest":
@@ -132,7 +150,8 @@ def main():
     if not config.image:
         parser.error("PPM image required")
     try:
-        return measure(ppm(config.image), config.mode == "preflight")
+        bands = {"plain-opaque": PLAIN_BANDS, "layered-opaque": LAYERED_OPAQUE_BANDS}.get(config.mode, BANDS)
+        return measure(ppm(config.image), config.mode == "preflight", bands=bands)
     except (ValueError, OSError) as error:
         print(f"COMPOSITED_CAPTURE_UNVERIFIED: {error}")
         return 2
