@@ -118,7 +118,8 @@ jobs:
 
       - name: Verify or install pinned Ubuntu GDB for optional SHM observation
         id: shm-probe-gdb
-        if: matrix.backend == 'wayland' && github.event.pull_request.number == 47 && github.event.pull_request.draft && github.head_ref == 'dot/wow64-alpha-diagnostic'
+        # Retain the prior diagnostic but do not run GDB during this A/B.
+        if: ${{ false }}
         continue-on-error: true
         timeout-minutes: 2
         shell: bash
@@ -146,6 +147,7 @@ jobs:
           test "$(command -v gdb)" = /usr/bin/gdb
 
       - name: Verify the staged Wine payload
+        id: verified-wine
         shell: bash
         env:
           BACKEND: ${{ matrix.backend }}
@@ -178,6 +180,7 @@ jobs:
           fi
 
       - name: Compile only the diagnostic fixture and host verifier
+        id: fixture-build
         shell: bash
         env:
           BACKEND: ${{ matrix.backend }}
@@ -230,7 +233,7 @@ jobs:
           fi
 
       - name: Summarize optional native Wayland SHM evidence (not an alpha verdict)
-        if: always() && matrix.backend == 'wayland' && github.event.pull_request.number == 47 && github.event.pull_request.draft && github.head_ref == 'dot/wow64-alpha-diagnostic'
+        if: ${{ false }}
         shell: bash
         env:
           SHM_PROBE_GDB_OUTCOME: ${{ steps.shm-probe-gdb.outcome }}
@@ -249,6 +252,78 @@ jobs:
               echo 'UNVERIFIED: no complete bounded sample; see the optional evidence if present.'
             fi
             echo 'Separate from the composited-pixel verdict. See shm-probe-* in the Wayland evidence artifact.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare plain framed PE32 and PE64 on the verified Wine install
+        id: plain-width-control
+        if: >-
+          ${{ !cancelled() && matrix.backend == 'wayland' &&
+              github.event.pull_request.number == 47 && github.event.pull_request.draft &&
+              github.head_ref == 'dot/wow64-alpha-diagnostic' &&
+              steps.verified-wine.outcome == 'success' && steps.fixture-build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          d=scripts/ci/wow64-alpha-diagnostic
+          logs="$RUNNER_TEMP/alpha-logs/plain-width"
+          mkdir -p "$logs"
+          result="$logs/result.log"
+          unverified() { printf 'PE_WIDTH_UNVERIFIED: %s\n' "$*" | tee "$result"; exit 2; }
+          cc32=i686-w64-mingw32-gcc
+          threads=$("$cc32" -v 2>&1 | sed -n 's/^Thread model: //p')
+          case "$threads" in posix|win32) ;; *) unverified "unsupported PE32 compiler thread model";; esac
+          package="gcc-mingw-w64-x86-64-$threads"
+          cc64="x86_64-w64-mingw32-gcc-$threads"
+          command -v "$cc64" >/dev/null ||
+            timeout --kill-after=3s 75s sudo apt-get -o DPkg::Lock::Timeout=15 \
+              -o Acquire::Retries=0 install --yes --no-install-recommends "$package" ||
+            unverified "Noble matching PE64 compiler unavailable"
+          [[ "$("$cc32" -dumpfullversion)" == "$("$cc64" -dumpfullversion)" &&
+             "$("$cc64" -v 2>&1 | sed -n 's/^Thread model: //p')" == "$threads" &&
+             "$("$cc32" -dumpmachine)" == i686-w64-mingw32 &&
+             "$("$cc64" -dumpmachine)" == x86_64-w64-mingw32 ]] ||
+            unverified "PE32/PE64 compiler versions, architecture or thread model differ"
+          {
+            printf 'PE32 compiler version: %s (%s)\n' "$("$cc32" -dumpfullversion)" "$threads"
+            printf 'PE64 compiler version: %s (%s)\n' "$("$cc64" -dumpfullversion)" "$threads"
+            sha256sum "$d/alpha.c"
+          } > "$logs/compiler.txt"
+          "$cc64" -std=c11 -O2 -Wall -Wextra -Werror "$d/alpha.c" \
+            -o "$RUNNER_TEMP/alpha64.exe" -luser32 -lgdi32 ||
+            unverified "PE64 fixture did not compile"
+          i686-w64-mingw32-objdump -f "$RUNNER_TEMP/alpha.exe" > "$logs/pe32-header.txt"
+          x86_64-w64-mingw32-objdump -f "$RUNNER_TEMP/alpha64.exe" > "$logs/pe64-header.txt"
+          grep -Fq 'file format pei-i386' "$logs/pe32-header.txt" &&
+            grep -Fq 'file format pei-x86-64' "$logs/pe64-header.txt" ||
+            unverified "fixture PE width not confirmed"
+          rc=0
+          timeout --kill-after=10s 115s xvfb-run -a -s '-screen 0 1024x768x24' \
+            bash "$d/run-wayland.sh" "$RUNNER_TEMP/alpha-install" "$RUNNER_TEMP/alpha.exe" \
+            "$logs" "$RUNNER_TEMP/alpha64.exe" 2>&1 | tee "$result" || rc=$?
+          if (( rc != 0 )) && ! grep -q '^PE_WIDTH_UNVERIFIED:' "$result"; then
+            printf 'PE_WIDTH_UNVERIFIED: optional comparison failed or stopped (rc=%s)\n' "$rc" | tee -a "$result"
+          fi
+          exit "$rc"
+
+      - name: Summarize optional PE width evidence (not an alpha verdict)
+        if: >-
+          ${{ !cancelled() && matrix.backend == 'wayland' &&
+              github.event.pull_request.number == 47 && github.event.pull_request.draft &&
+              github.head_ref == 'dot/wow64-alpha-diagnostic' }}
+        shell: bash
+        run: |
+          result="$RUNNER_TEMP/alpha-logs/plain-width/result.log"
+          {
+            echo '### Native Wayland plain framed GDI PE32/PE64 comparison (non-gating)'
+            if [[ -f "$result" ]] && grep -Eq '^PE_WIDTH_(DIAGNOSTIC|UNVERIFIED):' "$result"; then
+              grep -E '^PE_WIDTH_(DIAGNOSTIC|UNVERIFIED):' "$result"
+            else
+              echo 'PE_WIDTH_UNVERIFIED: no complete optional comparison.'
+            fi
+            echo 'This does not change the X11 or native Wayland composited-alpha verdict.'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Preserve fixture and compositor evidence

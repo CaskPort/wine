@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# GitHub-hosted only. Args: verified extracted Wine artifact, PE32 fixture, logs.
+# GitHub-hosted only. Args: verified install, PE32 fixture, logs, optional PE64 fixture.
 set -euo pipefail
 alpha_started=$SECONDS
-if [[ $# != 3 ]]; then echo "usage: $0 INSTALL EXE LOG_DIR" >&2; exit 2; fi
+if [[ $# != 3 && $# != 4 ]]; then echo "usage: $0 INSTALL PE32 LOG_DIR [PE64]" >&2; exit 2; fi
 install=$(realpath "$1")
 exe=$(realpath "$2")
 logs=$(realpath -m "$3")
@@ -249,6 +249,14 @@ clear_plain_capture() {
     done
     return 2
 }
+
+if [[ $# == 4 ]]; then
+    # Both optional variants share this compositor. No layered fixture runs.
+    # shellcheck source=scripts/ci/wow64-alpha-diagnostic/plain-width-control.sh
+    source "$d/plain-width-control.sh"
+    run_plain_width_pair "$exe" "$(realpath -- "$4")"
+    exit $?
+fi
 
 controls_ok=true
 opaque_control plain --plain '^opaque-gdi=1 .*bits=32$' || controls_ok=false
