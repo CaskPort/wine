@@ -7626,20 +7626,21 @@ index .. 100644
  #elif defined(__APPLE__)
      sigcontext->uc_mcontext->__ns.__fpcr = frame->fpcr;
 diff --git a/dlls/ntdll/unix/signal_i386.c b/dlls/ntdll/unix/signal_i386.c
-index 0b54c0591c52d4562ec95bdaf832d44a52d38102..2f01e5bc816b8162d1cd16c8ad4f59d8add38fc5 100644
+index 0b54c0591c52d4562ec95bdaf832d44a52d38102..5d08c996ea97060a8aee4c0a27c7a8cdb547ab8a 100644
 --- a/dlls/ntdll/unix/signal_i386.c
 +++ b/dlls/ntdll/unix/signal_i386.c
-@@ -1045,12 +1045,15 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
+@@ -1045,12 +1045,17 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
      struct x86_thread_data *x86_data = x86_thread_data( data );
      DWORD needed_flags = context->ContextFlags & ~CONTEXT_i386;
      BOOL self = (handle == GetCurrentThread());
 +    BOOL use_cached_debug_regs = FALSE;
      NTSTATUS ret;
  
--    if (self && !frame) return STATUS_ACCESS_DENIED;
+     if (self && !frame) return STATUS_ACCESS_DENIED;
 -
 -    /* debug registers require a server call */
 -    if (needed_flags & CONTEXT_DEBUG_REGISTERS) self = FALSE;
++
 +    if (self && needed_flags & CONTEXT_DEBUG_REGISTERS)
 +    {
 +        /* debug registers require a server call if hw breakpoints are enabled */
@@ -7649,7 +7650,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..2f01e5bc816b8162d1cd16c8ad4f59d8
  
      if (!self)
      {
-@@ -1173,15 +1176,27 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
+@@ -1173,15 +1178,27 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
                  frame->restore_flags |= CONTEXT_XSTATE;
              }
          }
@@ -7685,7 +7686,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..2f01e5bc816b8162d1cd16c8ad4f59d8
          }
          set_context_exception_reporting_flags( &context->ContextFlags, CONTEXT_SERVICE_ACTIVE );
      }
-@@ -1846,6 +1861,10 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+@@ -1846,6 +1863,10 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
            context->Ebp, context->Esp, context->SegCs, context->SegDs,
            context->SegEs, context->SegFs, context->SegGs, context->EFlags );
  
@@ -7696,7 +7697,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..2f01e5bc816b8162d1cd16c8ad4f59d8
      if (data->jmp_buf)
      {
          TRACE( "returning to handler\n" );
-@@ -1861,6 +1880,9 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
+@@ -1861,6 +1882,9 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *sigconte
      }
      if ((frame = get_syscall_frame( data )))
      {
@@ -7706,7 +7707,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..2f01e5bc816b8162d1cd16c8ad4f59d8
          TRACE( "returning to user mode ip=%08x ret=%08x\n", frame->eip, rec->ExceptionCode );
          EAX_sig(sigcontext) = rec->ExceptionCode;
          EBP_sig(sigcontext) = (DWORD)&frame->ebp;
-@@ -1929,6 +1951,15 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -1929,6 +1953,15 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
      void *stack = get_exception_stack( data, sigcontext );
      struct xcontext xcontext;
      EXCEPTION_RECORD rec = { .ExceptionAddress = (void *)EIP_sig( sigcontext ) };
@@ -7722,7 +7723,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..2f01e5bc816b8162d1cd16c8ad4f59d8
  
      save_context( data, &xcontext.c, sigcontext );
  
-@@ -1965,6 +1996,12 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -1965,6 +1998,12 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
          }
          break;
      case TRAP_x86_PAGEFLT:  /* Page fault */
@@ -7735,7 +7736,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..2f01e5bc816b8162d1cd16c8ad4f59d8
          rec.NumberParameters = 2;
          rec.ExceptionInformation[0] = (ERROR_sig(sigcontext) >> 1) & 0x09;
          rec.ExceptionInformation[1] = (ULONG_PTR)siginfo->si_addr;
-@@ -2410,6 +2447,8 @@ void signal_init_process( TEB *teb )
+@@ -2410,6 +2449,8 @@ void signal_init_process( TEB *teb )
      if (sigaction( SIGSEGV, &sig_act, NULL ) == -1) goto error;
      if (sigaction( SIGILL, &sig_act, NULL ) == -1) goto error;
      if (sigaction( SIGBUS, &sig_act, NULL ) == -1) goto error;
@@ -7744,7 +7745,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..2f01e5bc816b8162d1cd16c8ad4f59d8
      return;
  
   error:
-@@ -2453,6 +2492,15 @@ void init_syscall_frame( LPTHREAD_START_ROUTINE entry, void *arg, TEB *teb )
+@@ -2453,6 +2494,15 @@ void init_syscall_frame( LPTHREAD_START_ROUTINE entry, void *arg, TEB *teb )
      {
          context.ContextFlags |= CONTEXT_EXCEPTION_REPORTING | CONTEXT_EXCEPTION_ACTIVE;
          wait_suspend( &context );
