@@ -39,7 +39,8 @@ static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp
 
 int main(int argc, char **argv)
 {
-    BOOL plain = argc == 2 && !strcmp(argv[1], "--plain");
+    BOOL plain_framed = argc == 2 && !strcmp(argv[1], "--plain-framed");
+    BOOL plain = plain_framed || (argc == 2 && !strcmp(argv[1], "--plain"));
     BOOL opaque_layered = argc == 2 && !strcmp(argv[1], "--weston-opaque-layered");
     BOOL weston = plain || opaque_layered || (argc == 2 && !strcmp(argv[1], "--weston"));
     POINT dst = {200,160}, src = {0,0};
@@ -84,20 +85,28 @@ int main(int argc, char **argv)
     if (plain)
     {
         WNDCLASSA cls={0};
+        DWORD style=plain_framed ? WS_OVERLAPPEDWINDOW : WS_POPUP;
+        RECT frame={0,0,size.cx,size.cy}, client;
         cls.lpfnWndProc=plain_proc;
         cls.hInstance=GetModuleHandleA(NULL);
         cls.lpszClassName="CaskPlainAlphaControl";
         plain_source=dc;
         stage("plain-register-window");
         if (!RegisterClassA(&cls)) return stage_failed("plain-register-window");
+        if (plain_framed && !AdjustWindowRect(&frame,style,FALSE))
+            return stage_failed("plain-framed-adjust-window");
         stage("plain-create-window");
         hwnd=CreateWindowExA(0,cls.lpszClassName,"Cask plain opaque control",
-                             WS_POPUP,dst.x,dst.y,size.cx,size.cy,NULL,NULL,cls.hInstance,NULL);
+                             style,dst.x,dst.y,frame.right-frame.left,frame.bottom-frame.top,
+                             NULL,NULL,cls.hInstance,NULL);
         if (!hwnd) return stage_failed("plain-create-window");
         stage("plain-paint-window");
         ShowWindow(hwnd,SW_SHOW);
         UpdateWindow(hwnd);
         if (!plain_painted) return stage_failed("plain-paint-window");
+        if (plain_framed && (!GetClientRect(hwnd,&client) ||
+            client.right-client.left != size.cx || client.bottom-client.top != size.cy))
+            return stage_failed("plain-framed-client-geometry");
         printf("opaque-gdi=1 hwnd=%p bits=%u\n",hwnd,(unsigned)(sizeof(void *)*8));
         puts("visible");
         goto message_loop;

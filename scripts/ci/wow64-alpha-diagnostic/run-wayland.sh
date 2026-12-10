@@ -178,7 +178,7 @@ done < <(find "$install/lib" -type f -name 'winewayland.so' -print0) >"$logs/way
 # controls. Run them in isolation so an older surface cannot satisfy a later
 # fixture; only the original three-band probe can report an alpha pass.
 opaque_control() {
-    local name="$1" flag="$2" api="$3" rc=2 normalized
+    local name="$1" flag="$2" api="$3" oracle="${4:-$1-opaque}" rc=2 normalized
     WINEDEBUG=-all,+loaddll,+waylanddrv WAYLAND_DEBUG=client \
         env -u DISPLAY -u XAUTHORITY -u WAYLAND_SOCKET "$install/bin/wine" \
         "$exe" "$flag" >"$logs/$name-win32.log" 2>"$logs/$name-native.log" &
@@ -191,21 +191,21 @@ opaque_control() {
             grep -Eq 'wl_surface@[0-9]+\.commit\(' "$logs/$name-native.log" &&
             capture "$logs/$name.ppm"; then
             rc=0
-            python3 "$d/wayland_pixels.py" "$name-opaque" "$logs/$name.ppm" >"$logs/$name-pixels.log" || rc=$?
+            python3 "$d/wayland_pixels.py" "$oracle" "$logs/$name.ppm" >"$logs/$name-pixels.log" || rc=$?
             if (( rc == 0 )); then break; fi
         fi
         kill -0 "$target" 2>/dev/null || break
         sleep 0.3
     done
-    # For only the plain Wine fixture, retain one second-perspective
-    # photograph. This diagnostic never substitutes for the alpha oracle.
-    if [[ "$name" == plain ]] && command -v weston-screenshooter >/dev/null &&
+    # Read both plain variants directly from Weston too. These diagnostics
+    # never substitute for the alpha oracle.
+    if [[ "$name" == plain || "$name" == plain-framed ]] && command -v weston-screenshooter >/dev/null &&
         command -v convert >/dev/null; then
-        if native_capture plain-compositor &&
-            python3 "$d/wayland_pixels.py" plain-opaque "$logs/plain-compositor.ppm" >"$logs/plain-compositor-pixels.log"; then
-            echo 'Plain Wine compositor witness: VISIBLE'
+        if native_capture "$name-compositor" &&
+            python3 "$d/wayland_pixels.py" "$oracle" "$logs/$name-compositor.ppm" >"$logs/$name-compositor-pixels.log"; then
+            echo "Plain Wine compositor witness ($name): VISIBLE"
         else
-            echo 'Plain Wine compositor witness: UNVERIFIED'
+            echo "Plain Wine compositor witness ($name): UNVERIFIED"
         fi
     fi
     kill "$target" 2>/dev/null || true
@@ -224,8 +224,38 @@ opaque_control() {
     return "$rc"
 }
 
+# Both plain variants deliberately use identical marks and pixels. Require
+# clear backdrop and absent marks before starting the second one, so a
+# retained popup frame cannot satisfy the framed presentation witness.
+no_plain_markers() {
+    local name="$1" rc=0
+    python3 "$d/wayland_pixels.py" preflight "$logs/$name.ppm" >/dev/null || return 2
+    python3 "$d/wayland_pixels.py" plain-opaque "$logs/$name.ppm" >"$logs/$name.log" || rc=$?
+    (( rc == 2 )) && grep -Fqx 'weston-client-markers=[]' "$logs/$name.log"
+}
+
+clear_plain_capture() {
+    for _ in {1..12}; do
+        if capture "$logs/between-plain.ppm" && no_plain_markers between-plain; then
+            # Verify the same barrier on the independent route if available.
+            if command -v weston-screenshooter >/dev/null && command -v convert >/dev/null; then
+                native_capture between-plain-compositor && no_plain_markers between-plain-compositor
+                return
+            fi
+            return 0
+        fi
+        sleep 0.25
+    done
+    return 2
+}
+
 controls_ok=true
 opaque_control plain --plain '^opaque-gdi=1 .*bits=32$' || controls_ok=false
+if clear_plain_capture; then
+    opaque_control plain-framed --plain-framed '^opaque-gdi=1 .*bits=32$' plain-opaque || true
+else
+    echo 'plain-framed opaque control: UNVERIFIED (popup capture did not clear)'
+fi
 opaque_control layered --weston-opaque-layered '^ulw=1 .*bits=32$' || controls_ok=false
 
 WINEDEBUG=-all,+loaddll,+waylanddrv WAYLAND_DEBUG=client \
