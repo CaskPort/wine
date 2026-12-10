@@ -26,7 +26,7 @@ require() { if ! "$@"; then echo "FAILED: $*" >&2; exit 1; fi; }
 # The only X server in this test is the dedicated parent Xvfb started by the workflow.
 [[ -n "${DISPLAY:-}" && "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] ||
   unverified "requires isolated Xvfb on a GitHub-hosted Actions runner"
-for utility in weston xdotool timeout; do
+for utility in weston xdotool xwininfo timeout; do
   command -v "$utility" >/dev/null || unverified "missing $utility"
 done
 XDG_RUNTIME_DIR=$(mktemp -d "$OUT/runtime.XXXXXX")
@@ -46,21 +46,50 @@ trap cleanup EXIT
 # --no-config prevents ambient XWayland configuration; omit --xwayland (default off).
 # Kiosk shell fills the nested output with the sole observer window; coordinates below
 # are relative to the Weston host window, not inferred Wine positioning.
+width=800 height=600
+weston_log="$OUT/weston.log"
+window_log="$OUT/weston-window.log"
+socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+# Read only the output of the Weston process started by this invocation.
+: >"$weston_log"
+: >"$window_log"
 env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET weston --backend=x11-backend.so --shell=kiosk-shell.so \
-  --no-config --socket="$WAYLAND_DISPLAY" --width=800 --height=600 --use-pixman \
-  --idle-time=0 --log="$OUT/weston.log" >"$OUT/weston-stdio.log" 2>&1 &
+  --no-config --socket="$WAYLAND_DISPLAY" --width="$width" --height="$height" --use-pixman \
+  --idle-time=0 --log="$weston_log" >"$OUT/weston-stdio.log" 2>&1 &
 weston_pid=$!
-wid=""
+wid="" window_ready=0
 for (( try=0; try<100; try++ )); do
   kill -0 "$weston_pid" 2>/dev/null || unverified "Weston exited (see Weston logs)"
-  if [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then
-    wid=$(xdotool search --onlyvisible --name '^Weston Compositor' 2>/dev/null |
-      sed -n '1p' || true)
-    [[ -z "$wid" ]] || break
+  if [[ -z "$wid" ]]; then
+    # Kiosk-shell windows do not promise a Weston-specific title. The X11
+    # backend instead logs the output size and the decimal XID it created.
+    wid=$(awk -v size="${width}x${height}," '
+      $1 ~ /^\[[0-9:.]+\]$/ && $2 == "x11" && $3 == "output" && $4 == size &&
+        $5 == "window" && $6 == "id" && $7 ~ /^[1-9][0-9]*$/ && NF == 7 {
+          print $7
+          exit
+        }
+    ' "$weston_log")
   fi
+  window_ready=0
+  if [[ -n "$wid" ]] &&
+      LC_ALL=C timeout 1 xwininfo -id "$wid" >"$window_log" 2>&1 &&
+      awk -v w="$width" -v h="$height" '
+        $1 == "Width:" && $2 == w { width_ok = 1 }
+        $1 == "Height:" && $2 == h { height_ok = 1 }
+        $1 == "Map" && $2 == "State:" && $3 == "IsViewable" { mapped = 1 }
+        END { exit !(width_ok && height_ok && mapped) }
+      ' "$window_log"; then
+    window_ready=1
+  fi
+  [[ -S "$socket" && "$window_ready" == 1 ]] && break
   sleep 0.2
 done
-[[ -n "$wid" ]] || unverified "Weston host window or native Wayland socket not ready"
+[[ -S "$socket" ]] || unverified "Weston native Wayland socket not ready (see weston.log)"
+[[ -n "$wid" ]] || unverified "Weston did not log an X11 output window id (see weston.log)"
+[[ "$window_ready" == 1 ]] ||
+  unverified "Weston X11 window $wid is not viewable at ${width}x${height} (see weston-window.log)"
+printf 'READY: native Wayland socket and Weston X11 window %s (%sx%s)\n' "$wid" "$width" "$height"
 if grep -Eiq 'xwayland.*(loaded|listening|pid)|Loading module.*xwayland' "$OUT/weston.log"; then
   unverified "unexpected Weston XWayland startup"
 fi
