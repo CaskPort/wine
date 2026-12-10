@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# GitHub-hosted only. Args: verified install, PE32 fixture, logs, optional PE64 fixture or PE32 queue trace flag.
+# GitHub-hosted only. Normal alpha or explicitly isolated optional diagnostics.
 set -euo pipefail
 alpha_started=$SECONDS
-if [[ $# != 3 && $# != 4 ]]; then echo "usage: $0 INSTALL PE32 LOG_DIR [PE64|--trace-pe32-queue]" >&2; exit 2; fi
+if [[ $# != 3 && $# != 4 ]] && [[ $# != 5 || "$4" != --stock-vs-fork ]]; then
+    echo "usage: $0 INSTALL PE32 LOG_DIR [PE64|--trace-pe32-queue|--stock-vs-fork STOCK_INSTALL]" >&2
+    exit 2
+fi
 install=$(realpath "$1")
 exe=$(realpath "$2")
 logs=$(realpath -m "$3")
@@ -263,6 +266,15 @@ queue_projection_row() {
     [[ "$n" == 1 && -n "$row" ]] || return 2
     printf '%s\n' "$row"
 }
+
+if [[ $# == 5 ]]; then
+    # shellcheck source=scripts/ci/wow64-alpha-diagnostic/plain-width-control.sh
+    source "$d/plain-width-control.sh"
+    # shellcheck source=scripts/ci/wow64-alpha-diagnostic/stock-vs-fork-control.sh
+    source "$d/stock-vs-fork-control.sh"
+    run_stock_fork_control "$(realpath -- "$5")"
+    exit $?
+fi
 
 if [[ $# == 4 ]]; then
     # Both optional variants share this compositor. No layered fixture runs.

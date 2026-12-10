@@ -4,6 +4,7 @@ name: WoW64 per-pixel alpha diagnostic
 # Historical #47 X11 success applies to the older archive, not this candidate.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - '.github/workflows/wow64-alpha-diagnostic.yml'
       - 'scripts/ci/wow64-alpha-diagnostic/**'
@@ -24,7 +25,7 @@ env:
 jobs:
   composited-alpha:
     name: '${{ matrix.label }}'
-    if: github.repository == 'CaskPort/wine' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.action != 'labeled' && github.repository == 'CaskPort/wine' && github.event.pull_request.head.repo.full_name == github.repository
     strategy:
       fail-fast: false
       matrix:
@@ -386,3 +387,257 @@ jobs:
           name: wow64-alpha-${{ matrix.backend }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/alpha-logs/
           retention-days: 7
+
+  stock-control:
+    name: Stock WineHQ 11.21 vs sealed fork
+    # One owner-added label, on the exact same-repo draft only. Normal jobs
+    # remain unchanged; reruns and other labels do not spend a stock build.
+    if: >-
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'wine47-stock-control' &&
+      github.run_attempt == 1 &&
+      github.repository == 'CaskPort/wine' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.number == 47 && github.event.pull_request.draft &&
+      github.head_ref == 'dot/wow64-alpha-diagnostic'
+    concurrency:
+      group: wine47-stock-${{ github.event.pull_request.head.sha }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - name: Check one-time eligibility and archive lifetime
+        id: stock-eligibility
+        timeout-minutes: 3
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OPT_IN_LABEL: ${{ github.event.label.name }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          [[ "$OPT_IN_LABEL" == wine47-stock-control && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo 'eligible=false' >>"$GITHUB_OUTPUT"
+            exit 0
+          }
+          job='Stock WineHQ 11.21 vs sealed fork'
+          step='Build pristine signed WineHQ 11.21'
+          # GitHub associates PR runs with head SHA; filter API-side and
+          # recheck it before trusting each candidate run. A previous start
+          # consumes the stock budget regardless of whether it passed.  A
+          # newer run may have executed first: group ordering is not FIFO.
+          gh api --paginate "$api/workflows/wow64-alpha-diagnostic.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" >"$RUNNER_TEMP/stock-runs.json"
+          prior=$(jq -r --arg head "$HEAD_SHA" --argjson own "$GITHUB_RUN_ID" \
+             '.workflow_runs[] | select(.head_sha == $head and .id != $own) | .id' "$RUNNER_TEMP/stock-runs.json")
+          for id in $prior; do
+            gh api --paginate "$api/runs/$id/jobs?per_page=100&filter=all" >"$RUNNER_TEMP/stock-jobs.json"
+            started=$(jq -r --arg job "$job" --arg step "$step" \
+               '.jobs[] | select(.name == $job) | (.steps // [])[] |
+               select(.name == $step and .started_at != null and
+                 (.status == "in_progress" or (.conclusion != null and .conclusion != "skipped"))) | .started_at' \
+               "$RUNNER_TEMP/stock-jobs.json")
+            if [[ -n "$started" ]]; then
+              echo 'Stock control not repeated: a prior job already started the stock build for this head.' >>"$GITHUB_STEP_SUMMARY"
+              echo 'eligible=false' >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          gh api "$api/artifacts/$ARTIFACT_ID" >"$RUNNER_TEMP/stock-fork-artifact.json"
+          jq -e --arg id "$ARTIFACT_ID" --arg name "$ARTIFACT_NAME" --arg digest "$ARTIFACT_DIGEST" \
+             '(.id|tostring) == $id and .name == $name and .digest == $digest and .expired == false and
+             ((.expires_at | fromdateiso8601) > (now + 120*60))' "$RUNNER_TEMP/stock-fork-artifact.json" >/dev/null ||
+            { echo 'Stock control UNVERIFIED: sealed fork ZIP lacks 120 minutes of verified lifetime.' >>"$GITHUB_STEP_SUMMARY"; exit 2; }
+          echo 'eligible=true' >>"$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: steps.stock-eligibility.outputs.eligible == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Verify and fetch the exact same-repository WoW64 candidate
+        if: steps.stock-eligibility.outputs.eligible == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_ID: ${{ github.repository_id }}
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/alpha-logs"
+          archive="$RUNNER_TEMP/alpha-candidate.zip"
+          mkdir -p "$logs" "$RUNNER_TEMP/alpha-artifact"
+          unverified() {
+            echo "UNVERIFIED (not run): $*" | tee -a "$logs/artifact-result.log" >&2
+            echo "### Alpha diagnostic UNVERIFIED — $*" >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          }
+          [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ &&
+             "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$REPO_ID" =~ ^[1-9][0-9]*$ &&
+             "$ARTIFACT_NAME" =~ ^wow64-candidate-[0-9a-f]{40}-[1-9][0-9]*$ &&
+             "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] ||
+            unverified "fresh artifact pins are absent or invalid"
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/runs/$SOURCE_RUN" >"$RUNNER_TEMP/alpha-run.json" ||
+            unverified "cannot verify the source workflow run"
+          jq -e --arg run "$SOURCE_RUN" --arg sha "$SOURCE_SHA" --arg repo "$REPO_ID" \
+            '(.id | tostring) == $run and .head_sha == $sha and
+             .status == "completed" and .conclusion == "success" and
+             .path == ".github/workflows/build.yml" and
+             (.repository.id | tostring) == $repo and
+             (.head_repository.id | tostring) == $repo' "$RUNNER_TEMP/alpha-run.json" >/dev/null ||
+            unverified "source build not successful or run/repository/workflow/revision mismatch"
+          gh api "$api/artifacts/$ARTIFACT_ID" >"$RUNNER_TEMP/alpha-artifact.json" ||
+            unverified "pinned artifact unavailable"
+          jq -e --arg id "$ARTIFACT_ID" --arg name "$ARTIFACT_NAME" \
+            --arg digest "$ARTIFACT_DIGEST" --arg repo "$REPO_ID" \
+            --arg run "$SOURCE_RUN" --arg sha "$SOURCE_SHA" \
+            '(.id | tostring) == $id and .name == $name and .digest == $digest and
+             .expired == false and .size_in_bytes > 0 and
+             (.workflow_run.id | tostring) == $run and .workflow_run.head_sha == $sha and
+             (.workflow_run.repository_id | tostring) == $repo and
+             (.workflow_run.head_repository_id | tostring) == $repo' \
+            "$RUNNER_TEMP/alpha-artifact.json" >/dev/null ||
+            unverified "artifact identity, origin, digest, or availability mismatch"
+          printf 'run=%s\nhead=%s\nartifact=%s\nname=%s\ndigest=%s\n' \
+            "$SOURCE_RUN" "$SOURCE_SHA" "$ARTIFACT_ID" "$ARTIFACT_NAME" "$ARTIFACT_DIGEST" \
+            | tee "$logs/verified-artifact.txt"
+          # The URL is constructed only from the fixed repo/API and reviewed ID.
+          # Never consume metadata's archive_download_url or accept a URL input.
+          gh api "$api/artifacts/$ARTIFACT_ID/zip" >"$archive" ||
+            unverified "download of the pinned GitHub ZIP failed"
+          printf '%s  %s\n' "${ARTIFACT_DIGEST#sha256:}" "$archive" | sha256sum --strict -c - ||
+            unverified "downloaded ZIP SHA-256 mismatch"
+          expected=$(printf '%s\n' BUILD-INFO.txt SHA256SUMS wine-wow64.tar.zst)
+          members=$(unzip -Z1 "$archive" | LC_ALL=C sort) ||
+            unverified "candidate is not the expected ZIP"
+          [[ "$members" == "$expected" ]] || unverified "unexpected ZIP members"
+          for member in BUILD-INFO.txt SHA256SUMS wine-wow64.tar.zst; do
+            unzip -p "$archive" "$member" >"$RUNNER_TEMP/alpha-artifact/$member" ||
+              unverified "cannot extract a required member"
+          done
+
+      - name: Install fixture and isolated compositor dependencies
+        if: steps.stock-eligibility.outputs.eligible == 'true'
+        shell: bash
+        env:
+          BACKEND: wayland
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes gcc-mingw-w64-i686 xvfb xauth x11-utils zstd \
+            libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 \
+            libxrender1 libxinerama1 libgl1 libgnutls30t64
+          if [[ "$BACKEND" == wayland ]]; then
+            sudo apt-get install --yes weston xdotool imagemagick libwayland-client0 libxkbcommon0 libxkbregistry0
+          else
+            sudo apt-get install --yes xcompmgr libx11-dev libxcomposite-dev
+          fi
+
+      - name: Verify the staged Wine payload
+        if: steps.stock-eligibility.outputs.eligible == 'true'
+        id: verified-wine
+        shell: bash
+        env:
+          BACKEND: wayland
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/alpha-logs"
+          unverified() {
+            echo "UNVERIFIED (not run): $*" | tee -a "$logs/artifact-result.log" >&2
+            echo "### Alpha diagnostic UNVERIFIED — $*" >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          }
+          cd "$RUNNER_TEMP/alpha-artifact"
+          if [[ "$(wc -l < SHA256SUMS)" -ne 1 ]] ||
+            ! grep -Ex '[[:xdigit:]]{64}  wine-wow64\.tar\.zst' SHA256SUMS ||
+            ! sha256sum --check --strict SHA256SUMS; then
+            unverified "payload digest or checksum manifest mismatch"
+          fi
+          cp SHA256SUMS BUILD-INFO.txt "$logs/"
+          install_dir="$RUNNER_TEMP/alpha-install"
+          mkdir -p "$install_dir"
+          tar --extract --zstd --no-same-owner --no-same-permissions --file wine-wow64.tar.zst \
+            --directory "$install_dir" || unverified "cannot extract the verified Wine payload"
+          [[ -x "$install_dir/bin/wine" && -x "$install_dir/bin/wineserver" ]] ||
+            unverified "artifact lacks a usable Wine install"
+          if [[ "$BACKEND" == wayland ]]; then
+            driver=$(find "$install_dir" -type f \( -iname 'winewayland.so' -o \
+              -iname 'winewayland.drv.so' -o -iname 'winewayland.drv' \) -print -quit)
+            [[ -n "$driver" ]] || unverified "native Wayland driver not found in this artifact"
+            printf 'native_compiled_driver=%s\n' "$driver" >>"$logs/verified-artifact.txt"
+          fi
+
+      - name: Compile only the diagnostic fixture and host verifier
+        if: steps.stock-eligibility.outputs.eligible == 'true'
+        id: fixture-build
+        shell: bash
+        env:
+          BACKEND: wayland
+        run: |
+          set -euo pipefail
+          d=scripts/ci/wow64-alpha-diagnostic
+          i686-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror "$d/alpha.c" \
+            -o "$RUNNER_TEMP/alpha.exe" -luser32 -lgdi32
+          if [[ "$BACKEND" == wayland ]]; then
+            python3 "$d/wayland_pixels.py" selftest
+          else
+            cc -std=c11 -O2 -Wall -Wextra -Werror "$d/pixels.c" -o "$RUNNER_TEMP/pixels" \
+              -lX11 -lXcomposite
+          fi
+
+
+      - name: Build pristine signed WineHQ 11.21
+        if: steps.stock-eligibility.outputs.eligible == 'true'
+        timeout-minutes: 90
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=scripts/ci/wow64-alpha-diagnostic
+          mkdir -p "$RUNNER_TEMP/stock-evidence"
+          cp "$RUNNER_TEMP/alpha-logs/"{verified-artifact.txt,BUILD-INFO.txt,SHA256SUMS} "$RUNNER_TEMP/stock-evidence/"
+          bash "$d/stock-1121-build.sh" "$RUNNER_TEMP/alpha-stock-install" \
+             "$RUNNER_TEMP/stock-evidence/provenance.txt"
+
+      - name: Compare isolated Wine PE32 queue and opaque witness
+        if: steps.stock-eligibility.outputs.eligible == 'true'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=scripts/ci/wow64-alpha-diagnostic
+          evidence="$RUNNER_TEMP/stock-evidence"
+          grep -Fxq STOCK_CONTROL_BUILD_READY "$evidence/provenance.txt"
+          private=$(mktemp -d "$RUNNER_TEMP/stock-private.XXXXXX")
+          trap 'rm -rf -- "$private"' EXIT
+          ulimit -c 0
+          rc=0
+          timeout --kill-after=10s 4m xvfb-run -a -s '-screen 0 1024x768x24' \
+            bash "$d/run-wayland.sh" "$RUNNER_TEMP/alpha-install" "$RUNNER_TEMP/alpha.exe" \
+             "$private" --stock-vs-fork "$RUNNER_TEMP/alpha-stock-install/usr" >"$private/raw" 2>&1 || rc=$?
+          queue='(QUEUE_TIMER_REACHED|GETMESSAGE_ERROR|UNVERIFIED)'
+          visual='(VISIBLE|MARKERS_ABSENT|UNVERIFIED)'
+          grep -Ex "STOCK_CONTROL_OBSERVATION: (fork|stock)-[ab] queue=$queue visual=$visual" "$private/raw" \
+             >"$evidence/result.txt" || true
+          if (( rc == 0 )) &&
+              grep -Ex "STOCK_CONTROL_RESULT: stock=$queue fork=$queue \(bundle comparison only\)" "$private/raw" \
+                 >>"$evidence/result.txt"; then
+            verdict=0
+          else
+            printf '%s\n' 'STOCK_CONTROL_UNVERIFIED: incomplete paired observation (no alpha verdict)' >>"$evidence/result.txt"
+            verdict=2
+          fi
+          {
+            echo '### Native synthetic PE32 stock vs sealed fork (not an alpha verdict)'
+            echo 'Different historical runner/toolchain may affect the fork bundle; no individual patch attribution.'
+            cat "$evidence/result.txt"
+          } >>"$GITHUB_STEP_SUMMARY"
+          exit "$verdict"
+
+      - name: Preserve only selected results and provenance
+        if: always() && steps.stock-eligibility.outputs.eligible == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine47-stock-control-${{ github.run_id }}
+          path: ${{ runner.temp }}/stock-evidence/
+          retention-days: 7
+          if-no-files-found: ignore
