@@ -7626,7 +7626,7 @@ index .. 100644
  #elif defined(__APPLE__)
      sigcontext->uc_mcontext->__ns.__fpcr = frame->fpcr;
 diff --git a/dlls/ntdll/unix/signal_i386.c b/dlls/ntdll/unix/signal_i386.c
-index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb8659e7d94c 100644
+index 0b54c0591c52d4562ec95bdaf832d44a52d38102..2f01e5bc816b8162d1cd16c8ad4f59d8add38fc5 100644
 --- a/dlls/ntdll/unix/signal_i386.c
 +++ b/dlls/ntdll/unix/signal_i386.c
 @@ -1045,12 +1045,15 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
@@ -7643,7 +7643,7 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
 +    if (self && needed_flags & CONTEXT_DEBUG_REGISTERS)
 +    {
 +        /* debug registers require a server call if hw breakpoints are enabled */
-+        if (x86_thread_data()->dr7 & 0xff) self = FALSE;
++        if (x86_data->dr7 & 0xff) self = FALSE;
 +        else use_cached_debug_regs = TRUE;
 +    }
  
@@ -7665,22 +7665,22 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
 -            x86_data->dr7 = context->Dr7;
 +            if (use_cached_debug_regs)
 +            {
-+                context->Dr0 = x86_thread_data()->dr0;
-+                context->Dr1 = x86_thread_data()->dr1;
-+                context->Dr2 = x86_thread_data()->dr2;
-+                context->Dr3 = x86_thread_data()->dr3;
-+                context->Dr6 = x86_thread_data()->dr6;
-+                context->Dr7 = x86_thread_data()->dr7;
++                context->Dr0 = x86_data->dr0;
++                context->Dr1 = x86_data->dr1;
++                context->Dr2 = x86_data->dr2;
++                context->Dr3 = x86_data->dr3;
++                context->Dr6 = x86_data->dr6;
++                context->Dr7 = x86_data->dr7;
 +            }
 +            else
 +            {
 +                /* update the cached version of the debug registers */
-+                x86_thread_data()->dr0 = context->Dr0;
-+                x86_thread_data()->dr1 = context->Dr1;
-+                x86_thread_data()->dr2 = context->Dr2;
-+                x86_thread_data()->dr3 = context->Dr3;
-+                x86_thread_data()->dr6 = context->Dr6;
-+                x86_thread_data()->dr7 = context->Dr7;
++                x86_data->dr0 = context->Dr0;
++                x86_data->dr1 = context->Dr1;
++                x86_data->dr2 = context->Dr2;
++                x86_data->dr3 = context->Dr3;
++                x86_data->dr6 = context->Dr6;
++                x86_data->dr7 = context->Dr7;
 +            }
          }
          set_context_exception_reporting_flags( &context->ContextFlags, CONTEXT_SERVICE_ACTIVE );
@@ -7750,12 +7750,12 @@ index 0b54c0591c52d4562ec95bdaf832d44a52d38102..215cb095b57f92bd9fa2cc4ec6bdeb86
          wait_suspend( &context );
 +        if (context.ContextFlags & CONTEXT_DEBUG_REGISTERS & ~CONTEXT_i386)
 +        {
-+            x86_thread_data()->dr0 = context.Dr0;
-+            x86_thread_data()->dr1 = context.Dr1;
-+            x86_thread_data()->dr2 = context.Dr2;
-+            x86_thread_data()->dr3 = context.Dr3;
-+            x86_thread_data()->dr6 = context.Dr6;
-+            x86_thread_data()->dr7 = context.Dr7;
++            thread_data->dr0 = context.Dr0;
++            thread_data->dr1 = context.Dr1;
++            thread_data->dr2 = context.Dr2;
++            thread_data->dr3 = context.Dr3;
++            thread_data->dr6 = context.Dr6;
++            thread_data->dr7 = context.Dr7;
 +        }
      }
  
