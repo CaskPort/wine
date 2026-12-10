@@ -109,6 +109,38 @@ WINEDEBUG=-all wine_native reg query 'HKCU\Software\Wine\Drivers' /v Graphics \
 grep -Eiq 'Graphics[[:space:]]+REG_SZ[[:space:]]+wayland' "$logs/backend.log" ||
     unverified "could not force native Wine Wayland graphics driver"
 
+# Record whether the native host module resolves its shared libraries. This
+# diagnostic is independent of whether either fixture maps a Wayland surface.
+while IFS= read -r -d '' driver; do
+    printf '=== %s ===\n' "$driver"
+    ldd "$driver" || true
+done < <(find "$install/lib" -type f -name 'winewayland.so' -print0) >"$logs/wayland-unix-libs.log"
+
+# Only use the plain window as a diagnostic on alpha startup failure, so
+# its surface can never enter the independent pixel comparison.
+plain_control() {
+    local pid plain_rc=0
+    WINEDEBUG=-all,+loaddll,+waylanddrv WAYLAND_DEBUG=client \
+        wine_native "$exe" --plain >"$logs/plain.log" 2>"$logs/plain-wayland.log" &
+    pid=$!
+    for _ in {1..60}; do
+        if tr -d '\r' <"$logs/plain.log" | grep -qx plain-visible &&
+            grep -Eq 'wl_surface@[0-9]+\.commit\(' "$logs/plain-wayland.log"; then
+            echo 'PLAIN_NATIVE_WAYLAND_WINDOW_MAPPED'
+            kill "$pid" 2>/dev/null || true
+            return
+        fi
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.25
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill "$pid" 2>/dev/null || true
+    else
+        wait "$pid" || plain_rc=$?
+    fi
+    echo "PLAIN_NATIVE_WAYLAND_WINDOW_NOT_VERIFIED (exit=$plain_rc)"
+}
+
 WINEDEBUG=-all,+loaddll,+waylanddrv WAYLAND_DEBUG=client \
     wine_native "$exe" --weston >"$logs/win32.log" 2>"$logs/wine-native.log" &
 target=$!
@@ -120,7 +152,17 @@ for _ in {1..120}; do
 done
 if ! grep -Eq '^ulw=1 .*bits=32$' "$logs/win32-normalized.log" ||
     ! grep -qx visible "$logs/win32-normalized.log"; then
-    unverified "PE32 ULW or visibility failed"
+    rc=0
+    if kill -0 "$target" 2>/dev/null; then
+        echo 'Layered fixture did not emit both success markers before deadline'
+        kill "$target" 2>/dev/null || true
+    else
+        wait "$target" || rc=$?
+        echo "Layered fixture launcher exited (status=$rc)"
+    fi
+    grep -E 'PE32_(STAGE|FAILURE)' "$logs/wine-native.log" || true
+    plain_control
+    unverified "PE32 layered fixture did not reach ULW success and visibility; see stage and plain-window control logs"
 fi
 if ! grep -Eiq '(winewayland\.drv|winewayland\.so|waylanddrv:.*wl_display=)' "$logs/wine-native.log" ||
     ! grep -Eq 'wl_surface@[0-9]+\.commit\(' "$logs/wine-native.log"; then
