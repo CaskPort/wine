@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # GitHub-hosted only. Args: verified extracted Wine artifact, PE32 fixture, logs.
 set -euo pipefail
+alpha_started=$SECONDS
 if [[ $# != 3 ]]; then echo "usage: $0 INSTALL EXE LOG_DIR" >&2; exit 2; fi
 install=$(realpath "$1")
 exe=$(realpath "$2")
@@ -297,6 +298,34 @@ for _ in {1..15}; do
     sleep 0.3
 done
 if [[ -f "$logs/pixels.log" ]]; then cat "$logs/pixels.log"; fi
+if [[ "${CASK_RUN_SHM_PROBE:-}" == true ]]; then
+    # Preserve the primary rc. Reserve at least 95 seconds of the existing
+    # 4-minute watchdog: two <=10s Wine drains, <=37s debugger preparation/run,
+    # and room for teardown. Never wait on a still-live launcher here.
+    probe_result="$logs/shm-probe-result.log"
+    if (( SECONDS - alpha_started >= 145 )); then
+        echo 'SHM_PROBE_UNVERIFIED: ordinary diagnostics used the optional time budget' \
+            >"$probe_result"
+    else
+        kill "$target" 2>/dev/null || true
+        timeout --kill-after=2s 8s "$install/bin/wineserver" -k || true
+        if timeout --kill-after=2s 8s "$install/bin/wineserver" -w &&
+            ! kill -0 "$target" 2>/dev/null; then
+            wait "$target" || true
+            target=''
+            probe_rc=0
+            timeout --kill-after=2s 35s bash "$d/run-shm-probe.sh" "$install" "$exe" "$logs" \
+                >"$probe_result" 2>&1 || probe_rc=$?
+            if (( probe_rc != 0 )); then
+                printf 'SHM_PROBE_UNVERIFIED: optional probe ended with status %s\n' "$probe_rc" \
+                    >>"$probe_result"
+            fi
+        else
+            echo 'SHM_PROBE_UNVERIFIED: could not isolate the prior synthetic fixture' \
+                >"$probe_result"
+        fi
+    fi
+fi
 if (( rc == 0 )) && [[ "$controls_ok" != true ]]; then
     unverified "alpha samples matched but at least one opaque control was not verified"
 fi

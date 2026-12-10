@@ -20,6 +20,7 @@ static int stage_failed(const char *name)
 enum { FIXTURE_WIDTH = 300, FIXTURE_HEIGHT = 100 };
 static HDC plain_source;
 static BOOL plain_painted;
+static BOOL shm_probe_fixture;
 
 static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
 {
@@ -34,12 +35,18 @@ static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp
         }
         return 0;
     }
+    if (message == WM_TIMER && shm_probe_fixture && wp == 1)
+    {
+        PostQuitMessage(0);
+        return 0;
+    }
     return DefWindowProcA(hwnd,message,wp,lp);
 }
 
 int main(int argc, char **argv)
 {
-    BOOL plain_framed = argc == 2 && !strcmp(argv[1], "--plain-framed");
+    BOOL probe_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-shm-probe");
+    BOOL plain_framed = probe_requested || (argc == 2 && !strcmp(argv[1], "--plain-framed"));
     BOOL plain = plain_framed || (argc == 2 && !strcmp(argv[1], "--plain"));
     BOOL opaque_layered = argc == 2 && !strcmp(argv[1], "--weston-opaque-layered");
     BOOL weston = plain || opaque_layered || (argc == 2 && !strcmp(argv[1], "--weston"));
@@ -100,6 +107,22 @@ int main(int argc, char **argv)
                              style,dst.x,dst.y,frame.right-frame.left,frame.bottom-frame.top,
                              NULL,NULL,cls.hInstance,NULL);
         if (!hwnd) return stage_failed("plain-create-window");
+        shm_probe_fixture=probe_requested;
+        if (shm_probe_fixture)
+        {
+            char marker[2048];
+            FILE *ready;
+            DWORD len=GetEnvironmentVariableA("CASK_SHM_PROBE_HANDSHAKE",marker,sizeof(marker));
+            if (!len || len >= sizeof(marker) || !(ready=fopen(marker,"wb")))
+                return stage_failed("shm-probe-handshake");
+            if (fprintf(ready,"CASK_FRAMED %p\n",hwnd) < 0)
+            {
+                fclose(ready);
+                return stage_failed("shm-probe-handshake-write");
+            }
+            if (fclose(ready) || !SetTimer(hwnd,1,2800,NULL))
+                return stage_failed("shm-probe-timer");
+        }
         stage("plain-paint-window");
         ShowWindow(hwnd,SW_SHOW);
         UpdateWindow(hwnd);

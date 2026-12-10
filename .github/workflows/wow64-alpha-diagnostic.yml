@@ -116,6 +116,35 @@ jobs:
             sudo apt-get install --yes xcompmgr libx11-dev libxcomposite-dev
           fi
 
+      - name: Verify or install pinned Ubuntu GDB for optional SHM observation
+        id: shm-probe-gdb
+        if: matrix.backend == 'wayland' && github.event.pull_request.number == 47 && github.event.pull_request.draft && github.head_ref == 'dot/wow64-alpha-diagnostic'
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        env:
+          GDB_NOBLE_VERSION: '15.1-1ubuntu1~24.04.1'
+        run: |
+          set -euo pipefail
+          # Ubuntu Noble amd64 distro package only. Never download a debugger
+          # binary or symbols directly, and do not request a downgrade.
+          candidate="$(LC_ALL=C apt-cache policy gdb | awk '$1 == "Candidate:" {print $2}')"
+          if [[ "$candidate" != "$GDB_NOBLE_VERSION" ]]; then
+            echo 'Optional SHM observation unavailable: the Noble amd64 GDB candidate changed.'
+            exit 2
+          fi
+          installed=$(dpkg-query -W -f="\${Version}" gdb 2>/dev/null || true)
+          if [[ "$installed" != "$GDB_NOBLE_VERSION" ]]; then
+            if [[ -n "$installed" ]] && dpkg --compare-versions "$installed" gt "$GDB_NOBLE_VERSION"; then
+              echo 'Optional SHM observation unavailable: newer distro GDB; no downgrade.'
+              exit 2
+            fi
+            timeout --kill-after=3s 60s sudo apt-get -o DPkg::Lock::Timeout=15 \
+              -o Acquire::Retries=0 install --yes --no-install-recommends "gdb=$GDB_NOBLE_VERSION"
+          fi
+          test "$(dpkg-query -W -f="\${Version}" gdb)" = "$GDB_NOBLE_VERSION"
+          test "$(command -v gdb)" = /usr/bin/gdb
+
       - name: Verify the staged Wine payload
         shell: bash
         env:
@@ -168,6 +197,7 @@ jobs:
         shell: bash
         env:
           BACKEND: ${{ matrix.backend }}
+          SHM_PROBE_GDB_READY: ${{ steps.shm-probe-gdb.outcome == 'success' }}
         run: |
           set -euo pipefail
           d=scripts/ci/wow64-alpha-diagnostic
@@ -175,7 +205,9 @@ jobs:
           install_dir="$RUNNER_TEMP/alpha-install"
           rc=0
           if [[ "$BACKEND" == wayland ]]; then
-            timeout --kill-after=10s 4m xvfb-run -a -s '-screen 0 1024x768x24' \
+            # This env assignment is scoped to the native helper, not X11.
+            CASK_RUN_SHM_PROBE="$SHM_PROBE_GDB_READY" \
+              timeout --kill-after=10s 4m xvfb-run -a -s '-screen 0 1024x768x24' \
               bash "$d/run-wayland.sh" "$install_dir" "$RUNNER_TEMP/alpha.exe" "$logs" \
               2>&1 | tee "$logs/result.log" || rc=$?
             pass=NATIVE_WAYLAND_PER_PIXEL_ALPHA_PASS
@@ -196,6 +228,28 @@ jobs:
             echo "### $BACKEND composited pixels: UNVERIFIED (rc=$rc, see evidence)" >> "$GITHUB_STEP_SUMMARY"
             exit 2
           fi
+
+      - name: Summarize optional native Wayland SHM evidence (not an alpha verdict)
+        if: always() && matrix.backend == 'wayland' && github.event.pull_request.number == 47 && github.event.pull_request.draft && github.head_ref == 'dot/wow64-alpha-diagnostic'
+        shell: bash
+        env:
+          SHM_PROBE_GDB_OUTCOME: ${{ steps.shm-probe-gdb.outcome }}
+        run: |
+          set -euo pipefail
+          result="$RUNNER_TEMP/alpha-logs/shm-probe-result.log"
+          {
+            echo '### Optional native Wayland SHM observation (non-gating)'
+            if [[ "$SHM_PROBE_GDB_OUTCOME" != success ]]; then
+              echo 'UNVERIFIED: pinned Ubuntu GDB was not available or did not verify.'
+            elif [[ -f "$result" ]] && grep -Fxq \
+              'SHM_PROBE_SAMPLED (diagnostic only; confirm corresponding target commit; no alpha verdict)' \
+              "$result"; then
+              echo 'SAMPLED: see the bounded synthetic counts and match the target attach/commit.'
+            else
+              echo 'UNVERIFIED: no complete bounded sample; see the optional evidence if present.'
+            fi
+            echo 'Separate from the composited-pixel verdict. See shm-probe-* in the Wayland evidence artifact.'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Preserve fixture and compositor evidence
         if: always()
