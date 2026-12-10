@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# GitHub-hosted only. Args: verified extracted Wine artifact, PE32 fixture, logs.
+set -euo pipefail
+if [[ $# != 3 ]]; then echo "usage: $0 INSTALL EXE LOG_DIR" >&2; exit 2; fi
+install=$(realpath "$1")
+exe=$(realpath "$2")
+logs=$(realpath -m "$3")
+d=$(dirname "$0")
+mkdir -p "$logs"
+unverified() { echo "NATIVE_WAYLAND_UNVERIFIED: $*" >&2; exit 2; }
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && -n "${DISPLAY:-}" ]] ||
+    unverified "requires an isolated Xvfb on a GitHub-hosted runner"
+for dep in weston xwininfo import python3; do
+    command -v "$dep" >/dev/null || unverified "$dep unavailable"
+done
+export XDG_RUNTIME_DIR
+XDG_RUNTIME_DIR=$(mktemp -d "$logs/runtime.XXXXXX")
+export WAYLAND_DISPLAY=cask-alpha-native WINEPREFIX
+WINEPREFIX=$(mktemp -d "$logs/prefix.XXXXXX")
+unset WINEARCH WINEDLLPATH WINELOADER WINESERVER
+unset WINE_LAYERED_OVERLAY_ALPHA WINE_LAYERED_OVERLAY_SHAPE
+unset PROTON_LAYERED_OVERLAY_ALPHA PROTON_LAYERED_OVERLAY_SHAPE
+export WINEDLLOVERRIDES='mscoree,mshtml='
+target='' compositor=''
+# shellcheck disable=SC2317 # Invoked by the EXIT trap.
+cleanup() {
+    timeout --kill-after=2s 8s "$install/bin/wineserver" -k >/dev/null 2>&1 || true
+    if [[ -n "$target" ]]; then kill "$target" 2>/dev/null || true; fi
+    if [[ -n "$compositor" ]]; then kill "$compositor" 2>/dev/null || true; fi
+    rm -rf -- "$XDG_RUNTIME_DIR" "$WINEPREFIX"
+}
+trap cleanup EXIT
+
+cat >"$logs/weston.ini" <<'EOF'
+[core]
+xwayland=false
+idle-time=0
+
+[shell]
+background-color=0xff0000ff
+panel-position=none
+locking=false
+EOF
+: >"$logs/weston.log"
+: >"$logs/weston-window.log"
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET weston --backend=x11-backend.so \
+    --shell=desktop-shell.so --config="$logs/weston.ini" --socket="$WAYLAND_DISPLAY" \
+    --width=800 --height=600 --use-pixman --log="$logs/weston.log" >"$logs/weston-stdio.log" 2>&1 &
+compositor=$!
+width=800 height=600
+weston_log="$logs/weston.log"
+window_log="$logs/weston-window.log"
+socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+wid="" window_ready=0
+for (( try=0; try<100; try++ )); do
+  kill -0 "$compositor" 2>/dev/null || unverified "Weston exited (see Weston logs)"
+  if [[ -z "$wid" ]]; then
+    # Kiosk-shell windows do not promise a Weston-specific title. The X11
+    # backend instead logs the output size and the decimal XID it created.
+    wid=$(awk -v size="${width}x${height}," '
+      $1 ~ /^\[[0-9:.]+\]$/ && $2 == "x11" && $3 == "output" && $4 == size &&
+        $5 == "window" && $6 == "id" && $7 ~ /^[1-9][0-9]*$/ && NF == 7 {
+          print $7
+          exit
+        }
+    ' "$weston_log")
+  fi
+  window_ready=0
+  if [[ -n "$wid" ]] &&
+      LC_ALL=C timeout 1 xwininfo -id "$wid" >"$window_log" 2>&1 &&
+      awk -v w="$width" -v h="$height" '
+        $1 == "Width:" && $2 == w { width_ok = 1 }
+        $1 == "Height:" && $2 == h { height_ok = 1 }
+        $1 == "Map" && $2 == "State:" && $3 == "IsViewable" { mapped = 1 }
+        END { exit !(width_ok && height_ok && mapped) }
+      ' "$window_log"; then
+    window_ready=1
+  fi
+  [[ -S "$socket" && "$window_ready" == 1 ]] && break
+  sleep 0.2
+done
+[[ -S "$socket" ]] || unverified "Weston native Wayland socket not ready (see weston.log)"
+[[ -n "$wid" ]] || unverified "Weston did not log an X11 output window id (see weston.log)"
+[[ "$window_ready" == 1 ]] ||
+  unverified "Weston X11 window $wid is not viewable at ${width}x${height} (see weston-window.log)"
+printf 'READY: native Wayland socket and Weston X11 window %s (%sx%s)\n' "$wid" "$width" "$height"
+host=$wid
+if grep -Eiq 'xwayland.*(loaded|listening|pid)|Loading module.*xwayland' "$logs/weston.log"; then
+    unverified "Weston unexpectedly loaded XWayland"
+fi
+# Captures the compositor's rendered X11 host output. Wine never sees that X
+# display and is not a client of any X server. No desktop/physical user capture.
+capture() { import -window "$host" -depth 8 "PPM:$1"; }
+ready=false
+for _ in {1..15}; do
+    if capture "$logs/preflight.ppm" &&
+        python3 "$d/wayland_pixels.py" preflight "$logs/preflight.ppm" >"$logs/preflight.log"; then
+        ready=true
+        break
+    fi
+    sleep 0.3
+done
+[[ "$ready" == true ]] || unverified "independent blue backdrop control failed"
+wine_native() { env -u DISPLAY -u XAUTHORITY -u WAYLAND_SOCKET "$install/bin/wine" "$@"; }
+WINEDEBUG=-all wine_native reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d wayland /f \
+    >"$logs/backend.log" 2>&1
+WINEDEBUG=-all wine_native reg query 'HKCU\Software\Wine\Drivers' /v Graphics \
+    >>"$logs/backend.log" 2>&1
+grep -Eiq 'Graphics[[:space:]]+REG_SZ[[:space:]]+wayland' "$logs/backend.log" ||
+    unverified "could not force native Wine Wayland graphics driver"
+
+WINEDEBUG=-all,+loaddll,+waylanddrv WAYLAND_DEBUG=client \
+    wine_native "$exe" --weston >"$logs/win32.log" 2>"$logs/wine-native.log" &
+target=$!
+for _ in {1..120}; do
+    tr -d '\r' <"$logs/win32.log" >"$logs/win32-normalized.log"
+    if grep -qx visible "$logs/win32-normalized.log"; then break; fi
+    kill -0 "$target" 2>/dev/null || break
+    sleep 0.25
+done
+if ! grep -Eq '^ulw=1 .*bits=32$' "$logs/win32-normalized.log" ||
+    ! grep -qx visible "$logs/win32-normalized.log"; then
+    unverified "PE32 ULW or visibility failed"
+fi
+if ! grep -Eiq '(winewayland\.drv|winewayland\.so|waylanddrv:.*wl_display=)' "$logs/wine-native.log" ||
+    ! grep -Eq 'wl_surface@[0-9]+\.commit\(' "$logs/wine-native.log"; then
+    unverified "Wine-native driver and compositor surface commitment not verified"
+fi
+
+rc=2
+for _ in {1..15}; do
+    rc=0
+    if capture "$logs/composited.ppm"; then
+        python3 "$d/wayland_pixels.py" verify "$logs/composited.ppm" >"$logs/pixels.log" || rc=$?
+        if (( rc == 0 )); then break; fi
+    else
+        rc=2
+    fi
+    sleep 0.3
+done
+if [[ -f "$logs/pixels.log" ]]; then cat "$logs/pixels.log"; fi
+case "$rc" in
+    0) echo NATIVE_WAYLAND_PER_PIXEL_ALPHA_PASS ;;
+    1) echo NATIVE_WAYLAND_COMPOSITED_PIXELS_MISMATCH ;;
+    *) echo NATIVE_WAYLAND_UNVERIFIED ;;
+esac
+exit "$rc"

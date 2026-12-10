@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Read back opaque RGB pixels of nested Weston's output (binary PPM, 8-bit RGB)."""
+import argparse
+from pathlib import Path
+
+BLUE = (0, 0, 255)
+MAGENTA = (255, 0, 255)
+CYAN = (0, 255, 255)
+BANDS = ((50, BLUE), (150, (128, 0, 127)), (250, (0, 0, 0)))
+
+
+def close(rgb, expected, tolerance=5):
+    return all(abs(a - b) <= tolerance for a, b in zip(rgb, expected))
+
+
+def ppm(path):
+    with path.open("rb") as handle:
+        def token():
+            c = handle.read(1)
+            while c:
+                if c == b"#":
+                    handle.readline()
+                elif not c.isspace():
+                    break
+                c = handle.read(1)
+            value = bytearray()
+            while c and not c.isspace():
+                value.extend(c)
+                c = handle.read(1)
+            return bytes(value)
+
+        if token() != b"P6":
+            raise ValueError("capture is not binary RGB PPM")
+        width, height, maxval = (int(token()) for _ in range(3))
+        if maxval != 255 or not (320 <= width <= 2048 and 140 <= height <= 1536):
+            raise ValueError(f"unexpected PPM geometry: {width}x{height}/{maxval}")
+        data = handle.read(3 * width * height + 1)
+        if len(data) != 3 * width * height:
+            raise ValueError("capture has an invalid raster length")
+    return width, height, data
+
+
+def measure(image, preflight=False, log=print):
+    width, height, data = image
+
+    def px(x, y):
+        index = (y * width + x) * 3
+        return tuple(data[index:index + 3])
+
+    # Require at least three free backdrop samples outside the app.
+    points = ((20, 20), (width - 21, 20), (20, height - 21), (width - 21, height - 21))
+    background = [px(x, y) for x, y in points]
+    log(f"weston-backdrop={background}")
+    if sum(close(c, BLUE) for c in background) < (4 if preflight else 3):
+        return 2
+    if preflight:
+        return 0
+
+    # Native Wayland does not offer global app placement. Find a unique pair of
+    # opaque markers at the fixture's top corners, not based on expected alpha.
+    # Verify both 16x10 blocks by separated interior points on the same row.
+    markers = []
+    needle = bytes(MAGENTA)
+    for y in range(height - 100 + 1):
+        row = data[y * width * 3:(y + 1) * width * 3]
+        offset = row.find(needle)
+        while offset >= 0:
+            x = offset // 3
+            if (offset % 3 == 0 and x + 300 <= width
+                    and (x == 0 or px(x - 1, y) != MAGENTA)
+                    and (y == 0 or px(x, y - 1) != MAGENTA)
+                    and all(px(x + dx, y + dy) == marker
+                            for dx, marker in ((0, MAGENTA), (15, MAGENTA),
+                                               (284, CYAN), (299, CYAN))
+                            for dy in (0, 8))):
+                markers.append((x, y))
+            offset = row.find(needle, offset + 1)
+    log(f"weston-client-markers={markers}")
+    if len(markers) != 1:
+        return 2
+
+    x, y = markers[0]
+    match = True
+    for offset, expected in BANDS:
+        # Nine interior pixels: one anomalous/bare window pixel cannot pass.
+        got = [px(x + offset + dx, y + dy) for dx in (-6, 0, 6) for dy in (42, 50, 58)]
+        ok = all(close(color, expected) for color in got)
+        log(f"sample x={x+offset} y={y+50} rgb={got} expected={expected} match={int(ok)}")
+        match &= ok
+    return 0 if match else 1
+
+
+def selftest():
+    width, height = 700, 420
+    x, y = 83, 123
+    data = bytearray(bytes(BLUE) * (width * height))
+    image = (width, height, data)
+
+    def box(left, top, w, h, color):
+        for row in range(top, top + h):
+            start = 3 * (width * row + left)
+            data[start:start + 3*w] = bytes(color) * w
+
+    log = lambda *_: None
+    assert measure(image, True, log) == 0, "backdrop should pass"
+    assert measure(image, False, log) == 2, "no fixture must not pass"
+    box(x, y, 16, 10, MAGENTA)
+    box(x + 284, y, 16, 10, CYAN)
+    box(x + 100, y, 100, 100, (128, 0, 127))
+    box(x + 200, y, 100, 100, (0, 0, 0))
+    box(x + 284, y, 16, 10, CYAN)
+    assert measure(image, False, log) == 0, "shifted positive control"
+    for offset, correct in BANDS:
+        box(x + offset - 10, y + 40, 20, 20, (255, 255, 255))
+        assert measure(image, False, log) == 1, f"wrong band at {offset} must fail"
+        box(x + offset - 10, y + 40, 20, 20, correct)
+    box(x + 284, y, 16, 10, BLUE)
+    assert measure(image, False, log) == 2, "one marker only must be unverified"
+    box(0, 0, width, height, (20, 20, 20))
+    assert measure(image, True, log) == 2, "wrong backdrop must be unverified"
+    print("PASS: synthetic oracle controls only; no Wine or Weston executed")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("mode", choices=["preflight", "verify", "selftest"])
+    parser.add_argument("image", type=Path, nargs="?")
+    config = parser.parse_args()
+    if config.mode == "selftest":
+        return selftest()
+    if not config.image:
+        parser.error("PPM image required")
+    try:
+        return measure(ppm(config.image), config.mode == "preflight")
+    except (ValueError, OSError) as error:
+        print(f"COMPOSITED_CAPTURE_UNVERIFIED: {error}")
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

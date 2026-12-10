@@ -1,9 +1,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
+#include <string.h>
 
-int main(void)
+int main(int argc, char **argv)
 {
+    BOOL weston = argc == 2 && !strcmp(argv[1], "--weston");
     POINT dst = {200,160}, src = {0,0};
     SIZE size = {300,100};
     BITMAPINFO bi = {0};
@@ -29,6 +31,13 @@ int main(void)
     if (!old || old==HGDI_ERROR) return 2;
     for (int y=0;y<size.cy;y++) for (int x=0;x<size.cx;x++)
         px[y*size.cx+x]=x<100?0x00000000u:x<200?0x80800000u:0xff000000u;
+    /* Native Wayland does not expose global window coordinates. Mark the
+       top corners with opaque fiducials for outside-the-app pixel capture. */
+    if (weston) for (int y=0;y<10;y++) for (int x=0;x<16;x++)
+    {
+        px[y*size.cx+x]=0xffff00ffu;
+        px[y*size.cx+size.cx-16+x]=0xff00ffffu;
+    }
     hwnd=CreateWindowExA(WS_EX_LAYERED|WS_EX_TOOLWINDOW,"STATIC","Cask alpha fixture",
                          WS_POPUP,dst.x,dst.y,size.cx,size.cy,NULL,NULL,GetModuleHandleA(NULL),NULL);
     if (!hwnd) return 2;

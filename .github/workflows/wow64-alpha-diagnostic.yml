@@ -1,5 +1,7 @@
 name: WoW64 per-pixel alpha diagnostic
 
+# Draft #47 only. This compares two backends on ONE freshly pinned binary.
+# Historical #47 X11 success applies to the older archive, not this candidate.
 on:
   pull_request:
     paths:
@@ -10,60 +12,195 @@ permissions:
   contents: read
   actions: read
 
+env:
+  # Use GitHub API read-back after the exact build completes. A placeholder fails
+  # closed (UNVERIFIED); never download by an unpinned name, branch, or input URL.
+  SOURCE_RUN: '48449327430'
+  SOURCE_SHA: '0a337266eab4f0e8a10897b9e338d68cafc3a9c1'
+  ARTIFACT_ID: '16358861828'
+  ARTIFACT_NAME: 'wow64-candidate-d2e847c11ee9ff96227039878e657c772cdbdff1-1'
+  ARTIFACT_DIGEST: 'sha256:a0778120841cdd03c91869d33e9a6cd1c744aac78b0e2f6b8af42a35976f6c34'
+
 jobs:
-  x11-composited-alpha:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+  composited-alpha:
+    name: '${{ matrix.label }}'
+    if: github.repository == 'CaskPort/wine' && github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - backend: x11
+            label: X11 composited alpha (fresh pinned candidate)
+          - backend: wayland
+            label: Native Wayland composited alpha (nested Weston)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Verify immutable WoW64 artifact identity
+
+      - name: Verify and fetch the exact same-repository WoW64 candidate
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO_ID: ${{ github.repository_id }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15296882699" \
-            --jq '[.name, .workflow_run.id, .workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/alpha-artifact.id"
-          printf '%s\t%s\t%s\n' wow64-candidate-9a4f3631293aab5ba5684e630a07759e7ae28c88-1 \
-            46227958670 f2ed391a7ec1fb85dd21e4d7854913fe240c5202 | cmp - "$RUNNER_TEMP/alpha-artifact.id"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          artifact-ids: 15296882699
-          github-token: ${{ github.token }}
-          run-id: 46227958670
-          merge-multiple: true
-          path: ${{ runner.temp }}/alpha-artifact
-      - name: Install fixture dependencies
+          logs="$RUNNER_TEMP/alpha-logs"
+          archive="$RUNNER_TEMP/alpha-candidate.zip"
+          mkdir -p "$logs" "$RUNNER_TEMP/alpha-artifact"
+          unverified() {
+            echo "UNVERIFIED (not run): $*" | tee -a "$logs/artifact-result.log" >&2
+            echo "### Alpha diagnostic UNVERIFIED — $*" >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          }
+          [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ &&
+             "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$REPO_ID" =~ ^[1-9][0-9]*$ &&
+             "$ARTIFACT_NAME" =~ ^wow64-candidate-[0-9a-f]{40}-[1-9][0-9]*$ &&
+             "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] ||
+            unverified "fresh artifact pins are absent or invalid"
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/runs/$SOURCE_RUN" >"$RUNNER_TEMP/alpha-run.json" ||
+            unverified "cannot verify the source workflow run"
+          jq -e --arg run "$SOURCE_RUN" --arg sha "$SOURCE_SHA" --arg repo "$REPO_ID" \
+            '(.id | tostring) == $run and .head_sha == $sha and
+             .status == "completed" and .conclusion == "success" and
+             .path == ".github/workflows/build.yml" and
+             (.repository.id | tostring) == $repo and
+             (.head_repository.id | tostring) == $repo' "$RUNNER_TEMP/alpha-run.json" >/dev/null ||
+            unverified "source build not successful or run/repository/workflow/revision mismatch"
+          gh api "$api/artifacts/$ARTIFACT_ID" >"$RUNNER_TEMP/alpha-artifact.json" ||
+            unverified "pinned artifact unavailable"
+          jq -e --arg id "$ARTIFACT_ID" --arg name "$ARTIFACT_NAME" \
+            --arg digest "$ARTIFACT_DIGEST" --arg repo "$REPO_ID" \
+            --arg run "$SOURCE_RUN" --arg sha "$SOURCE_SHA" \
+            '(.id | tostring) == $id and .name == $name and .digest == $digest and
+             .expired == false and .size_in_bytes > 0 and
+             (.workflow_run.id | tostring) == $run and .workflow_run.head_sha == $sha and
+             (.workflow_run.repository_id | tostring) == $repo and
+             (.workflow_run.head_repository_id | tostring) == $repo' \
+            "$RUNNER_TEMP/alpha-artifact.json" >/dev/null ||
+            unverified "artifact identity, origin, digest, or availability mismatch"
+          printf 'run=%s\nhead=%s\nartifact=%s\nname=%s\ndigest=%s\n' \
+            "$SOURCE_RUN" "$SOURCE_SHA" "$ARTIFACT_ID" "$ARTIFACT_NAME" "$ARTIFACT_DIGEST" \
+            | tee "$logs/verified-artifact.txt"
+          # The URL is constructed only from the fixed repo/API and reviewed ID.
+          # Never consume metadata's archive_download_url or accept a URL input.
+          gh api "$api/artifacts/$ARTIFACT_ID/zip" >"$archive" ||
+            unverified "download of the pinned GitHub ZIP failed"
+          printf '%s  %s\n' "${ARTIFACT_DIGEST#sha256:}" "$archive" | sha256sum --strict -c - ||
+            unverified "downloaded ZIP SHA-256 mismatch"
+          expected=$(printf '%s\n' BUILD-INFO.txt SHA256SUMS wine-wow64.tar.zst)
+          members=$(unzip -Z1 "$archive" | LC_ALL=C sort) ||
+            unverified "candidate is not the expected ZIP"
+          [[ "$members" == "$expected" ]] || unverified "unexpected ZIP members"
+          for member in BUILD-INFO.txt SHA256SUMS wine-wow64.tar.zst; do
+            unzip -p "$archive" "$member" >"$RUNNER_TEMP/alpha-artifact/$member" ||
+              unverified "cannot extract a required member"
+          done
+
+      - name: Install fixture and isolated compositor dependencies
+        shell: bash
+        env:
+          BACKEND: ${{ matrix.backend }}
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install --yes gcc-mingw-w64-i686 xvfb xauth xcompmgr x11-utils zstd \
-            libx11-dev libxcomposite-dev libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 \
-            libxcursor1 libxrender1 libxinerama1 libgl1 libgnutls30t64
-      - name: Verify pixels on an isolated composited X11 display
+          sudo apt-get install --yes gcc-mingw-w64-i686 xvfb xauth x11-utils zstd \
+            libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 \
+            libxrender1 libxinerama1 libgl1 libgnutls30t64
+          if [[ "$BACKEND" == wayland ]]; then
+            sudo apt-get install --yes weston xdotool imagemagick libwayland-client0 libxkbcommon0
+          else
+            sudo apt-get install --yes xcompmgr libx11-dev libxcomposite-dev
+          fi
+
+      - name: Verify the staged Wine payload
+        shell: bash
+        env:
+          BACKEND: ${{ matrix.backend }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/alpha-logs" "$RUNNER_TEMP/alpha-install"
-          (
-            cd "$RUNNER_TEMP/alpha-artifact"
-            test "$(wc -l < SHA256SUMS)" -eq 1
-            grep -Ex '[[:xdigit:]]{64}  wine-wow64\.tar\.zst' SHA256SUMS
-            sha256sum --check --strict SHA256SUMS
-            cp SHA256SUMS BUILD-INFO.txt "$RUNNER_TEMP/alpha-logs/"
-            tar --extract --zstd --no-same-owner --no-same-permissions --file wine-wow64.tar.zst \
-              --directory "$RUNNER_TEMP/alpha-install"
-          )
+          logs="$RUNNER_TEMP/alpha-logs"
+          unverified() {
+            echo "UNVERIFIED (not run): $*" | tee -a "$logs/artifact-result.log" >&2
+            echo "### Alpha diagnostic UNVERIFIED — $*" >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          }
+          cd "$RUNNER_TEMP/alpha-artifact"
+          if [[ "$(wc -l < SHA256SUMS)" -ne 1 ]] ||
+            ! grep -Ex '[[:xdigit:]]{64}  wine-wow64\.tar\.zst' SHA256SUMS ||
+            ! sha256sum --check --strict SHA256SUMS; then
+            unverified "payload digest or checksum manifest mismatch"
+          fi
+          cp SHA256SUMS BUILD-INFO.txt "$logs/"
+          install_dir="$RUNNER_TEMP/alpha-install"
+          mkdir -p "$install_dir"
+          tar --extract --zstd --no-same-owner --no-same-permissions --file wine-wow64.tar.zst \
+            --directory "$install_dir" || unverified "cannot extract the verified Wine payload"
+          [[ -x "$install_dir/bin/wine" && -x "$install_dir/bin/wineserver" ]] ||
+            unverified "artifact lacks a usable Wine install"
+          if [[ "$BACKEND" == wayland ]]; then
+            driver=$(find "$install_dir" -type f \( -iname 'winewayland.so' -o \
+              -iname 'winewayland.drv.so' -o -iname 'winewayland.drv' \) -print -quit)
+            [[ -n "$driver" ]] || unverified "native Wayland driver not found in this artifact"
+            printf 'native_compiled_driver=%s\n' "$driver" >>"$logs/verified-artifact.txt"
+          fi
+
+      - name: Compile only the diagnostic fixture and host verifier
+        shell: bash
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
           d=scripts/ci/wow64-alpha-diagnostic
-          i686-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra "$d/alpha.c" -o "$RUNNER_TEMP/alpha.exe" -luser32 -lgdi32
-          cc -std=c11 -O2 -Wall -Wextra -Werror "$d/pixels.c" -o "$RUNNER_TEMP/pixels" -lX11 -lXcomposite
-          timeout --kill-after=20s 4m xvfb-run --auto-servernum --server-args='-screen 0 800x600x24' \
-            bash "$d/run.sh" "$RUNNER_TEMP/alpha-install" "$RUNNER_TEMP/alpha.exe" \
-            "$RUNNER_TEMP/pixels" "$RUNNER_TEMP/alpha-logs" | tee "$RUNNER_TEMP/alpha-logs/result.log"
-      - name: Preserve test and diagnostic evidence
+          i686-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror "$d/alpha.c" \
+            -o "$RUNNER_TEMP/alpha.exe" -luser32 -lgdi32
+          if [[ "$BACKEND" == wayland ]]; then
+            python3 "$d/wayland_pixels.py" selftest
+          else
+            cc -std=c11 -O2 -Wall -Wextra -Werror "$d/pixels.c" -o "$RUNNER_TEMP/pixels" \
+              -lX11 -lXcomposite
+          fi
+
+      - name: Verify composited pixels (no input or click-through assertions)
+        shell: bash
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          d=scripts/ci/wow64-alpha-diagnostic
+          logs="$RUNNER_TEMP/alpha-logs"
+          install_dir="$RUNNER_TEMP/alpha-install"
+          rc=0
+          if [[ "$BACKEND" == wayland ]]; then
+            timeout --kill-after=10s 4m xvfb-run -a -s '-screen 0 1024x768x24' \
+              bash "$d/run-wayland.sh" "$install_dir" "$RUNNER_TEMP/alpha.exe" "$logs" \
+              2>&1 | tee "$logs/result.log" || rc=$?
+            pass=NATIVE_WAYLAND_PER_PIXEL_ALPHA_PASS
+            mismatch=NATIVE_WAYLAND_COMPOSITED_PIXELS_MISMATCH
+          else
+            timeout --kill-after=20s 4m xvfb-run -a -s '-screen 0 800x600x24' \
+              bash "$d/run.sh" "$install_dir" "$RUNNER_TEMP/alpha.exe" "$RUNNER_TEMP/pixels" "$logs" \
+              2>&1 | tee "$logs/result.log" || rc=$?
+            pass=PER_PIXEL_ALPHA_PASS
+            mismatch=COMPOSITED_PIXELS_MISMATCH
+          fi
+          if (( rc == 0 )) && grep -qx "$pass" "$logs/result.log"; then
+            echo "### $BACKEND composited pixels: PASS on the fresh pinned archive" >> "$GITHUB_STEP_SUMMARY"
+          elif (( rc == 1 )) && grep -qx "$mismatch" "$logs/result.log"; then
+            echo "### $BACKEND composited pixels: MISMATCH" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          else
+            echo "### $BACKEND composited pixels: UNVERIFIED (rc=$rc, see evidence)" >> "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+
+      - name: Preserve fixture and compositor evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: wow64-per-pixel-alpha-${{ github.run_attempt }}
+          name: wow64-alpha-${{ matrix.backend }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/alpha-logs/
           retention-days: 7
