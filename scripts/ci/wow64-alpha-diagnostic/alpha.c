@@ -21,6 +21,62 @@ enum { FIXTURE_WIDTH = 300, FIXTURE_HEIGHT = 100 };
 static HDC plain_source;
 static BOOL plain_painted;
 static BOOL shm_probe_fixture;
+static BOOL width_probe_fixture;
+static DWORD width_started;
+enum { WIDTH_TIMER = 2, WIDTH_HOLD_MS = 6500 };
+
+static void width_event(const char *event, DWORD detail)
+{
+    fprintf(stderr,"PE_WIDTH_LIFECYCLE event=%s elapsed_ms=%lu detail=%lu\n",
+            event,(unsigned long)(GetTickCount()-width_started),(unsigned long)detail);
+    fflush(stderr);
+}
+
+static int width_message_loop(HWND hwnd)
+{
+    MSG msg;
+    BOOL got;
+    unsigned int early_quits=0;
+
+    width_event("loop-enter",0);
+    for (;;)
+    {
+        if (GetTickCount()-width_started >= WIDTH_HOLD_MS)
+        {
+            width_event("hold-deadline",0);
+            return 0;
+        }
+        if (!IsWindow(hwnd) || !IsWindowVisible(hwnd))
+        {
+            width_event("window-no-longer-visible",0);
+            return 2;
+        }
+        got=GetMessageA(&msg,NULL,0,0);
+        if (got < 0)
+        {
+            width_event("getmessage-error",GetLastError());
+            return 2;
+        }
+        if (!got)
+        {
+            width_event("wm-quit",(DWORD)msg.wParam);
+            /* This synthetic hold may continue only while the original HWND
+               remains mapped. Do not suppress WM_CLOSE or re-show a window. */
+            if (++early_quits > 32)
+            {
+                width_event("too-many-early-quits",early_quits);
+                return 2;
+            }
+            continue;
+        }
+        if (msg.hwnd == hwnd && msg.message == WM_TIMER && msg.wParam == WIDTH_TIMER)
+        {
+            width_event("hold-timer",0);
+            return 0;
+        }
+        DispatchMessageA(&msg);
+    }
+}
 
 static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
 {
@@ -40,13 +96,20 @@ static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp
         PostQuitMessage(0);
         return 0;
     }
+    if (width_probe_fixture)
+    {
+        if (message == WM_CLOSE) width_event("wm-close",0);
+        if (message == WM_DESTROY) width_event("wm-destroy",0);
+        if (message == WM_SHOWWINDOW) width_event("wm-showwindow",(DWORD)!!wp);
+    }
     return DefWindowProcA(hwnd,message,wp,lp);
 }
 
 int main(int argc, char **argv)
 {
     BOOL probe_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-shm-probe");
-    BOOL plain_framed = probe_requested || (argc == 2 && !strcmp(argv[1], "--plain-framed"));
+    BOOL width_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-width-probe");
+    BOOL plain_framed = probe_requested || width_requested || (argc == 2 && !strcmp(argv[1], "--plain-framed"));
     BOOL plain = plain_framed || (argc == 2 && !strcmp(argv[1], "--plain"));
     BOOL opaque_layered = argc == 2 && !strcmp(argv[1], "--weston-opaque-layered");
     BOOL weston = plain || opaque_layered || (argc == 2 && !strcmp(argv[1], "--weston"));
@@ -62,6 +125,7 @@ int main(int argc, char **argv)
     MSG msg;
     BOOL ok;
     DWORD error;
+    int width_exit=0;
     setvbuf(stdout,NULL,_IONBF,0);
     stage("main");
     stage("create-compatible-dc");
@@ -102,6 +166,8 @@ int main(int argc, char **argv)
         if (!RegisterClassA(&cls)) return stage_failed("plain-register-window");
         if (plain_framed && !AdjustWindowRect(&frame,style,FALSE))
             return stage_failed("plain-framed-adjust-window");
+        width_probe_fixture=width_requested;
+        if (width_probe_fixture) width_started=GetTickCount();
         stage("plain-create-window");
         hwnd=CreateWindowExA(0,cls.lpszClassName,"Cask plain opaque control",
                              style,dst.x,dst.y,frame.right-frame.left,frame.bottom-frame.top,
@@ -130,6 +196,15 @@ int main(int argc, char **argv)
         if (plain_framed && (!GetClientRect(hwnd,&client) ||
             client.right-client.left != size.cx || client.bottom-client.top != size.cy))
             return stage_failed("plain-framed-client-geometry");
+        if (width_probe_fixture)
+        {
+            width_started=GetTickCount();
+            if (!SetTimer(hwnd,WIDTH_TIMER,WIDTH_HOLD_MS,NULL))
+            {
+                width_event("set-timer-error",GetLastError());
+                return 2;
+            }
+        }
         printf("opaque-gdi=1 hwnd=%p bits=%u\n",hwnd,(unsigned)(sizeof(void *)*8));
         puts("visible");
         goto message_loop;
@@ -150,10 +225,16 @@ int main(int argc, char **argv)
     SetWindowPos(hwnd,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
     puts("visible");
 message_loop:
-    while (GetMessageA(&msg,NULL,0,0)>0) DispatchMessageA(&msg);
+    if (width_probe_fixture)
+    {
+        width_exit=width_message_loop(hwnd);
+        KillTimer(hwnd,WIDTH_TIMER);
+        width_event("fixture-destroy-begins",width_exit);
+    }
+    else while (GetMessageA(&msg,NULL,0,0)>0) DispatchMessageA(&msg);
     DestroyWindow(hwnd);
     SelectObject(dc,old);
     DeleteObject(bmp);
     DeleteDC(dc);
-    return 0;
+    return width_exit;
 }
