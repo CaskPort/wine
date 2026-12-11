@@ -502,12 +502,21 @@ jobs:
           grep -rn "set_test_data" "$WESTON_SRC/libweston/" | head -10 || true
           echo "=== destroy_test full ==="
           sed -n '300,340p' "$WESTON_SRC/tests/weston-test.c"
-          echo "=== seat inject API (libweston public header) ==="
-          grep -n -B2 -A6 "notify_motion(struct\|notify_button(struct\|notify_key(struct" "$WESTON_SRC/include/libweston/libweston.h" | head -60 || true
-          grep -rn -B3 -A12 "struct weston_pointer_motion_event {" "$WESTON_SRC/include/" | head -30 || true
-          grep -n -B2 -A4 "weston_seat_init_pointer\|weston_seat_init_keyboard\|weston_seat_init_touch\|weston_seat_init(" "$WESTON_SRC/include/libweston/libweston.h" | head -50 || true
-          echo "=== weston-test.c drive call shapes ==="
-          sed -n '380,480p' "$WESTON_SRC/tests/weston-test.c"
+          echo "=== seat-drive module API recon (decls anywhere + libweston exports) ==="
+          grep -rn "notify_motion\|notify_button\|notify_key" "$WESTON_SRC/include/" | head -20 || true
+          echo "--- seat init decls (public or private header) ---"
+          grep -rn "weston_seat_init_pointer\|weston_seat_init_keyboard\|weston_seat_init(" "$WESTON_SRC/include/" "$WESTON_SRC/libweston/" --include="*.h" | head -20 || true
+          echo "--- focus/pick decls ---"
+          grep -rn "weston_surface_activate\|weston_compositor_pick_view\|weston_seat_set_keyboard_focus" "$WESTON_SRC/include/" | head -20 || true
+          echo "--- exports in built libweston-13 ---"
+          nm -D /tmp/wr/build/libweston/libweston-13.so.0 2>/dev/null | grep -E " (notify_motion|notify_button|notify_key|notify_axis|weston_seat_init|weston_surface_activate|weston_compositor_pick_view|weston_seat_set_keyboard_focus)$" | head -20 || true
+          echo "--- weston-test.c includes + tests include dirs ---"
+          grep -n "#include" "$WESTON_SRC/tests/weston-test.c" | head -30 || true
+          grep -n -A15 "test-plugin\|test_plugin" "$WESTON_SRC/tests/meson.build" | head -40 || true
+          echo "--- module entry signature ---"
+          grep -n -B2 -A10 "wet_module_init" "$WESTON_SRC/tests/weston-test.c" | head -30 || true
+          echo "=== weston-test.c drive call shapes (already proven, keep) ==="
+          sed -n '380,480p' "$WESTON_SRC/tests/weston-test.c" | head -5
           SOCK="wl-inj-test"
           gdb --version >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
           # Launch under gdb to capture a backtrace if weston dies early
