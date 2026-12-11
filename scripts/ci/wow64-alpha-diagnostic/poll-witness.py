@@ -4,6 +4,9 @@ import re
 import sys
 
 TITLE = "Cask plain opaque control"
+LAYERED_TITLES = {"opaque": "Cask layered opaque PE64 control",
+                  "alpha": "Cask layered alpha PE64 control"}
+LAYERED_SUBMIT = r"PE64_LAYERED_SUBMIT mode=(opaque|alpha) hwnd=((?:0x)?[0-9a-fA-F]+) api=ULW_ALPHA layered=1 bits=64"
 
 
 def rows(path, limit):
@@ -15,15 +18,19 @@ def rows(path, limit):
     return data[:data.rfind(b"\n") + 1].decode("utf-8", "replace").splitlines()
 
 
-def dispatch(lines):
+def dispatch(lines, mode=None):
     start = False
     painted = shown = False
     seq = tick = first = 0
     for line in lines:
-        if re.fullmatch(r"opaque-gdi=1 hwnd=(?:0x)?[0-9a-fA-F]+ bits=64", line):
+        layered = re.fullmatch(LAYERED_SUBMIT, line) if mode is not None else None
+        if ((mode is None and re.fullmatch(r"opaque-gdi=1 hwnd=(?:0x)?[0-9a-fA-F]+ bits=64", line)) or
+                (layered and layered[1] == mode)):
             if painted or start:
                 raise ValueError()
             painted = True
+        elif line.startswith("PE64_LAYERED_SUBMIT"):
+            raise ValueError()
         elif line == "visible":
             if not painted or shown:
                 raise ValueError()
@@ -47,7 +54,7 @@ def dispatch(lines):
     return seq, tick, first
 
 
-def surface(lines):
+def surface(lines, title_expected=TITLE):
     xs, ts, ws = {}, {}, {}
     selected = None
     generation = 0
@@ -67,7 +74,7 @@ def surface(lines):
                 ts[t] = (x, xs[x])
         if m := re.search(r'xdg_toplevel@(\d+)\.set_title\("([^"]*)"\)', line):
             t, title = int(m[1]), m[2]
-            if title == TITLE:
+            if title == title_expected:
                 if t not in ts:
                     raise ValueError()
                 x, (w, gen) = ts[t]
@@ -101,15 +108,37 @@ def surface(lines):
     return selected
 
 
+def layered_backend(guest, wire, mode):
+    submissions = [m for line in guest if (m := re.fullmatch(LAYERED_SUBMIT, line))]
+    if len(submissions) != 1 or submissions[0][1] != mode:
+        raise ValueError()
+    hwnd = int(submissions[0][2], 16)
+    if not hwnd:
+        raise ValueError()
+    def seen(pattern):
+        return {m[1] for line in wire if (m := re.search(pattern, line)) and int(m[2], 16) == hwnd}
+    path = seen(r"\b([0-9a-f]+):trace:waylanddrv:WAYLAND_UpdateLayeredWindow hwnd=(0x[0-9a-f]+) alpha=255 flags=2(?:\s|$)")
+    title = re.escape(LAYERED_TITLES[mode])
+    identified = seen(rf'\b([0-9a-f]+):trace:waylanddrv:wayland_surface_set_title surface=\S+ hwnd=(0x[0-9a-f]+) .*L"{title}"')
+    if len(path) != 1 or path != identified:
+        raise ValueError()
+
+
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
+        return 2
+    mode = sys.argv[3] if len(sys.argv) == 4 else None
+    if mode is not None and mode not in LAYERED_TITLES:
         return 2
     try:
-        sequence, tick, first = dispatch(rows(Path(sys.argv[1]), 16384))
+        guest = rows(Path(sys.argv[1]), 16384)
+        sequence, tick, first = dispatch(guest, mode)
         wire = rows(Path(sys.argv[2]), 2 * 1024 * 1024)
         if not any(re.search(r"waylanddrv:.*wl_display=", l) for l in wire):
             return 2
-        identity = surface(wire)
+        if mode is not None:
+            layered_backend(guest, wire, mode)
+        identity = surface(wire, LAYERED_TITLES[mode] if mode is not None else TITLE)
     except (OSError, ValueError):
         return 2
     print(f"{':'.join(map(str, identity))} {sequence} {tick} {first}")

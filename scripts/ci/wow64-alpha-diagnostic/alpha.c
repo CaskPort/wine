@@ -142,7 +142,7 @@ static int poll_message_loop(HWND hwnd)
     }
 }
 
-static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
+static BOOL poll_dispatch_private(UINT message, WPARAM wp, LPARAM lp)
 {
     if (poll_probe_fixture && message == POLL_MESSAGE)
     {
@@ -154,8 +154,20 @@ static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp
             printf("PE64_POLL_DISPATCH seq=%lu elapsed_ms=%lu\n", (unsigned long)poll_seen,
                    (unsigned long)(GetTickCount() - poll_started));
         }
-        return 0;
+        return TRUE;
     }
+    return FALSE;
+}
+
+static LRESULT CALLBACK layered_poll_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
+{
+    if (poll_dispatch_private(message,wp,lp)) return 0;
+    return DefWindowProcA(hwnd,message,wp,lp);
+}
+
+static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
+{
+    if (poll_dispatch_private(message,wp,lp)) return 0;
     if (message == WM_PAINT)
     {
         PAINTSTRUCT paint;
@@ -189,8 +201,11 @@ int main(int argc, char **argv)
     BOOL plain_framed = probe_requested || width_requested || poll_requested ||
                         (argc == 2 && !strcmp(argv[1], "--plain-framed"));
     BOOL plain = plain_framed || (argc == 2 && !strcmp(argv[1], "--plain"));
-    BOOL opaque_layered = argc == 2 && !strcmp(argv[1], "--weston-opaque-layered");
-    BOOL weston = plain || opaque_layered || (argc == 2 && !strcmp(argv[1], "--weston"));
+    BOOL poll_layer_opaque = argc == 2 && !strcmp(argv[1], "--layered-opaque-pe64-poll");
+    BOOL poll_layer_alpha = argc == 2 && !strcmp(argv[1], "--layered-alpha-pe64-poll");
+    BOOL poll_layered = poll_layer_opaque || poll_layer_alpha;
+    BOOL opaque_layered = poll_layer_opaque || (argc == 2 && !strcmp(argv[1], "--weston-opaque-layered"));
+    BOOL weston = plain || opaque_layered || poll_layer_alpha || (argc == 2 && !strcmp(argv[1], "--weston"));
     POINT dst = {200,160}, src = {0,0};
     SIZE size = {FIXTURE_WIDTH,FIXTURE_HEIGHT};
     BITMAPINFO bi = {0};
@@ -205,7 +220,7 @@ int main(int argc, char **argv)
     DWORD error;
     int width_exit=0;
     setvbuf(stdout,NULL,_IONBF,0);
-    if (poll_requested && sizeof(void *) != 8) return stage_failed("poll-requires-pe64");
+    if ((poll_requested || poll_layered) && sizeof(void *) != 8) return stage_failed("poll-requires-pe64");
     stage("main");
     stage("create-compatible-dc");
     dc=CreateCompatibleDC(NULL);
@@ -290,8 +305,21 @@ int main(int argc, char **argv)
         goto message_loop;
     }
     stage("layered-create-window");
-    hwnd=CreateWindowExA(WS_EX_LAYERED|WS_EX_TOOLWINDOW,"STATIC","Cask alpha fixture",
-                         WS_POPUP,dst.x,dst.y,size.cx,size.cy,NULL,NULL,GetModuleHandleA(NULL),NULL);
+    if (poll_layered)
+    {
+        WNDCLASSA cls={0};
+        const char *title=poll_layer_opaque ? "Cask layered opaque PE64 control" : "Cask layered alpha PE64 control";
+        cls.lpfnWndProc=layered_poll_proc;
+        cls.hInstance=GetModuleHandleA(NULL);
+        cls.lpszClassName="CaskLayeredPE64Poll";
+        if (!RegisterClassA(&cls)) return stage_failed("layered-poll-register-window");
+        poll_probe_fixture=TRUE;
+        hwnd=CreateWindowExA(WS_EX_LAYERED|WS_EX_TOOLWINDOW,cls.lpszClassName,title,
+                             WS_POPUP,dst.x,dst.y,size.cx,size.cy,NULL,NULL,cls.hInstance,NULL);
+    }
+    else
+        hwnd=CreateWindowExA(WS_EX_LAYERED|WS_EX_TOOLWINDOW,"STATIC","Cask alpha fixture",
+                             WS_POPUP,dst.x,dst.y,size.cx,size.cy,NULL,NULL,GetModuleHandleA(NULL),NULL);
     if (!hwnd) return stage_failed("layered-create-window");
     stage("update-layered-window");
     SetLastError(0);
@@ -300,6 +328,13 @@ int main(int argc, char **argv)
     printf("ulw=%d error=%lu hwnd=%p style=%lx bits=%u\n",ok,(unsigned long)error,hwnd,
            (unsigned long)GetWindowLongA(hwnd,GWL_EXSTYLE),(unsigned)(sizeof(void *)*8));
     if (!ok) return 3;
+    if (poll_layered)
+    {
+        if (!(GetWindowLongA(hwnd,GWL_EXSTYLE) & WS_EX_LAYERED))
+            return stage_failed("layered-poll-style");
+        printf("PE64_LAYERED_SUBMIT mode=%s hwnd=%p api=ULW_ALPHA layered=1 bits=64\n",
+               poll_layer_opaque ? "opaque" : "alpha",hwnd);
+    }
     stage("layered-show-window");
     ShowWindow(hwnd,SW_SHOWNOACTIVATE);
     SetWindowPos(hwnd,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);

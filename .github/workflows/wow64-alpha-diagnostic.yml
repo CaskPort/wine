@@ -645,8 +645,8 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  archived-plain-pe64:
-    name: Archived #47 PE64 plain visibility control (not alpha)
+  archived-alpha-pe64:
+    name: Archived #47 native Wayland PE64 alpha comparison
     if: >-
       github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
       github.repository == 'CaskPort/wine' && github.event.pull_request.number == 47 &&
@@ -654,7 +654,7 @@ jobs:
       github.event.pull_request.head.ref == 'dot/wow64-alpha-diagnostic' &&
       github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 14
     permissions:
       contents: read
       actions: read
@@ -664,7 +664,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Require the exact one-commit archived control
+      - name: Require the exact reviewed one-commit archived alpha comparison
         id: scope
         shell: bash
         env:
@@ -679,16 +679,30 @@ jobs:
               tee "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
             exit 2
           }
-          [[ "$GITHUB_HEAD_REF" == dot/wow64-alpha-diagnostic && "$GITHUB_BASE_REF" == develop &&
+          [[ "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_HEAD_REF" == dot/wow64-alpha-diagnostic && "$GITHUB_BASE_REF" == develop &&
              "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" == 6d6f6787686aecefc574c47967e1da9051d456a7 &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git rev-parse HEAD:scripts/ci/wow64-alpha-diagnostic)" == adf8922f4484109daf41015a97f40af38872834b ]] ||
+             "$(git rev-parse HEAD:scripts/ci/wow64-alpha-diagnostic)" == a75e113e6fc753ebe592c85889e4b3a459c3b885 ]] ||
             unverified
           parents=$(git cat-file commit HEAD | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
           prior=$(git cat-file commit "$PR_HEAD" | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
           [[ "$parents" == "$PR_BASE"$'\n'"$PR_HEAD" &&
-             "$prior" == b147fe5c0ff3cddf508a50022498f48a67d1ee57 ]] || unverified
+             "$prior" == a19a8a368a6d0203c6f0ba2cda293eb2a753235c ]] || unverified
           git diff --quiet HEAD -- scripts/ci/wow64-alpha-diagnostic || unverified
+          # The workflow file cannot hash itself; pin every other path, blob
+          # and mode of the exact reviewed merge tree, including build.yml.
+          fingerprint=$(python3 - <<'PY_TREE'
+          from hashlib import sha256
+          from subprocess import check_output
+          digest = sha256()
+          for row in check_output(["git", "ls-tree", "-r", "-z", "HEAD"]).split(b"\0"):
+              if row and row.split(b"\t", 1)[1] != b".github/workflows/wow64-alpha-diagnostic.yml":
+                  digest.update(row + b"\0")
+          print(digest.hexdigest())
+          PY_TREE
+          )
+          [[ "$fingerprint" == 1563402760f11d9c5f1745b07ab6bc8a540b20624b6a863b7cb2a7eb16361898 ]] || unverified
 
       - name: Install hosted fixture-only prerequisites
         shell: bash
@@ -736,10 +750,10 @@ jobs:
           cat "$seal" >>"$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
-      - name: Observe only the archived PE64 plain control (no Wine build)
-        id: plain
+      - name: Compare native PE64 opaque and layered alpha on the same archive
+        id: alpha
         shell: bash
-        timeout-minutes: 2
+        timeout-minutes: 3
         run: |
           set -euo pipefail
           unset GH_TOKEN GITHUB_TOKEN
@@ -748,36 +762,31 @@ jobs:
           evidence="$RUNNER_TEMP/alpha-plain-evidence"
           exe="$RUNNER_TEMP/archive-alpha-pe64.exe"
           private="$RUNNER_TEMP/alpha-plain-private.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
-          raw=$(mktemp "$RUNNER_TEMP/alpha-plain-run.XXXXXX")
+          raw=$(mktemp "$RUNNER_TEMP/alpha-native-run.XXXXXX")
           trap 'rm -rf -- "$private"; rm -f -- "$raw" "$exe"' EXIT
           unverified() {
-            printf 'PLAIN_POLL_UNVERIFIED reason=%s\n' "$1" | tee "$evidence/plain-control.log" >>"$GITHUB_STEP_SUMMARY"
+            printf 'NATIVE_PE64_ALPHA_UNVERIFIED arm=setup reason=%s\n' "$1" |
+              tee "$evidence/native-alpha.log" >>"$GITHUB_STEP_SUMMARY"
             exit 2
           }
           timeout --kill-after=2s 20s x86_64-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror \
             "$d/alpha.c" -o "$exe" -luser32 -lgdi32 >"$raw" 2>&1 || unverified fixture-compile
-          rc=0
-          timeout --kill-after=5s 70s xvfb-run -a -s '-screen 0 1024x768x24' \
-            bash "$d/run-wayland.sh" "$RUNNER_TEMP/alpha-install" "$exe" "$private" --plain-pe64-poll \
+          rc=0 projected=0
+          timeout --kill-after=5s 125s xvfb-run -a -s '-screen 0 1024x768x24' \
+            bash "$d/run-wayland.sh" "$RUNNER_TEMP/alpha-install" "$exe" "$private" --alpha-pe64-poll \
             >"$raw" 2>&1 || rc=$?
-          mapfile -t observations < <(grep -Ex             'PLAIN_POLL_OBSERVATION queue=OWN_WINDOW_DISPATCH pixels=(VISIBLE|MARKERS_ABSENT) alpha=UNVERIFIED|PLAIN_POLL_UNVERIFIED reason=(hosted-draft-or-archive-scope|private-host-control|capture-preflight|no-live-queue-and-surface|capture-incomplete|changed-surface-or-epoch|no-post-capture-dispatch|inconsistent-opaque-captures|samples-disagree|prefix-drain)'             "$raw" || true)
-          [[ ${#observations[@]} == 1 ]] || unverified no-canonical-witness
-          if (( rc == 0 )); then
-            [[ "${observations[0]}" == PLAIN_POLL_OBSERVATION* ]] || unverified result-status-mismatch
-          else
-            [[ "${observations[0]}" == PLAIN_POLL_UNVERIFIED* ]] || unverified result-status-mismatch
-          fi
-          printf '%s\n' "${observations[0]}" | tee "$evidence/plain-control.log" >>"$GITHUB_STEP_SUMMARY"
-          exit "$rc"
+          python3 "$d/project-native-alpha.py" "$raw" "$rc" >"$evidence/native-alpha.log" || projected=$?
+          cat "$evidence/native-alpha.log" >>"$GITHUB_STEP_SUMMARY"
+          exit "$projected"
 
-      - name: Preserve only two filtered archive and plain-control records
+      - name: Preserve filtered archive and per-capture native alpha evidence
         if: always() && (steps.scope.outcome == 'success' || steps.scope.outcome == 'failure')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: wine47-archived-plain-pe64-${{ github.run_id }}-${{ github.run_attempt }}
+          name: wine47-archived-native-alpha-pe64-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/alpha-plain-evidence/seal.log
-            ${{ runner.temp }}/alpha-plain-evidence/plain-control.log
+            ${{ runner.temp }}/alpha-plain-evidence/native-alpha.log
           retention-days: 7
           if-no-files-found: warn
 

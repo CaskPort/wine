@@ -44,7 +44,7 @@ def ppm(path):
     return width, height, data
 
 
-def measure(image, preflight=False, log=print, bands=BANDS):
+def measure(image, preflight=False, log=print, bands=BANDS, observe=None, located=None):
     width, height, data = image
 
     def px(x, y):
@@ -84,12 +84,16 @@ def measure(image, preflight=False, log=print, bands=BANDS):
         return 2
 
     x, y = markers[0]
+    if located is not None:
+        located(x,y)
     match = True
     for offset, expected in bands:
         # Nine interior pixels: one anomalous/bare window pixel cannot pass.
         got = [px(x + offset + dx, y + dy) for dx in (-6, 0, 6) for dy in (42, 50, 58)]
         ok = all(close(color, expected) for color in got)
         log(f"sample x={x+offset} y={y+50} rgb={got} expected={expected} match={int(ok)}")
+        if observe is not None:
+            observe(got, ok)
         match &= ok
     return 0 if match else 1
 
