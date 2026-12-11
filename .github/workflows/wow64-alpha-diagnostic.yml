@@ -25,7 +25,15 @@ env:
 jobs:
   composited-alpha:
     name: '${{ matrix.label }}'
-    if: github.event.action != 'labeled' && github.repository == 'CaskPort/wine' && github.event.pull_request.head.repo.full_name == github.repository
+    # Preserve regular primary steps, but don't overlap the one-off archived control.
+    if: >-
+      github.event.action != 'labeled' && github.repository == 'CaskPort/wine' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !(github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+      github.repository == 'CaskPort/wine' && github.event.pull_request.number == 47 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'dot/wow64-alpha-diagnostic' &&
+      github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft)
     strategy:
       fail-fast: false
       matrix:
@@ -392,14 +400,9 @@ jobs:
     name: Stock WineHQ 11.21 vs sealed fork
     # One owner-added label, on the exact same-repo draft only. Normal jobs
     # remain unchanged; reruns and other labels do not spend a stock build.
-    if: >-
-      github.event.action == 'labeled' &&
-      github.event.label.name == 'wine47-stock-control' &&
-      github.run_attempt == 1 &&
-      github.repository == 'CaskPort/wine' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.number == 47 && github.event.pull_request.draft &&
-      github.head_ref == 'dot/wow64-alpha-diagnostic'
+    # A pre-existing stock-control label must never spend another stock build
+    # on this archived-only draft. Keep the reference job body unchanged.
+    if: ${{ false }}
     concurrency:
       group: wine47-stock-${{ github.event.pull_request.head.sha }}
       cancel-in-progress: false
@@ -641,3 +644,147 @@ jobs:
           path: ${{ runner.temp }}/stock-evidence/
           retention-days: 7
           if-no-files-found: ignore
+
+  archived-plain-pe64:
+    name: Archived #47 PE64 plain visibility control (not alpha)
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+      github.repository == 'CaskPort/wine' && github.event.pull_request.number == 47 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'dot/wow64-alpha-diagnostic' &&
+      github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Require the exact one-commit archived control
+        id: scope
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/alpha-plain-evidence"
+          mkdir -m 700 "$evidence"
+          unverified() {
+            printf 'PLAIN_ARCHIVE_UNVERIFIED phase=checkout\n' |
+              tee "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
+            exit 2
+          }
+          [[ "$GITHUB_HEAD_REF" == dot/wow64-alpha-diagnostic && "$GITHUB_BASE_REF" == develop &&
+             "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" == 6d6f6787686aecefc574c47967e1da9051d456a7 &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git rev-parse HEAD:scripts/ci/wow64-alpha-diagnostic)" == adf8922f4484109daf41015a97f40af38872834b ]] ||
+            unverified
+          parents=$(git cat-file commit HEAD | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
+          prior=$(git cat-file commit "$PR_HEAD" | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
+          [[ "$parents" == "$PR_BASE"$'\n'"$PR_HEAD" &&
+             "$prior" == b147fe5c0ff3cddf508a50022498f48a67d1ee57 ]] || unverified
+          git diff --quiet HEAD -- scripts/ci/wow64-alpha-diagnostic || unverified
+
+      - name: Install hosted fixture-only prerequisites
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          raw="$RUNNER_TEMP/alpha-plain-apt.raw"
+          trap 'rm -f -- "$raw"' EXIT
+          unverified() {
+            printf 'PLAIN_ARCHIVE_UNVERIFIED phase=dependencies\n' |
+              tee "$RUNNER_TEMP/alpha-plain-evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
+            exit 2
+          }
+          . /etc/os-release
+          [[ "${ID:-}:${VERSION_ID:-}" == ubuntu:24.04 ]] || unverified
+          timeout --kill-after=5s 65s sudo apt-get -o Acquire::Retries=1 update >"$raw" 2>&1 || unverified
+          timeout --kill-after=5s 120s sudo apt-get -o Acquire::Retries=1 -o DPkg::Lock::Timeout=10 \
+            install -y --no-install-recommends gcc-mingw-w64-x86-64 xvfb xauth x11-utils zstd weston imagemagick \
+            libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 libgl1 \
+            libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0 >>"$raw" 2>&1 || unverified
+
+      - name: Verify and extract only the archived candidate and its PE32/PE64 boot seal
+        id: seal
+        shell: bash
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          raw=$(mktemp "$RUNNER_TEMP/alpha-plain-seal.XXXXXX")
+          trap 'rm -f -- "$raw"' EXIT
+          rc=0
+          bash scripts/ci/wow64-alpha-diagnostic/seal-plain-archive.sh >"$raw" 2>&1 || rc=$?
+          seal="$RUNNER_TEMP/alpha-plain-evidence/seal.log"
+          expected='PLAIN_ARCHIVE_VERIFIED source=d2e847c11ee9ff96227039878e657c772cdbdff1 archive_sha256=1a1c112278e2220ae690c593d565116d45ebe47820bac3c813af48c4ceb85dfb boot=PE32_AND_PE64'
+          mapfile -t rows < <(grep -Ex 'PLAIN_ARCHIVE_(VERIFIED source=[a-f0-9]+ archive_sha256=[a-f0-9]+ boot=PE32_AND_PE64|UNVERIFIED phase=[a-z-]+)' "$raw" || true)
+          if (( rc == 0 )) && [[ ${#rows[@]} == 1 && "${rows[0]}" == "$expected" ]]; then
+              printf '%s\n' "$expected" >"$seal"
+          elif (( rc != 0 )) && [[ ${#rows[@]} == 1 && "${rows[0]}" == PLAIN_ARCHIVE_UNVERIFIED* && "${#rows[0]}" -le 70 ]]; then
+              printf '%s\n' "${rows[0]}" >"$seal"
+          else
+              printf 'PLAIN_ARCHIVE_UNVERIFIED phase=archive-verifier\n' >"$seal"
+              rc=2
+          fi
+          cat "$seal" >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+      - name: Observe only the archived PE64 plain control (no Wine build)
+        id: plain
+        shell: bash
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          ulimit -c 0
+          d=scripts/ci/wow64-alpha-diagnostic
+          evidence="$RUNNER_TEMP/alpha-plain-evidence"
+          exe="$RUNNER_TEMP/archive-alpha-pe64.exe"
+          private="$RUNNER_TEMP/alpha-plain-private.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          raw=$(mktemp "$RUNNER_TEMP/alpha-plain-run.XXXXXX")
+          trap 'rm -rf -- "$private"; rm -f -- "$raw" "$exe"' EXIT
+          unverified() {
+            printf 'PLAIN_POLL_UNVERIFIED reason=%s\n' "$1" | tee "$evidence/plain-control.log" >>"$GITHUB_STEP_SUMMARY"
+            exit 2
+          }
+          timeout --kill-after=2s 20s x86_64-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror \
+            "$d/alpha.c" -o "$exe" -luser32 -lgdi32 >"$raw" 2>&1 || unverified fixture-compile
+          rc=0
+          timeout --kill-after=5s 70s xvfb-run -a -s '-screen 0 1024x768x24' \
+            bash "$d/run-wayland.sh" "$RUNNER_TEMP/alpha-install" "$exe" "$private" --plain-pe64-poll \
+            >"$raw" 2>&1 || rc=$?
+          mapfile -t observations < <(grep -Ex             'PLAIN_POLL_OBSERVATION queue=OWN_WINDOW_DISPATCH pixels=(VISIBLE|MARKERS_ABSENT) alpha=UNVERIFIED|PLAIN_POLL_UNVERIFIED reason=(hosted-draft-or-archive-scope|private-host-control|capture-preflight|no-live-queue-and-surface|capture-incomplete|changed-surface-or-epoch|no-post-capture-dispatch|inconsistent-opaque-captures|samples-disagree|prefix-drain)'             "$raw" || true)
+          [[ ${#observations[@]} == 1 ]] || unverified no-canonical-witness
+          if (( rc == 0 )); then
+            [[ "${observations[0]}" == PLAIN_POLL_OBSERVATION* ]] || unverified result-status-mismatch
+          else
+            [[ "${observations[0]}" == PLAIN_POLL_UNVERIFIED* ]] || unverified result-status-mismatch
+          fi
+          printf '%s\n' "${observations[0]}" | tee "$evidence/plain-control.log" >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+      - name: Preserve only two filtered archive and plain-control records
+        if: always() && (steps.scope.outcome == 'success' || steps.scope.outcome == 'failure')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine47-archived-plain-pe64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/alpha-plain-evidence/seal.log
+            ${{ runner.temp }}/alpha-plain-evidence/plain-control.log
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Remove private archived payload and notes
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$RUNNER_TEMP" && "$RUNNER_TEMP" == "$(realpath -- "$RUNNER_TEMP")" ]]
+          rm -rf -- "$RUNNER_TEMP/alpha-archive-private" "$RUNNER_TEMP/alpha-install" "$RUNNER_TEMP/alpha-logs"

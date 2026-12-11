@@ -24,6 +24,12 @@ static BOOL shm_probe_fixture;
 static BOOL width_probe_fixture;
 static DWORD width_started;
 enum { WIDTH_TIMER = 2, WIDTH_HOLD_MS = 6500 };
+/* Optional PE64 plain-window diagnostic; not a hardware input fixture. */
+enum { POLL_MESSAGE = WM_APP + 47, POLL_COOKIE = 0x4341534b,
+       POLL_INTERVAL_MS = 400, POLL_HOLD_MS = 10000 };
+static BOOL poll_probe_fixture, poll_bad_message;
+static DWORD poll_started, poll_sent, poll_seen;
+
 
 static void width_event(const char *event, DWORD detail)
 {
@@ -102,8 +108,54 @@ static int width_message_loop(HWND hwnd)
     }
 }
 
+static int poll_message_loop(HWND hwnd)
+{
+    DWORD next = 0, posted = 0;
+    MSG msg;
+    DWORD elapsed;
+    poll_started = GetTickCount();
+    puts("PE64_POLL_START");
+    for (;;)
+    {
+        DWORD now = GetTickCount(), waitres;
+        elapsed = now - poll_started;
+        if (poll_bad_message || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) return 2;
+        if (elapsed >= POLL_HOLD_MS) return poll_seen >= 4 && poll_seen == poll_sent ? 0 : 2;
+        if (poll_seen != poll_sent && elapsed - posted >= 1000) return 2;
+        if (poll_seen == poll_sent && elapsed >= next)
+        {
+            ++poll_sent;
+            if (!PostMessageA(hwnd, POLL_MESSAGE, (WPARAM)poll_sent, POLL_COOKIE)) return 2;
+            posted = elapsed;
+            next = elapsed + POLL_INTERVAL_MS;
+        }
+        /* A bounded drain, so a busy queue cannot bypass the deadline. A
+           FALSE PeekMessage is not a success witness; only our WndProc is. */
+        for (unsigned int i = 0; i < 256 && PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE); ++i)
+        {
+            if (msg.message == WM_QUIT) return 2;
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        }
+        waitres = MsgWaitForMultipleObjects(0, NULL, FALSE, 40, QS_ALLINPUT);
+        if (waitres != WAIT_OBJECT_0 && waitres != WAIT_TIMEOUT) return 2;
+    }
+}
+
 static LRESULT CALLBACK plain_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
 {
+    if (poll_probe_fixture && message == POLL_MESSAGE)
+    {
+        if (lp != POLL_COOKIE || wp != (WPARAM)poll_sent || wp != (WPARAM)(poll_seen + 1))
+            poll_bad_message = TRUE;
+        else
+        {
+            poll_seen++;
+            printf("PE64_POLL_DISPATCH seq=%lu elapsed_ms=%lu\n", (unsigned long)poll_seen,
+                   (unsigned long)(GetTickCount() - poll_started));
+        }
+        return 0;
+    }
     if (message == WM_PAINT)
     {
         PAINTSTRUCT paint;
@@ -133,7 +185,9 @@ int main(int argc, char **argv)
 {
     BOOL probe_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-shm-probe");
     BOOL width_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-width-probe");
-    BOOL plain_framed = probe_requested || width_requested || (argc == 2 && !strcmp(argv[1], "--plain-framed"));
+    BOOL poll_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-pe64-poll");
+    BOOL plain_framed = probe_requested || width_requested || poll_requested ||
+                        (argc == 2 && !strcmp(argv[1], "--plain-framed"));
     BOOL plain = plain_framed || (argc == 2 && !strcmp(argv[1], "--plain"));
     BOOL opaque_layered = argc == 2 && !strcmp(argv[1], "--weston-opaque-layered");
     BOOL weston = plain || opaque_layered || (argc == 2 && !strcmp(argv[1], "--weston"));
@@ -151,6 +205,7 @@ int main(int argc, char **argv)
     DWORD error;
     int width_exit=0;
     setvbuf(stdout,NULL,_IONBF,0);
+    if (poll_requested && sizeof(void *) != 8) return stage_failed("poll-requires-pe64");
     stage("main");
     stage("create-compatible-dc");
     dc=CreateCompatibleDC(NULL);
@@ -191,6 +246,7 @@ int main(int argc, char **argv)
         if (plain_framed && !AdjustWindowRect(&frame,style,FALSE))
             return stage_failed("plain-framed-adjust-window");
         width_probe_fixture=width_requested;
+        poll_probe_fixture=poll_requested;
         if (width_probe_fixture) width_started=GetTickCount();
         stage("plain-create-window");
         hwnd=CreateWindowExA(0,cls.lpszClassName,"Cask plain opaque control",
@@ -254,6 +310,11 @@ message_loop:
         width_exit=width_message_loop(hwnd);
         KillTimer(hwnd,WIDTH_TIMER);
         width_event("fixture-destroy-begins",width_exit);
+    }
+    else if (poll_probe_fixture)
+    {
+        width_exit=poll_message_loop(hwnd);
+        puts(width_exit ? "PE64_POLL_END status=error" : "PE64_POLL_END status=deadline");
     }
     else while (GetMessageA(&msg,NULL,0,0)>0) DispatchMessageA(&msg);
     DestroyWindow(hwnd);

@@ -3,13 +3,18 @@
 set -euo pipefail
 alpha_started=$SECONDS
 if [[ $# != 3 && $# != 4 ]] && [[ $# != 5 || "$4" != --stock-vs-fork ]]; then
-    echo "usage: $0 INSTALL PE32 LOG_DIR [PE64|--trace-pe32-queue|--stock-vs-fork STOCK_INSTALL]" >&2
+    echo "usage: $0 INSTALL PE32 LOG_DIR [PE64|--trace-pe32-queue|--stock-vs-fork STOCK_INSTALL|--plain-pe64-poll]" >&2
     exit 2
 fi
 install=$(realpath "$1")
 exe=$(realpath "$2")
 logs=$(realpath -m "$3")
 d=$(dirname "$0")
+if [[ $# == 4 && "$4" == --plain-pe64-poll ]]; then
+    # shellcheck source=scripts/ci/wow64-alpha-diagnostic/plain-poll-control.sh
+    source "$d/plain-poll-control.sh"
+    plain_poll_scope || { plain_poll_failure hosted-draft-or-archive-scope; exit 2; }
+fi
 mkdir -p "$logs"
 unverified() { echo "NATIVE_WAYLAND_UNVERIFIED: $*" >&2; exit 2; }
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && -n "${DISPLAY:-}" ]] ||
@@ -280,6 +285,10 @@ if [[ $# == 4 ]]; then
     # Both optional variants share this compositor. No layered fixture runs.
     # shellcheck source=scripts/ci/wow64-alpha-diagnostic/plain-width-control.sh
     source "$d/plain-width-control.sh"
+    if [[ "$4" == --plain-pe64-poll ]]; then
+        plain_poll_measure
+        exit $?
+    fi
     if [[ "$4" == --trace-pe32-queue ]]; then
         # No workflow enables this by default. Use only the verified pinned
         # install with a synthetic PE32 in the isolated hosted draft.
