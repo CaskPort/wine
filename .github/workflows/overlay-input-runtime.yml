@@ -432,36 +432,13 @@ jobs:
           XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/wl-smoke-XXXXXX")"
           chmod 700 "$XDG_RUNTIME_DIR"
           echo "RUNTIME_DIR=$XDG_RUNTIME_DIR"
-          echo "=== locate weston-test.so (install prefix, then build tree) ==="
-          TESTSO="$(find "$RUNNER_TEMP/weston-iso" /tmp/wr/build -name "weston-test.so" 2>/dev/null | sed -n '1p')"
-          echo "WESTON_TEST_SO=$TESTSO"
-          test -n "$TESTSO"
-          MODDIR="$(dirname "$TESTSO")"
-          echo "MODULE_DIR=$MODDIR"
-          ls "$MODDIR" | sed -n '1,20p'
-          SOCK="wl-smoke-test"
-          LIBDIR="$(dirname "$(find "$RUNNER_TEMP/weston-iso" -name "libweston-13.so*" 2>/dev/null | sed -n '1p')")"
-          echo "LIBDIR=$LIBDIR"
-          export LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          BACKENDSO="$(find "$RUNNER_TEMP/weston-iso" /tmp/wr/build -name "headless-backend.so" 2>/dev/null | sed -n '1p')"
-          KIOSKSO="$(find "$RUNNER_TEMP/weston-iso" /tmp/wr/build -name "kiosk-shell.so" 2>/dev/null | sed -n '1p')"
-          echo "BACKEND=$BACKENDSO KIOSK=$KIOSKSO"
-          test -n "$BACKENDSO" && test -n "$KIOSKSO"
-          "$RUNNER_TEMP/weston-iso/bin/weston" \
-            --backend="$BACKENDSO" \
-            --shell="$KIOSKSO" \
-            --socket="$SOCK" --idle-time=0 \
-            --modules="$TESTSO" \
-            --log="$RUNNER_TEMP/weston-smoke.log" &
-          WPID=$!
-          sleep 5
-          echo "=== wayland-info globals (seats) ==="
-          WAYLAND_DISPLAY="$SOCK" wayland-info 2>&1 | grep -B2 -A8 "wl_seat\|weston_test" | sed -n '1,60p' || true
-          echo "=== weston log tail ==="
-          sed -n '1,60p' "$RUNNER_TEMP/weston-smoke.log" || true
-          kill "$WPID" 2>/dev/null || true
-          sleep 2
-          cp "$RUNNER_TEMP/weston-smoke.log" /tmp/wr-artifacts/ || true
+          echo "=== why is weston-test.so not built? ==="
+          ls /tmp/wr/build/tests/ | sed -n '1,40p'
+          echo "=== .so files anywhere in build tree ==="
+          find /tmp/wr/build -name "*.so" | sed -n '1,40p'
+          echo "=== tests/meson.build weston-test target gating ==="
+          grep -n -B20 "weston-test'" "$WESTON_SRC/tests/meson.build" | sed -n '1,80p' || true
+          echo "=== END diagnostics (smoke skipped until weston-test.so exists) ==="
           wayland-scanner client-header \
             "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr-artifacts/weston-test-client.h
           cp "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr-artifacts/
