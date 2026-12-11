@@ -489,7 +489,9 @@ jobs:
           cc -o /tmp/wr/wayland_seat_inject scripts/tests/wayland_seat_inject.c \
             /tmp/wr/weston-test-protocol.c \
             -I scripts/tests $(pkg-config --cflags --libs wayland-client)
-          echo "=== injector built ==="
+          echo "=== bind_test source (double-bind ground truth) ==="
+          grep -n "tsd\|wl_client\|assert" "$WESTON_SRC/tests/weston-test.c" | sed -n '1,30p'
+          sed -n '595,650p' "$WESTON_SRC/tests/weston-test.c"
           SOCK="wl-inj-test"
           gdb --version >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
           # Launch under gdb to capture a backtrace if weston dies early
@@ -510,7 +512,11 @@ jobs:
               > /tmp/wr-artifacts/weston-gdb.log 2>&1 &
             WPID=$!
             sleep 5
-            if WAYLAND_DISPLAY="$SOCK" wayland-info 2>/dev/null | grep -q weston_test; then
+            # Health gate MUST NOT use wayland-info: it binds every global
+            # including weston_test, and the test global supports exactly one
+            # binder per compositor (2nd bind segfaults in bind_test;
+            # run 48877773319 gdb proof). The probe binds wl_seat only.
+            if WAYLAND_DISPLAY="$SOCK" /tmp/wr/wayland_seat_inject probe 2>&1 | tee /tmp/wr-artifacts/probe.log | grep -q "weston_test"; then
               echo "weston healthy on attempt $TRY"
               HEALTHY=1
               break

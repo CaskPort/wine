@@ -61,7 +61,9 @@ static const struct wl_seat_listener seat_listener = {
 static void registry_global(void *data, struct wl_registry *reg, uint32_t id,
                             const char *iface, uint32_t ver)
 {
-    if (strcmp(iface, "weston_test") == 0)
+    int probe_only = *(int *)data;
+    printf("INJECT global: %s v%u id=%u\n", iface, ver, id);
+    if (strcmp(iface, "weston_test") == 0 && !probe_only)
     {
         g_test = wl_registry_bind(reg, id, &weston_test_interface, 1);
         printf("INJECT bound weston_test v1 id=%u\n", id);
@@ -124,7 +126,7 @@ int main(int argc, char **argv)
 
     if (argc < 2)
     {
-        fprintf(stderr, "usage: %s move X Y | click [BTN] | key CODE | keydown CODE | keyup CODE | sleep MS ...\n", argv[0]);
+        fprintf(stderr, "usage: %s probe | move X Y | click [BTN] | key CODE | keydown CODE | keyup CODE | sleep MS ...\n", argv[0]);
         return 2;
     }
     g_display = wl_display_connect(NULL);
@@ -134,12 +136,23 @@ int main(int argc, char **argv)
                 getenv("WAYLAND_DISPLAY") ? getenv("WAYLAND_DISPLAY") : "<unset>");
         return 1;
     }
-    reg = wl_display_get_registry(g_display);
-    wl_registry_add_listener(reg, &registry_listener, NULL);
-    if (wl_display_roundtrip(g_display) < 0 || wl_display_roundtrip(g_display) < 0)
     {
-        fprintf(stderr, "INJECT FATAL: initial roundtrip failed\n");
-        return 1;
+        /* probe: list globals + seat caps, never bind weston_test
+         * (the test global supports exactly one binder per compositor;
+         * anything else — e.g. wayland-info enumeration — poisons it). */
+        int probe_only = (argc == 2 && strcmp(argv[1], "probe") == 0);
+        reg = wl_display_get_registry(g_display);
+        wl_registry_add_listener(reg, &registry_listener, &probe_only);
+        if (wl_display_roundtrip(g_display) < 0 || wl_display_roundtrip(g_display) < 0)
+        {
+            fprintf(stderr, "INJECT FATAL: initial roundtrip failed\n");
+            return 1;
+        }
+        if (probe_only)
+        {
+            printf("INJECT probe done seats=%d\n", g_seat_count);
+            return g_seat_count > 0 ? 0 : 1;
+        }
     }
     if (!g_test)
     {
