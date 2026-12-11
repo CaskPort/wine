@@ -1,54 +1,26 @@
-diff --git a/dlls/dinput/dinput_main.c b/dlls/dinput/dinput_main.c
-index 9e4417169cbaf5c5ed9d9ffacd0cf05127994af9..593d9a83ab071b7511f3831ee56c361887668446 100644
---- a/dlls/dinput/dinput_main.c
-+++ b/dlls/dinput/dinput_main.c
-@@ -515,6 +515,8 @@ void check_dinput_events(void)
-     MsgWaitForMultipleObjectsEx(0, NULL, 0, QS_ALLINPUT, 0);
- }
- 
-+HANDLE steam_overlay_event;
-+
- BOOL WINAPI DllMain( HINSTANCE inst, DWORD reason, void *reserved )
- {
-     TRACE( "inst %p, reason %lu, reserved %p.\n", inst, reason, reserved );
-@@ -523,6 +525,7 @@ BOOL WINAPI DllMain( HINSTANCE inst, DWORD reason, void *reserved )
-     {
-       case DLL_PROCESS_ATTACH:
-         DisableThreadLibraryCalls(inst);
-+        steam_overlay_event = CreateEventA(NULL, TRUE, FALSE, "__wine_steamclient_GameOverlayActivated");
-         DINPUT_instance = inst;
-         register_di_em_win_class();
-         break;
-@@ -530,6 +533,7 @@ BOOL WINAPI DllMain( HINSTANCE inst, DWORD reason, void *reserved )
-         if (reserved) break;
-         hid_joystick_cleanup_devices();
-         unregister_di_em_win_class();
-+        CloseHandle(steam_overlay_event);
-         break;
-     }
-     return TRUE;
-diff --git a/dlls/dinput/dinput_private.h b/dlls/dinput/dinput_private.h
-index 0b0caebfaf1e4c318b6b54cb294f3740b8606801..0484feffd1cd0ab1a9bdb77c3b19fba7cc40eaba 100644
---- a/dlls/dinput/dinput_private.h
-+++ b/dlls/dinput/dinput_private.h
-@@ -46,6 +46,7 @@ struct dinput
- 
- extern const IDirectInput7AVtbl dinput7_a_vtbl;
- extern const IDirectInput8AVtbl dinput8_a_vtbl;
-+extern HANDLE steam_overlay_event;
- 
- extern void dinput_internal_addref( struct dinput *dinput );
- extern void dinput_internal_release( struct dinput *dinput );
 diff --git a/dlls/dinput/joystick_hid.c b/dlls/dinput/joystick_hid.c
 index ef2442208e2f932f4a6695beee0803b158ea59ca..d184af8c45c3e04c8854ef8b4633bca0acb7eacf 100644
 --- a/dlls/dinput/joystick_hid.c
 +++ b/dlls/dinput/joystick_hid.c
-@@ -46,6 +46,9 @@
+@@ -46,6 +46,22 @@
  #include "wine/debug.h"
  #include "wine/hid.h"
  
 +#define VID_LOGITECH 0x046D
 +#define PID_LOGITECH_G920 0xC262
++
++/* Open-only probe, no cached handle: owner death destroys the named object,
++ * so open failure means "owner gone" and must fail open (issue #22). */
++static BOOL steam_overlay_is_active(void)
++{
++    HANDLE event = OpenEventA( SYNCHRONIZE, FALSE, "__wine_steamclient_GameOverlayActivated" );
++    BOOL active;
++
++    if (!event) return FALSE; /* no owner: fail open */
++    active = WaitForSingleObject( event, 0 ) == WAIT_OBJECT_0;
++    CloseHandle( event );
++    return active;
++}
 +
  WINE_DEFAULT_DEBUG_CHANNEL(dinput);
  
@@ -201,7 +173,7 @@ index ef2442208e2f932f4a6695beee0803b158ea59ca..d184af8c45c3e04c8854ef8b4633bca0
  
      ret = GetOverlappedResult( impl->device, &impl->read_ovl, &count, FALSE );
  
-+    if (WaitForSingleObject(steam_overlay_event, 0) == WAIT_OBJECT_0) /* steam overlay is enabled */
++    if (steam_overlay_is_active()) /* steam overlay is enabled */
 +        params.reset_state = TRUE;
 +    else
 +        params.reset_state = FALSE;
@@ -1536,13 +1508,20 @@ index 4a28ec01344e0b4dc53eb25b135ddf3cc27e1f04..4d1f882a94112e568b2623e1eb32bee0
      struct hid_queue *queue;
      LIST_ENTRY completed, *entry;
      KIRQL irql;
-@@ -228,7 +229,10 @@ static void hid_device_queue_input( struct phys_device *pdo, HID_XFER_PACKET *pa
+@@ -228,7 +229,17 @@ static void hid_device_queue_input( struct phys_device *pdo, HID_XFER_PACKET *pa
  
      TRACE( "pdo %p, packet %p\n", pdo, packet );
  
 -    if (IsEqualGUID( pdo->base.class_guid, &GUID_DEVINTERFACE_HID ))
-+    if (WaitForSingleObject(pdo->base.steam_overlay_event, 0) == WAIT_OBJECT_0) /* steam overlay is open */
-+        steam_overlay_open = TRUE;
++    { /* open-only probe, no cached handle: owner death must fail open */
++        HANDLE overlay_event = OpenEventA( SYNCHRONIZE, FALSE, "__wine_steamclient_GameOverlayActivated" );
++        if (overlay_event)
++        {
++            if (WaitForSingleObject( overlay_event, 0 ) == WAIT_OBJECT_0) /* steam overlay is open */
++                steam_overlay_open = TRUE;
++            CloseHandle( overlay_event );
++        }
++    }
 +
 +    if (IsEqualGUID( pdo->base.class_guid, &GUID_DEVINTERFACE_HID ) && !steam_overlay_open)
      {
@@ -1561,27 +1540,16 @@ diff --git a/dlls/hidclass.sys/hid.h b/dlls/hidclass.sys/hid.h
 index c594af5dffd67f56186d545cde5cd7a3894db425..48f1607e945712591dd3f25a0b9ac210f844f7e3 100644
 --- a/dlls/hidclass.sys/hid.h
 +++ b/dlls/hidclass.sys/hid.h
-@@ -44,8 +44,11 @@ struct device
+@@ -44,8 +44,9 @@ struct device
  
      WCHAR device_id[MAX_DEVICE_ID_LEN];
      WCHAR instance_id[MAX_DEVICE_ID_LEN];
 +    WCHAR container_id[MAX_GUID_STRING_LEN];
      const GUID *class_guid;
  
-+    HANDLE steam_overlay_event;
-+
      BOOL is_fdo;
  };
  
-@@ -130,6 +133,8 @@ typedef struct _minidriver
- 
-     PDRIVER_ADD_DEVICE AddDevice;
-     PDRIVER_DISPATCH PNPDispatch;
-+
-+    HANDLE steam_overlay_event;
- } minidriver;
- 
- void call_minidriver( ULONG code, DEVICE_OBJECT *device, void *in_buff, ULONG in_size,
 diff --git a/dlls/hidclass.sys/pnp.c b/dlls/hidclass.sys/pnp.c
 index 81bd3c71111c706b918e09ac75754ae4da029f70..2328d5a92671639cd030ae44b23b065fac9ebc48 100644
 --- a/dlls/hidclass.sys/pnp.c
@@ -1622,14 +1590,12 @@ index 81bd3c71111c706b918e09ac75754ae4da029f70..2328d5a92671639cd030ae44b23b065f
  /* user32 reserves 1 & 2 for winemouse and winekeyboard,
   * keep this in sync with user_private.h */
  #define WINE_MOUSE_HANDLE 1
-@@ -140,6 +169,11 @@ static NTSTATUS WINAPI driver_add_device(DRIVER_OBJECT *driver, DEVICE_OBJECT *b
+@@ -140,6 +169,9 @@ static NTSTATUS WINAPI driver_add_device(DRIVER_OBJECT *driver, DEVICE_OBJECT *b
      swprintf( fdo->base.device_id, ARRAY_SIZE(fdo->base.device_id), L"HID\\%s", wcsrchr( device_id, '\\' ) + 1 );
      wcscpy( fdo->base.instance_id, instance_id );
  
 +    if (get_device_id( bus_pdo, BusQueryContainerID, fdo->base.container_id ))
 +        fdo->base.container_id[0] = 0;
-+
-+    fdo->base.steam_overlay_event = minidriver->steam_overlay_event;
 +
      is_xinput_class = !wcsncmp(device_id, L"WINEXINPUT\\", 7) && wcsstr(device_id, L"&XI_") != NULL;
      if (is_xinput_class) fdo->base.class_guid = &GUID_DEVINTERFACE_WINEXINPUT;
@@ -1642,15 +1608,6 @@ index 81bd3c71111c706b918e09ac75754ae4da029f70..2328d5a92671639cd030ae44b23b065f
          pdo->base.class_guid = fdo->base.class_guid;
  
          pdo->information.VendorID = fdo->attrs.VendorID;
-@@ -262,6 +297,8 @@ static NTSTATUS create_child_pdos( minidriver *minidriver, DEVICE_OBJECT *device
-         pdo->information.Polled = minidriver->minidriver.DevicesArePolled;
-         pdo->information.DescriptorSize = pdo->collection_desc->PreparsedDataLength;
- 
-+        pdo->base.steam_overlay_event = minidriver->steam_overlay_event;
-+
-         page = pdo->collection_desc->UsagePage;
-         usage = pdo->collection_desc->Usage;
-         if (page == HID_USAGE_PAGE_GENERIC && usage == HID_USAGE_GENERIC_MOUSE)
 @@ -436,6 +473,18 @@ static WCHAR *query_instance_id(DEVICE_OBJECT *device)
      return dst;
  }
@@ -1685,24 +1642,6 @@ index 81bd3c71111c706b918e09ac75754ae4da029f70..2328d5a92671639cd030ae44b23b065f
                  break;
              default:
                  WARN("IRP_MN_QUERY_ID type %u, not implemented!\n", type);
-@@ -657,6 +710,8 @@ static void WINAPI driver_unload(DRIVER_OBJECT *driver)
-         if (md->DriverUnload)
-             md->DriverUnload(md->minidriver.DriverObject);
-         list_remove(&md->entry);
-+
-+        CloseHandle(md->steam_overlay_event);
-         free(md);
-     }
- }
-@@ -672,6 +727,8 @@ NTSTATUS WINAPI HidRegisterMinidriver(HID_MINIDRIVER_REGISTRATION *registration)
-     if (!(driver = calloc(1, sizeof(*driver))))
-         return STATUS_NO_MEMORY;
- 
-+    driver->steam_overlay_event = CreateEventA(NULL, TRUE, FALSE, "__wine_steamclient_GameOverlayActivated");
-+
-     driver->DriverUnload = registration->DriverObject->DriverUnload;
-     registration->DriverObject->DriverUnload = driver_unload;
- 
 diff --git a/dlls/mountmgr.sys/mountmgr.c b/dlls/mountmgr.sys/mountmgr.c
 index 762fa3956a1d8cb3d18d561cffe883dc8ce1adcc..3435cd5b4972d43975aa084dbfe5621817c567f9 100644
 --- a/dlls/mountmgr.sys/mountmgr.c
@@ -2281,7 +2220,7 @@ index 21b512763797bacf10def53381013e9a293a30de..3589196dc87690b7a646ef632d54c6c3
      return &Unknown;
  }
  
-@@ -1261,6 +1586,13 @@ static NTSTATUS lnxev_device_create(struct udev_device *dev, int fd, const char
+@@ -1261,7 +1586,17 @@ static NTSTATUS lnxev_device_create(struct udev_device *dev, int fd, const char
      if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(info.key)), info.key) == -1) memset(info.key, 0, sizeof(info.key));
      if (ioctl(fd, EVIOCGBIT(EV_FF, sizeof(info.ff)), info.ff) == -1) memset(info.ff, 0, sizeof(info.ff));
  
@@ -2290,12 +2229,17 @@ index 21b512763797bacf10def53381013e9a293a30de..3589196dc87690b7a646ef632d54c6c3
 +     * the X-Box pad number in a local and only use it for the version spoof.
 +     * desc.interface (PHYS /inputN or USB bInterfaceNumber) is left untouched
 +     * to preserve DX device/interface property semantics. */
++    BOOL steaminput_spoof = FALSE;
 +    { unsigned int steaminput_pad = 0;
-+      if (sscanf(info.name, "Microsoft X-Box 360 pad %u", &steaminput_pad) == 1) desc.version = 0; }
++      if (sscanf(info.name, "Microsoft X-Box 360 pad %u", &steaminput_pad) == 1)
++      { desc.version = 0; steaminput_spoof = TRUE; } }
      if (!desc.vid) desc.vid = info.id.vendor;
      if (!desc.pid) desc.pid = info.id.product;
-     if (!desc.version) desc.version = info.id.version;
-@@ -1268,6 +1600,9 @@ static NTSTATUS lnxev_device_create(struct udev_device *dev, int fd, const char
+-    if (!desc.version) desc.version = info.id.version;
++    /* Guard the writeback so a spoofed 0 survives (issue #27 dead store). */
++    if (!desc.version && !steaminput_spoof) desc.version = info.id.version;
+     if (!desc.manufacturer[0]) memcpy(desc.manufacturer, evdev, sizeof(evdev));
+@@ -1268,6 +1603,9 @@ static NTSTATUS lnxev_device_create(struct udev_device *dev, int fd, const char
      if (!desc.product[0]) ntdll_umbstowcs(info.name, strlen(info.name) + 1, desc.product, ARRAY_SIZE(desc.product));
      if (!desc.serialnumber[0]) ntdll_umbstowcs(info.uniq, strlen(info.uniq) + 1, desc.serialnumber, ARRAY_SIZE(desc.serialnumber));
  
@@ -2657,12 +2601,24 @@ diff --git a/dlls/xinput1_3/main.c b/dlls/xinput1_3/main.c
 index 5b8b74963f7416f854191103960c29648e4c18e2..cb3c026ac16784cd9ffbb9c6659cb7dd3381e1fe 100644
 --- a/dlls/xinput1_3/main.c
 +++ b/dlls/xinput1_3/main.c
-@@ -96,6 +96,7 @@ static struct xinput_controller controllers[XUSER_MAX_COUNT];
+@@ -96,6 +96,19 @@ static struct xinput_controller controllers[XUSER_MAX_COUNT];
  static HMODULE xinput_instance;
  static HANDLE start_event;
  static HANDLE update_event;
-+static HANDLE steam_overlay_event;
  
++/* Open-only probe, no cached handle: owner death destroys the named object,
++ * so open failure means "owner gone" and must fail open (issue #22). */
++static BOOL steam_overlay_is_active(void)
++{
++    HANDLE event = OpenEventA( SYNCHRONIZE, FALSE, "__wine_steamclient_GameOverlayActivated" );
++    BOOL active;
++
++    if (!event) return FALSE; /* no owner: fail open */
++    active = WaitForSingleObject( event, 0 ) == WAIT_OBJECT_0;
++    CloseHandle( event );
++    return active;
++}
++
  static HKEY deviface_key;
  static HANDLE key_changed_event;
 @@ -198,7 +199,6 @@ static void check_waveform_caps(struct xinput_controller *controller, HANDLE dev
@@ -2859,20 +2815,11 @@ index 5b8b74963f7416f854191103960c29648e4c18e2..cb3c026ac16784cd9ffbb9c6659cb7dd
  static LONG sign_extend(ULONG value, const HIDP_VALUE_CAPS *caps)
  {
      UINT sign = 1 << (caps->BitSize - 1);
-@@ -800,6 +789,8 @@ static BOOL WINAPI start_update_thread_once( INIT_ONCE *once, void *param, void
-     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, (void*)hid_update_thread_proc, &module))
-         WARN("Failed to increase module's reference count, error: %lu\n", GetLastError());
- 
-+    steam_overlay_event = CreateEventA(NULL, TRUE, FALSE, "__wine_steamclient_GameOverlayActivated");
-+
-     start_event = CreateEventA(NULL, FALSE, FALSE, NULL);
-     if (!start_event) ERR("failed to create start event, error %lu\n", GetLastError());
- 
 @@ -876,6 +867,8 @@ DWORD WINAPI DECLSPEC_HOTPATCH XInputSetState(DWORD index, XINPUT_VIBRATION *vib
      if (!controllers[index].device) update_controller_list();
      if (!controllers[index].device)
          ret = ERROR_DEVICE_NOT_CONNECTED;
-+    else if (WaitForSingleObject(steam_overlay_event, 0) == WAIT_OBJECT_0)
++    else if (steam_overlay_is_active())
 +        ret = ERROR_SUCCESS;
      else
          ret = HID_set_state(&controllers[index], vibration);
@@ -2892,7 +2839,7 @@ index 5b8b74963f7416f854191103960c29648e4c18e2..cb3c026ac16784cd9ffbb9c6659cb7dd
      LeaveCriticalSection(&xinput_cs);
  
 +done:
-+    if (ret == ERROR_SUCCESS && WaitForSingleObject(steam_overlay_event, 0) == WAIT_OBJECT_0)
++    if (ret == ERROR_SUCCESS && steam_overlay_is_active())
 +        memset(state, 0, sizeof(*state));
      return ret;
  }

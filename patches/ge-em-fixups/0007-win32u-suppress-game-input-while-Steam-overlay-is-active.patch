@@ -11,6 +11,16 @@ input through the same event.
 Injected input remains available so lsteamclient can release activation keys
 without leaving game-side keyboard state stuck.
 
+Owner liveness (issue #22): the event is probed with open-only NtOpenEvent on
+every check and the handle is closed immediately. No handle is cached, so an
+overlay owner crash destroys the named object and the next probe fails open
+instead of pinning a stale signaled state. A signaled stretch longer than
+WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS (default 300000) also fails open as a
+safety valve; injected input still always passes through.
+
+Non-owned manual-reset event input discard is DIVERGED-by-policy (per #33),
+not origin-faithful.
+
 The bridge temporarily hides Wine's hardware cursor while rendering Steam's
 cursor as a movable subsurface. Cache the exact cursor last applied by Wine's
 driver and export a generic replay helper so the bridge can restore custom and
@@ -68,51 +78,94 @@ compositor focus cycle.
  }
 --- a/dlls/win32u/message.c
 +++ b/dlls/win32u/message.c
-@@ -45,6 +45,49 @@ WINE_DECLARE_DEBUG_CHANNEL(relay);
+@@ -45,6 +45,92 @@ WINE_DECLARE_DEBUG_CHANNEL(relay);
  #define QS_HARDWARE     0x40000000
  #define QS_INTERNAL     (QS_DRIVER | QS_HARDWARE)
  
-+static pthread_once_t steam_overlay_event_once = PTHREAD_ONCE_INIT;
-+static HANDLE steam_overlay_event;
++static pthread_once_t steam_overlay_gate_once = PTHREAD_ONCE_INIT;
++static int steam_overlay_layer_enabled;
++/* NtGetTickCount base of the current signaled stretch, 0 = currently clear.
++ * Plain DWORD: aligned 32-bit access is atomic on all Wine targets and a
++ * torn read here only shifts the safety-valve deadline by a hair. */
++static DWORD steam_overlay_signaled_since;
 +
-+static void init_steam_overlay_event(void)
++static void init_steam_overlay_gate(void)
++{
++    const char *env;
++
++    if (!(env = getenv( "WINE_WAYLAND_STEAM_OVERLAY_LAYER" )) || !atoi( env )) return;
++    if ((env = getenv( "DISABLE_WINE_WAYLAND_STEAM_OVERLAY_LAYER" )) && atoi( env )) return;
++    steam_overlay_layer_enabled = 1;
++}
++
++/* Open-only probe: never create the event and never cache a handle. The named
++ * object lives only while its Steam overlay owner holds it open, so an open
++ * failure means "owner gone" and must fail open. A cached handle would pin a
++ * stale signaled object forever (issue #22). */
++static BOOL steam_overlay_event_is_signaled(void)
 +{
 +    OBJECT_ATTRIBUTES attributes;
 +    UNICODE_STRING name;
 +    WCHAR buffer[MAX_PATH];
 +    char path[MAX_PATH];
-+    const char *env;
 +    int length;
-+
-+    if (!(env = getenv( "WINE_WAYLAND_STEAM_OVERLAY_LAYER" )) || !atoi( env )) return;
-+    if ((env = getenv( "DISABLE_WINE_WAYLAND_STEAM_OVERLAY_LAYER" )) && atoi( env )) return;
++    HANDLE event;
++    LARGE_INTEGER timeout = {0};
++    BOOL signaled;
 +
 +    length = snprintf( path, sizeof(path),
 +                       "\\Sessions\\%u\\BaseNamedObjects\\__wine_steamclient_GameOverlayActivated",
 +                       (unsigned int)NtCurrentTeb()->Peb->SessionId );
 +    if (length < 0 || (size_t)length >= sizeof(path) ||
-+        (size_t)length >= ARRAY_SIZE(buffer)) return;
++        (size_t)length >= ARRAY_SIZE(buffer)) return FALSE;
 +
 +    ascii_to_unicode( buffer, path, length + 1 );
 +    name.Buffer = buffer;
 +    name.Length = length * sizeof(WCHAR);
 +    name.MaximumLength = (length + 1) * sizeof(WCHAR);
-+    InitializeObjectAttributes( &attributes, &name,
-+                                OBJ_CASE_INSENSITIVE | OBJ_OPENIF, 0, NULL );
-+    NtCreateEvent( &steam_overlay_event, EVENT_ALL_ACCESS, &attributes,
-+                   NotificationEvent, FALSE );
++    InitializeObjectAttributes( &attributes, &name, OBJ_CASE_INSENSITIVE, 0, NULL );
++    if (NtOpenEvent( &event, SYNCHRONIZE, &attributes ) != STATUS_SUCCESS)
++        return FALSE; /* no owner, no suppress: fail open */
++    signaled = NtWaitForSingleObject( event, FALSE, &timeout ) == STATUS_WAIT_0;
++    NtClose( event );
++    return signaled;
++}
++
++/* Safety valve only (owner liveness above is the main path): cap how long one
++ * signaled stretch may suppress input. Covers "owner alive but stuck
++ * signaled". Tunable for tests via WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS. */
++static DWORD steam_overlay_max_suppress_ms(void)
++{
++    const char *env = getenv( "WINE_STEAM_OVERLAY_MAX_SUPPRESS_MS" );
++    int ms = env ? atoi( env ) : 300000;
++
++    if (ms < 1000) ms = 1000;
++    return (DWORD)ms;
 +}
 +
 +static BOOL steam_overlay_suppresses_hardware_input(UINT flags, const INPUT *input)
 +{
-+    LARGE_INTEGER timeout = {0};
++    DWORD now, elapsed, max_ms;
++    BOOL over;
 +
 +    if (flags & SEND_HWMSG_INJECTED) return FALSE;
 +    if (input->type != INPUT_KEYBOARD && input->type != INPUT_MOUSE) return FALSE;
 +
-+    pthread_once( &steam_overlay_event_once, init_steam_overlay_event );
-+    return steam_overlay_event &&
-+           NtWaitForSingleObject( steam_overlay_event, FALSE, &timeout ) == STATUS_WAIT_0;
++    pthread_once( &steam_overlay_gate_once, init_steam_overlay_gate );
++    if (!steam_overlay_layer_enabled) return FALSE;
++    if (!steam_overlay_event_is_signaled())
++    {
++        steam_overlay_signaled_since = 0;
++        return FALSE;
++    }
++
++    max_ms = steam_overlay_max_suppress_ms();
++    now = NtGetTickCount();
++    if (!steam_overlay_signaled_since) steam_overlay_signaled_since = now;
++    elapsed = now - steam_overlay_signaled_since;
++    over = elapsed > max_ms;
++    if (over) steam_overlay_signaled_since = 0;
++    return !over;
 +}
 +
  static const struct _KUSER_SHARED_DATA *user_shared_data = (struct _KUSER_SHARED_DATA *)0x7ffe0000;
