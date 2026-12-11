@@ -374,8 +374,13 @@ jobs:
         run: |
           set -euo pipefail
           sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources || true
-          sudo apt-get update
-          sudo apt-get build-dep -y weston
+          # apt mirrors flake (404 churn) — retry update+build-dep 3x
+          OK=0
+          for TRY in 1 2 3; do
+            if sudo apt-get update && sudo apt-get build-dep -y weston; then OK=1; break; fi
+            sleep 15
+          done
+          [ "$OK" = 1 ] || { echo "FATAL: build-dep failed 3x"; exit 1; }
           sudo apt-get install -y --no-install-recommends \
             meson ninja-build wayland-utils libwayland-dev
           meson --version
