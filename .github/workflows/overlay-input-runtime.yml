@@ -500,10 +500,10 @@ jobs:
             --log="$RUNNER_TEMP/weston-inj.log" &
           WPID=$!
           sleep 5
-          echo "=== drive: move + click + key_30(A) ==="
-          WAYLAND_DISPLAY="$SOCK" /tmp/wr/wayland_seat_inject \
+          echo "=== drive: move + click + key_30(A) with protocol trace ==="
+          WAYLAND_DEBUG=1 WAYLAND_DISPLAY="$SOCK" /tmp/wr/wayland_seat_inject \
             move 320 240 sleep 300 click sleep 300 key 30 \
-            > /tmp/wr-artifacts/injector-proof.log 2>&1
+            > /tmp/wr-artifacts/injector-proof.log 2> /tmp/wr-artifacts/injector-trace.log
           echo "injector rc=$?"
           cat /tmp/wr-artifacts/injector-proof.log
           kill "$WPID" 2>/dev/null || true
