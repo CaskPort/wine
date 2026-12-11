@@ -482,9 +482,12 @@ jobs:
           export LD_LIBRARY_PATH="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu:/tmp/wr/build/libweston${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           wayland-scanner client-header \
             "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr/weston-test-client-protocol.h
+          wayland-scanner private-code \
+            "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr/weston-test-protocol.c
           cp /tmp/wr/weston-test-client-protocol.h scripts/tests/
           # shellcheck disable=SC2046 # pkg-config splitting intended
           cc -o /tmp/wr/wayland_seat_inject scripts/tests/wayland_seat_inject.c \
+            /tmp/wr/weston-test-protocol.c \
             -I scripts/tests $(pkg-config --cflags --libs wayland-client)
           echo "=== injector built ==="
           SOCK="wl-inj-test"
