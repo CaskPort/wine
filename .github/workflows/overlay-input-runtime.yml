@@ -432,15 +432,26 @@ jobs:
           XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/wl-smoke-XXXXXX")"
           chmod 700 "$XDG_RUNTIME_DIR"
           echo "RUNTIME_DIR=$XDG_RUNTIME_DIR"
-          MODDIR="$(dirname "$(find "$RUNNER_TEMP/weston-iso" -name "weston-test.so" | sed -n '1p')")"
+          echo "=== locate weston-test.so (install prefix, then build tree) ==="
+          TESTSO="$(find "$RUNNER_TEMP/weston-iso" /tmp/wr/build -name "weston-test.so" 2>/dev/null | sed -n '1p')"
+          echo "WESTON_TEST_SO=$TESTSO"
+          test -n "$TESTSO"
+          MODDIR="$(dirname "$TESTSO")"
           echo "MODULE_DIR=$MODDIR"
           ls "$MODDIR" | sed -n '1,20p'
           SOCK="wl-smoke-test"
+          LIBDIR="$(dirname "$(find "$RUNNER_TEMP/weston-iso" -name "libweston-13.so*" 2>/dev/null | sed -n '1p')")"
+          echo "LIBDIR=$LIBDIR"
+          export LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          BACKENDSO="$(find "$RUNNER_TEMP/weston-iso" /tmp/wr/build -name "headless-backend.so" 2>/dev/null | sed -n '1p')"
+          KIOSKSO="$(find "$RUNNER_TEMP/weston-iso" /tmp/wr/build -name "kiosk-shell.so" 2>/dev/null | sed -n '1p')"
+          echo "BACKEND=$BACKENDSO KIOSK=$KIOSKSO"
+          test -n "$BACKENDSO" && test -n "$KIOSKSO"
           "$RUNNER_TEMP/weston-iso/bin/weston" \
-            --backend=headless-backend.so \
-            --shell=kiosk-shell.so \
+            --backend="$BACKENDSO" \
+            --shell="$KIOSKSO" \
             --socket="$SOCK" --idle-time=0 \
-            --modules="$MODDIR/weston-test.so" \
+            --modules="$TESTSO" \
             --log="$RUNNER_TEMP/weston-smoke.log" &
           WPID=$!
           sleep 5
