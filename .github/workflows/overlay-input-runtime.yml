@@ -463,6 +463,51 @@ jobs:
             "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr-artifacts/weston-test-client.h
           cp "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr-artifacts/
 
+      - name: Checkout injector source (sparse)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          sparse-checkout: |
+            scripts/tests/wayland_seat_inject.c
+          sparse-checkout-cone-mode: false
+
+      - name: Compile + drive seat injector (no Wine yet)
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR
+          XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/wl-inj-XXXXXX")"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu:/tmp/wr/build/libweston${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          wayland-scanner client-header \
+            "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr/weston-test-client-protocol.h
+          cp /tmp/wr/weston-test-client-protocol.h scripts/tests/
+          # shellcheck disable=SC2046 # pkg-config splitting intended
+          cc -o /tmp/wr/wayland_seat_inject scripts/tests/wayland_seat_inject.c \
+            -I scripts/tests $(pkg-config --cflags --libs wayland-client)
+          echo "=== injector built ==="
+          SOCK="wl-inj-test"
+          "$RUNNER_TEMP/weston-iso/bin/weston" \
+            --backend=headless-backend.so \
+            --shell=kiosk-shell.so \
+            --width=640 --height=480 \
+            --socket="$SOCK" --idle-time=0 \
+            --modules=test-plugin.so \
+            --log="$RUNNER_TEMP/weston-inj.log" &
+          WPID=$!
+          sleep 5
+          echo "=== drive: move + click + key_30(A) ==="
+          WAYLAND_DISPLAY="$SOCK" /tmp/wr/wayland_seat_inject \
+            move 320 240 sleep 300 click sleep 300 key 30 \
+            > /tmp/wr-artifacts/injector-proof.log 2>&1
+          echo "injector rc=$?"
+          cat /tmp/wr-artifacts/injector-proof.log
+          kill "$WPID" 2>/dev/null || true
+          sleep 2
+          cp "$RUNNER_TEMP/weston-inj.log" /tmp/wr-artifacts/ || true
+          grep -E "INJECT (bound|seat|move|click|key|done)" /tmp/wr-artifacts/injector-proof.log
+
       - name: Upload recon evidence
         if: always()
         uses: actions/upload-artifact@v4
