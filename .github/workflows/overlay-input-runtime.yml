@@ -502,14 +502,12 @@ jobs:
           grep -rn "set_test_data" "$WESTON_SRC/libweston/" | head -10 || true
           echo "=== destroy_test full ==="
           sed -n '300,340p' "$WESTON_SRC/tests/weston-test.c"
-          echo "=== get/set_test_data impl (libweston) ==="
-          grep -rn "test_data" "$WESTON_SRC/libweston/compositor.c" | head || true
-          grep -rn "set_test_data" "$WESTON_SRC/tests/" "$WESTON_SRC/compositor/" 2>/dev/null | head || true
-          echo "=== get_test_data body (lazy alloc?) ==="
-          grep -rn -A10 "get_test_data(struct weston_compositor" "$WESTON_SRC/libweston/" | head -25 || true
-          grep -rn "testsuite_data_create\|test_data =" "$WESTON_SRC/tests/" "$WESTON_SRC/libweston/" | head || true
-          echo "=== wet_module_init tail (test_data setup?) ==="
-          sed -n '740,830p' "$WESTON_SRC/tests/weston-test.c"
+          echo "=== seat inject API (libweston public header) ==="
+          grep -n -B2 -A6 "notify_motion(struct\|notify_button(struct\|notify_key(struct" "$WESTON_SRC/include/libweston/libweston.h" | head -60 || true
+          grep -rn -B3 -A12 "struct weston_pointer_motion_event {" "$WESTON_SRC/include/" | head -30 || true
+          grep -n -B2 -A4 "weston_seat_init_pointer\|weston_seat_init_keyboard\|weston_seat_init_touch\|weston_seat_init(" "$WESTON_SRC/include/libweston/libweston.h" | head -50 || true
+          echo "=== weston-test.c drive call shapes ==="
+          sed -n '380,480p' "$WESTON_SRC/tests/weston-test.c"
           SOCK="wl-inj-test"
           gdb --version >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
           # Launch under gdb to capture a backtrace if weston dies early
