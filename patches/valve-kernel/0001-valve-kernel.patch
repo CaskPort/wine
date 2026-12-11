@@ -652,58 +652,6 @@ index 5486b58f257..76a4ee723a3 100644
      if (len < 0 || (len && !buffer))
      {
          SetLastError( ERROR_INVALID_PARAMETER );
-@@ -7560,6 +7575,25 @@ BOOL WINAPI DECLSPEC_HOTPATCH SystemTimeToTzSpecificLocalTimeEx( const DYNAMIC_T
- }
- 
- 
-+/***********************************************************************
-+ *	SystemTimeToTzSpecificLocalTimeEx   (kernelbase.@)
-+ */
-+BOOL WINAPI DECLSPEC_HOTPATCH SystemTimeToTzSpecificLocalTimeEx( const DYNAMIC_TIME_ZONE_INFORMATION *info,
-+                                                                 const SYSTEMTIME *system,
-+                                                                 SYSTEMTIME *local )
-+{
-+    TIME_ZONE_INFORMATION tzinfo;
-+
-+    if (!system || !local)
-+    {
-+        SetLastError( ERROR_INVALID_PARAMETER );
-+        return FALSE;
-+    }
-+    if (!GetTimeZoneInformationForYear( system->wYear, (DYNAMIC_TIME_ZONE_INFORMATION *)info, &tzinfo )) return FALSE;
-+    return SystemTimeToTzSpecificLocalTime( &tzinfo, system, local );
-+}
-+
-+
- /***********************************************************************
-  *	TzSpecificLocalTimeToSystemTime   (kernelbase.@)
-  */
-@@ -7620,6 +7654,25 @@ BOOL WINAPI DECLSPEC_HOTPATCH TzSpecificLocalTimeToSystemTimeEx( const DYNAMIC_T
- }
- 
- 
-+/***********************************************************************
-+ *	TzSpecificLocalTimeToSystemTimeEx   (kernelbase.@)
-+ */
-+BOOL WINAPI DECLSPEC_HOTPATCH TzSpecificLocalTimeToSystemTimeEx( const DYNAMIC_TIME_ZONE_INFORMATION *info,
-+                                                                 const SYSTEMTIME *local,
-+                                                                 SYSTEMTIME *system )
-+{
-+    TIME_ZONE_INFORMATION tzinfo;
-+
-+    if (!local || !system)
-+    {
-+        SetLastError( ERROR_INVALID_PARAMETER );
-+        return FALSE;
-+    }
-+    if (!GetTimeZoneInformationForYear( local->wYear, (DYNAMIC_TIME_ZONE_INFORMATION *)info, &tzinfo )) return FALSE;
-+    return TzSpecificLocalTimeToSystemTime( &tzinfo, local, system );
-+}
-+
-+
- /***********************************************************************
-  *	VerLanguageNameA   (kernelbase.@)
-  */
 diff --git a/dlls/kernelbase/memory.c b/dlls/kernelbase/memory.c
 index 2ce2dcad30e..97e6bf5c2b2 100644
 --- a/dlls/kernelbase/memory.c
@@ -4419,7 +4367,7 @@ new file mode 100644
 index 00000000000..25d41cac793
 --- /dev/null
 +++ b/dlls/ntdll/unix/fsync.c
-@@ -0,0 +1,1238 @@
+@@ -0,0 +0,1238 @@
 +/*
 + * futex-based synchronization objects
 + *
@@ -5663,7 +5611,7 @@ new file mode 100644
 index 00000000000..3dfdd91b74e
 --- /dev/null
 +++ b/dlls/ntdll/unix/fsync.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +0,47 @@
 +/*
 + * futex-based synchronization objects
 + *
@@ -6499,7 +6447,7 @@ new file mode 100644
 index 00000000000..6d06793512b
 --- /dev/null
 +++ b/dlls/ntdll/unix/ntsync_tmp.h
-@@ -0,0 +1,59 @@
+@@ -0,0 +0,59 @@
 +/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
 +/*
 + * Kernel support for NT synchronization primitive emulation
@@ -8825,7 +8773,7 @@ new file mode 100644
 index 00000000000..d9f7a286c58
 --- /dev/null
 +++ b/dlls/ntdll/unix/uffd_tmp_defs.h
-@@ -0,0 +1,77 @@
+@@ -0,0 +0,77 @@
 +#ifndef __UFFD_TMP_DEFS__
 +#define __UFFD_TMP_DEFS__
 +
