@@ -476,7 +476,7 @@ jobs:
             scripts/tests/wayland_seat_inject.c
           sparse-checkout-cone-mode: false
 
-      - name: Compile + drive seat injector (no Wine yet)
+      - name: Dump seat-drive module API (source only)
         shell: bash
         timeout-minutes: 10
         run: |
@@ -502,68 +502,47 @@ jobs:
           grep -rn "set_test_data" "$WESTON_SRC/libweston/" | head -10 || true
           echo "=== destroy_test full ==="
           sed -n '300,340p' "$WESTON_SRC/tests/weston-test.c"
-          echo "=== seat-drive module API recon (decls anywhere + libweston exports) ==="
-          grep -rn "notify_motion\|notify_button\|notify_key" "$WESTON_SRC/include/" | head -20 || true
-          echo "--- seat init decls (public or private header) ---"
-          grep -rn "weston_seat_init_pointer\|weston_seat_init_keyboard\|weston_seat_init(" "$WESTON_SRC/include/" "$WESTON_SRC/libweston/" --include="*.h" | head -20 || true
-          echo "--- focus/pick decls ---"
-          grep -rn "weston_surface_activate\|weston_compositor_pick_view\|weston_seat_set_keyboard_focus" "$WESTON_SRC/include/" | head -20 || true
-          echo "--- exports in built libweston-13 ---"
-          nm -D /tmp/wr/build/libweston/libweston-13.so.0 2>/dev/null | grep -E " (notify_motion|notify_button|notify_key|notify_axis|weston_seat_init|weston_surface_activate|weston_compositor_pick_view|weston_seat_set_keyboard_focus)$" | head -20 || true
-          echo "--- weston-test.c includes + tests include dirs ---"
-          grep -n "#include" "$WESTON_SRC/tests/weston-test.c" | head -30 || true
-          grep -n -A15 "test-plugin\|test_plugin" "$WESTON_SRC/tests/meson.build" | head -40 || true
-          echo "--- module entry signature ---"
-          grep -n -B2 -A10 "wet_module_init" "$WESTON_SRC/tests/weston-test.c" | head -30 || true
-          echo "=== weston-test.c drive call shapes (already proven, keep) ==="
-          sed -n '380,480p' "$WESTON_SRC/tests/weston-test.c" | head -5
-          SOCK="wl-inj-test"
-          gdb --version >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
-          # Launch under gdb to capture a backtrace if weston dies early
-          # (run 48876077043: inj instance segfaulted with no log).
-          # Foreground-timeout would block the drive, so gdb runs in
-          # background; a wayland-info health probe (not kill -0, which
-          # also succeeds for zombies) gates the drive, with 3 attempts.
-          HEALTHY=0
-          for TRY in 1 2 3; do
-            echo "--- launch attempt $TRY ---"
-            gdb --batch -ex run -ex bt -ex quit \
-              --args "$RUNNER_TEMP/weston-iso/bin/weston" \
-              --backend=headless-backend.so \
-              --shell=kiosk-shell.so \
-              --socket="$SOCK" --idle-time=0 \
-              --modules=test-plugin.so \
-              --log="$RUNNER_TEMP/weston-inj.log" \
-              > /tmp/wr-artifacts/weston-gdb.log 2>&1 &
-            WPID=$!
-            sleep 5
-            # Health gate MUST NOT use wayland-info: it binds every global
-            # including weston_test, and the test global supports exactly one
-            # binder per compositor (2nd bind segfaults in bind_test;
-            # run 48877773319 gdb proof). The probe binds wl_seat only.
-            if WAYLAND_DISPLAY="$SOCK" /tmp/wr/wayland_seat_inject probe 2>&1 | tee /tmp/wr-artifacts/probe.log | grep -q "weston_test"; then
-              echo "weston healthy on attempt $TRY"
-              HEALTHY=1
-              break
-            fi
-            echo "attempt $TRY not healthy; gdb tail:"
-            tail -5 /tmp/wr-artifacts/weston-gdb.log || true
-            kill -9 "$WPID" 2>/dev/null || true
-            pkill -9 -f 'weston-iso/bin/weston' 2>/dev/null || true
-            sleep 2
-          done
-          if [ "$HEALTHY" != 1 ]; then echo "FATAL: weston never healthy"; exit 1; fi
-          echo "=== drive: move + click + key_30(A) with protocol trace ==="
-          WAYLAND_DEBUG=1 WAYLAND_DISPLAY="$SOCK" /tmp/wr/wayland_seat_inject \
-            move 320 240 sleep 300 click sleep 300 key 30 \
-            > /tmp/wr-artifacts/injector-proof.log 2> /tmp/wr-artifacts/injector-trace.log
-          echo "injector rc=$?"
-          cat /tmp/wr-artifacts/injector-proof.log
-          kill "$WPID" 2>/dev/null || true
-          pkill -9 -f 'weston-iso/bin/weston' 2>/dev/null || true
-          sleep 2
-          cp "$RUNNER_TEMP/weston-inj.log" /tmp/wr-artifacts/ || true
-          grep -E "INJECT (bound|seat|move|click|key|done)" /tmp/wr-artifacts/injector-proof.log
+          # seat-drive module API recon v4 (weston_test protocol is STRUCTURALLY
+          # DEAD: bind_test asserts !tsd->wl_client, but plain weston passes
+          # test_data=NULL -> SIGSEGV on first bind, gdb-proven run 48887433345.
+          # Pivot: own module creating its own seat + in-process notify_* drive.
+          # This step dumps every signature/shape needed to write
+          # scripts/tests/seat_drive.c. Source-only, no compositor launch.
+          OUT=/tmp/wr-artifacts/seat-drive-api.txt
+          {
+          echo "=== 1. notify_* definitions (exact signatures) ==="
+          grep -rn -A12 "^notify_motion\|^notify_button\|^notify_key\|^notify_axis\|^notify_pointer_frame" "$WESTON_SRC/libweston/" --include="*.c" | head -100 || true
+          echo "=== 2. notify_* decls (any header) ==="
+          grep -rn "notify_motion\|notify_button\|notify_key\|notify_axis\|notify_pointer_frame" "$WESTON_SRC/" --include="*.h" | head -20 || true
+          echo "=== 3. event structs ==="
+          grep -rn -A16 "struct weston_pointer_motion_event {\|struct weston_pointer_button_event {\|struct weston_keyboard_key_event {" "$WESTON_SRC/include/" "$WESTON_SRC/libweston/" --include="*.h" | head -80 || true
+          echo "=== 4. notify callers in weston-test.c ==="
+          grep -n "notify_motion\|notify_button\|notify_key\|notify_axis\|notify_pointer_frame" "$WESTON_SRC/tests/weston-test.c" || true
+          echo "=== 5. weston-test.c full drive region ==="
+          wc -l "$WESTON_SRC/tests/weston-test.c"
+          sed -n '340,600p' "$WESTON_SRC/tests/weston-test.c"
+          echo "=== 6. seat creation (test-seat) ==="
+          grep -rn "test-seat" "$WESTON_SRC/tests/" "$WESTON_SRC/libweston/" | head || true
+          echo "=== 7. weston_seat_init* full signatures ==="
+          grep -n -B4 -A8 "weston_seat_init\b\|weston_seat_init_pointer\|weston_seat_init_keyboard" "$WESTON_SRC/libweston/libweston-internal.h" | head -60 || true
+          echo "=== 8. focus/pick full signatures ==="
+          grep -n -B2 -A8 "weston_seat_set_keyboard_focus\|weston_compositor_pick_view\|weston_surface_activate" "$WESTON_SRC/include/libweston/libweston.h" | head -60 || true
+          echo "=== 9. STATE_UPDATE enum ==="
+          grep -rn -B3 -A10 "STATE_UPDATE_AUTOMATIC" "$WESTON_SRC/include/" | head -40 || true
+          echo "=== 10. module entry + argv plumbing ==="
+          grep -n -B4 -A16 "^wet_module_init" "$WESTON_SRC/tests/weston-test.c" | head -40 || true
+          grep -n "wet_module_init" "$WESTON_SRC/compositor/main.c" | head -20 || true
+          echo "=== 11. seat_list accessor ==="
+          grep -n "seat_list" "$WESTON_SRC/include/libweston/libweston.h" | head -10 || true
+          echo "=== 12. timer API for delayed drive ==="
+          grep -rn "wl_event_loop_add_timer" "$WESTON_SRC/include/" | head -5 || true
+          grep -n "get_time\|timespec" "$WESTON_SRC/tests/weston-test.c" | head -10 || true
+          echo "=== 13. exact module compile+link commands ==="
+          ninja -C /tmp/wr/build -t commands tests/test-plugin.so 2>/dev/null | tail -4 || true
+          echo "=== 14. installed libweston layout ==="
+          find "$RUNNER_TEMP/weston-iso" -name "libweston*" | head || true
+          ls "$RUNNER_TEMP/weston-iso/include" 2>/dev/null || true
+          } | tee "$OUT"
 
       - name: Upload recon evidence
         if: always()
