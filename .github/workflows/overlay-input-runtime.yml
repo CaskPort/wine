@@ -497,6 +497,11 @@ jobs:
           grep -rn "set_test_data" "$WESTON_SRC/libweston/" | head -10
           echo "=== destroy_test full ==="
           sed -n '300,340p' "$WESTON_SRC/tests/weston-test.c"
+          echo "=== get/set_test_data impl (libweston) ==="
+          grep -rn "test_data" "$WESTON_SRC/libweston/compositor.c" | head
+          grep -rn "set_test_data" "$WESTON_SRC/tests/" "$WESTON_SRC/compositor/" 2>/dev/null | head
+          echo "=== wet_module_init tail (test_data setup?) ==="
+          sed -n '740,830p' "$WESTON_SRC/tests/weston-test.c"
           SOCK="wl-inj-test"
           gdb --version >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
           # Launch under gdb to capture a backtrace if weston dies early
