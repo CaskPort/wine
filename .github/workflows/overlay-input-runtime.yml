@@ -492,6 +492,11 @@ jobs:
           echo "=== bind_test source (double-bind ground truth) ==="
           grep -n "tsd\|wl_client\|assert" "$WESTON_SRC/tests/weston-test.c" | sed -n '1,30p'
           sed -n '595,650p' "$WESTON_SRC/tests/weston-test.c"
+          echo "=== who sets test_data? (tsd NULL suspect) ==="
+          grep -n "set_test_data\|get_test_data\|test_data" "$WESTON_SRC/tests/weston-test.c" | head -20
+          grep -rn "set_test_data" "$WESTON_SRC/libweston/" | head -10
+          echo "=== destroy_test full ==="
+          sed -n '300,340p' "$WESTON_SRC/tests/weston-test.c"
           SOCK="wl-inj-test"
           gdb --version >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
           # Launch under gdb to capture a backtrace if weston dies early
