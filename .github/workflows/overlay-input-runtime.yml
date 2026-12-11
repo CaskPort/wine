@@ -337,15 +337,15 @@ jobs:
           name: overlay-wayland-probe
           path: ${{ runner.temp }}/wayland-probe.log
 
-  # TEMPORARY recon for t_5f76d60f (deleted once the real harness lands):
-  # fetch weston 13.0.0 source on a hosted runner and dump the private
-  # weston-test protocol + seat/device semantics. No Wine build, no test
-  # run. Local-only note: never build weston on a dev PC; hosted only.
+  # TEMPORARY recon for t_5f76d60f (deleted once the real harness lands).
+  # v3: build weston 13.0.0 minimal-hosted, dump launch facts (help/ini/
+  # options/seat wiring) + headless smoke (module loads, seat announced).
+  # No Wine build. Local-only note: never build weston on a dev PC.
   wayland-seat-recon:
     name: weston-test protocol recon
     if: github.event_name == 'workflow_dispatch' && inputs.job == 'recon'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Fetch weston 13.0.0 source (fallbacks)
         shell: bash
@@ -357,67 +357,102 @@ jobs:
               -o weston.tar.xz; then
             echo "SOURCE_VIA=freedesktop-releases" | tee /tmp/wr/source-via.txt
             tar -xf weston.tar.xz
-          elif curl -fsSL --retry 3 --max-time 180 \
-              https://gitlab.freedesktop.org/wayland/weston/-/archive/13.0.0/weston-13.0.0.tar.gz \
-              -o weston.tar.gz; then
-            echo "SOURCE_VIA=gitlab-archive" | tee /tmp/wr/source-via.txt
-            tar -xf weston.tar.gz
           else
-            echo "SOURCE_VIA=apt-source-fallback" | tee /tmp/wr/source-via.txt
-            sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources || true
-            sudo apt-get update
-            apt-get source weston
+            echo "SOURCE_VIA=gitlab-archive" | tee /tmp/wr/source-via.txt
+            curl -fsSL --retry 3 --max-time 180 \
+              https://gitlab.freedesktop.org/wayland/weston/-/archive/13.0.0/weston-13.0.0.tar.gz \
+              -o weston.tar.gz
+            tar -xf weston.tar.gz
           fi
           SRC="$(echo /tmp/wr/weston-*/ | tr ' ' '\n' | sed -n '1p')"
           echo "WESTON_SRC=$SRC" >> "$GITHUB_ENV"
           ls -d /tmp/wr/weston-*/ | sed -n '1,5p'
 
-      - name: Dump weston-test protocol XML (full)
+      - name: Install build deps via build-dep
         shell: bash
+        timeout-minutes: 15
         run: |
           set -euo pipefail
-          echo "=== protocol/weston-test.xml ==="
-          cat "$WESTON_SRC/protocol/weston-test.xml"
-
-      - name: Dump weston-test.c seat/device/input sections
-        shell: bash
-        run: |
-          set -euo pipefail
-          C="$WESTON_SRC/tests/weston-test.c"
-          echo "=== C handler function list ==="
-          grep -nE "^(static )?(void|int|uint32_t|bool|struct weston_seat)" "$C" || true
-          echo "=== device_add mentions ==="
-          grep -n "device_add\|device_release\|seat_init\|add_seat\|seat_create" "$C" || true
-          echo "=== module init / seat setup ==="
-          grep -n -B3 -A45 "wet_module_init\|module_init" "$C" | sed -n '1,100p' || true
-          echo "=== notify_button / notify_key call sites ==="
-          grep -n -B8 -A12 "notify_button\|notify_key\|notify_motion" "$C" | sed -n '1,120p' || true
-
-      - name: Headless backend seat creation
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "=== headless backend seat refs ==="
-          grep -rn "seat" "$WESTON_SRC/libweston/backend-headless/"*.c "$WESTON_SRC/libweston/backend-headless/"*.h 2>/dev/null | sed -n '1,40p' || true
-          echo "=== weston --help (backend/shell/modules) ==="
-          sudo apt-get install -y --no-install-recommends weston libwayland-dev 2>&1 | tail -2 || true
-          weston --help 2>&1 | sed -n '1,60p' || true
-          echo "=== installed weston modules ==="
-          dpkg -L weston libweston-13-0 2>/dev/null | grep -E "\.so$" | sed -n '1,20p' || true
-
-      - name: Generate client header (compiler oracle)
-        shell: bash
-        run: |
-          set -euo pipefail
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources || true
+          sudo apt-get update
+          sudo apt-get build-dep -y weston
+          sudo apt-get install -y --no-install-recommends \
+            meson ninja-build wayland-utils libwayland-dev
+          meson --version
           wayland-scanner --version
+          wayland-info --version 2>/dev/null || wayland-info -h 2>&1 | sed -n '1,3p' || true
+
+      - name: Dump meson options + ini/man facts
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== meson_options.txt (backends/shells/tests) ==="
+          grep -n -A3 "option(" "$WESTON_SRC/meson_options.txt" | sed -n '1,120p'
+          echo "=== weston.ini man: shell/modules/output ==="
+          grep -n -B2 -A10 "shell=\|module-path\|^modules\|kiosk" "$WESTON_SRC/man/weston.ini.man" | sed -n '1,100p' || true
+          echo "=== weston man: backend/shell/socket/log flags ==="
+          grep -n -B2 -A6 "\-\-backend\|\-\-shell\|\-\-socket\|\-\-modules\|\-\-config\|\-\-width\|\-\-height\|\-\-log\|\-\-idle-time" "$WESTON_SRC/man/weston.man" | sed -n '1,120p' || true
+          echo "=== seat announce: wl_global_create for wl_seat ==="
+          grep -rn "wl_global_create.*wl_seat\|seat.*wl_global_create" "$WESTON_SRC/libweston/"*.c | sed -n '1,10p' || true
+          echo "=== headless fake_seat context ==="
+          grep -n -B10 -A15 "fake_seat" "$WESTON_SRC/libweston/backend-headless/headless.c" | sed -n '1,60p' || true
+          echo "=== headless output naming/size defaults ==="
+          grep -n -B3 -A12 "headless.*output\|output.*headless\|\"headless-\|width.*height.*1024\|1024.*640" "$WESTON_SRC/libweston/backend-headless/headless.c" | sed -n '1,80p' || true
+
+      - name: Configure + build weston (headless/kiosk/test module)
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          cd /tmp/wr
+          FLAGS="--prefix=$RUNNER_TEMP/weston-iso -Dbackend-drm=false -Dbackend-x11=false -Dbackend-wayland=false -Dbackend-vnc=false -Dbackend-pipewire=false -Dbackend-rdp=false -Dxwayland=false -Dshell-desktop=false -Dshell-fullscreen=false -Dshell-ivi=false -Dshell-kiosk=true -Dremoting=false -Dpipewire=false -Dsimple-clients= -Ddemo-clients=false"
+          for _ in 1 2 3 4 5; do
+            if meson setup build $FLAGS 2>setup-err.log; then break; fi
+            BAD="$(grep -oE "Option [A-Za-z0-9_.-]+ does not exist" setup-err.log | sed -n '1p' | awk '{print $2}')"
+            if [ -z "$BAD" ]; then cat setup-err.log; exit 1; fi
+            echo "pruning unknown option: $BAD"
+            # shellcheck disable=SC2001
+            FLAGS="$(echo "$FLAGS" | sed "s/-D$BAD=[^ ]*//")"
+            rm -rf build
+          done
+          meson configure build | grep -E "backend|shell|xwayland|test" | sed -n '1,30p' || true
+          ninja -C build 2>&1 | tail -5
+          echo "=== test module .so ==="
+          find build -name "*.so" | grep -iE "test|kiosk|headless" | sed -n '1,10p'
+          ninja -C build install 2>&1 | tail -2
+          find "$RUNNER_TEMP/weston-iso" -name "*.so" | sed -n '1,20p'
+
+      - name: Headless smoke (module load + seat announce)
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR
+          XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/wl-smoke-XXXXXX")"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          echo "RUNTIME_DIR=$XDG_RUNTIME_DIR"
+          MODDIR="$(dirname "$(find "$RUNNER_TEMP/weston-iso" -name "weston-test.so" | sed -n '1p')")"
+          echo "MODULE_DIR=$MODDIR"
+          ls "$MODDIR" | sed -n '1,20p'
+          SOCK="wl-smoke-test"
+          "$RUNNER_TEMP/weston-iso/bin/weston" \
+            --backend=headless-backend.so \
+            --shell=kiosk-shell.so \
+            --socket="$SOCK" --idle-time=0 \
+            --modules="$MODDIR/weston-test.so" \
+            --log="$RUNNER_TEMP/weston-smoke.log" &
+          WPID=$!
+          sleep 5
+          echo "=== wayland-info globals (seats) ==="
+          WAYLAND_DISPLAY="$SOCK" wayland-info 2>&1 | grep -B2 -A8 "wl_seat\|weston_test" | sed -n '1,60p' || true
+          echo "=== weston log tail ==="
+          sed -n '1,60p' "$RUNNER_TEMP/weston-smoke.log" || true
+          kill "$WPID" 2>/dev/null || true
+          sleep 2
+          cp "$RUNNER_TEMP/weston-smoke.log" /tmp/wr-artifacts/ || true
           wayland-scanner client-header \
-            "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr/weston-test-client.h
-          echo "=== generated request signatures ==="
-          grep -n "weston_test_" /tmp/wr/weston-test-client.h | grep "\*" | sed -n '1,10p' || true
-          grep -n -A8 "static inline void weston_test_move_pointer\|static inline void weston_test_send_key\|static inline void weston_test_device_add\|static inline void weston_test_send_button" /tmp/wr/weston-test-client.h
-          cp /tmp/wr/weston-test-client.h /tmp/wr-artifacts/
+            "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr-artifacts/weston-test-client.h
           cp "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr-artifacts/
-          cp "$WESTON_SRC/tests/weston-test.c" /tmp/wr-artifacts/weston-test.c.txt
 
       - name: Upload recon evidence
         if: always()
