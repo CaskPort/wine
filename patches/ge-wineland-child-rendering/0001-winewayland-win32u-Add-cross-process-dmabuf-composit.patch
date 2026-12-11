@@ -1719,7 +1719,7 @@ index 7ebb26fb9e5..0644ca1a3c9 100644
  
 +        if (swapchain->managed) continue; /* managed already set its own result */
          if (swapchain_res < VK_SUCCESS) continue;
-         if (!get_surface_rect( surface->hwnd, &client_rect, get_dpi_for_window( surface->hwnd ) ))
+         if (!get_surface_rect( surface->hwnd, &client_rect, FALSE ))
          {
 @@ -5493,6 +6570,7 @@ static struct vulkan_funcs vulkan_funcs =
      .p_vkGetPhysicalDeviceSurfaceCapabilitiesKHR = win32u_vkGetPhysicalDeviceSurfaceCapabilitiesKHR,
@@ -1783,8 +1783,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
 index c50ffe315df..dbbf792e8a5 100644
 --- a/dlls/win32u/window.c
 +++ b/dlls/win32u/window.c
-@@ -2168,6 +2168,52 @@ done:
- }
+@@ -2181,5 +2181,51 @@ }
  
  
 +static const WCHAR custom_frame_prop[] =
@@ -1835,14 +1834,14 @@ index c50ffe315df..dbbf792e8a5 100644
 +
  static RECT get_visible_rect( HWND hwnd, BOOL shaped, UINT style, UINT ex_style, const struct window_rects *rects )
  {
-     struct ratio dpi = get_dpi_for_window( hwnd );
+     UINT dpi = get_dpi_for_window( hwnd );
 @@ -2176,6 +2222,7 @@ static RECT get_visible_rect( HWND hwnd, BOOL shaped, UINT style, UINT ex_style,
  
      if (get_present_rect( hwnd, &rect, get_thread_dpi() )) return rect;
      if (IsRectEmpty( &rects->window ) || EqualRect( &rects->window, &rects->client ) || shaped || !decorated_mode) return rects->window;
 +    if (is_frameless_window( hwnd, style, rects )) return rects->window;
      if (!user_driver->pGetWindowStyleMasks( hwnd, style, ex_style, &style_mask, &ex_style_mask )) return rects->window;
-     if (!adjust_window_rect( &rect, style & style_mask, FALSE, ex_style & ex_style_mask, round_dpi( dpi ) )) return rects->window;
+     if (!adjust_window_rect( &rect, style & style_mask, FALSE, ex_style & ex_style_mask, dpi )) return rects->window;
  
 @@ -2503,6 +2550,7 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
              win->dwStyle      = reply->new_style;
@@ -5415,7 +5414,7 @@ index f2b49d3feb4..f8594fd5fe1 100644
 +    struct hwnd_dmabuf_claim_channel_reply hwnd_dmabuf_claim_channel_reply;
  };
  
- #define SERVER_PROTOCOL_VERSION 981
+ #define SERVER_PROTOCOL_VERSION 994
 diff --git a/include/wine/vulkan_driver.h b/include/wine/vulkan_driver.h
 index f3aaa94a60e..b98f726453a 100644
 --- a/include/wine/vulkan_driver.h
@@ -5776,9 +5775,9 @@ index 1415c96de1f..8f105f55923 100644
 +    hwnd_dmabuf_host_client_origin( host, &host_x, &host_y );
 +    offset_rect( &info->window, -host_x, -host_y );
 +    offset_rect( &info->client, -host_x, -host_y );
-+    info->style = win->style;
-+    info->ex_style = win->ex_style;
-+    info->dpi = get_window_dpi( win ).num;
++    info->style = win->shared->info.style.ws;
++    info->ex_style = win->shared->info.style.ex;
++    info->dpi = get_window_dpi( win );
 +}
 +
 +/* A window is a composited dmabuf child when it owns a frame socket. */

@@ -20123,7 +20123,7 @@ index 3201223079f..6670a3134ff 100644
  
 diff --git a/dlls/winegstreamer/Makefile.in b/dlls/winegstreamer/Makefile.in
 deleted file mode 100644
-index 0ead9309052..00000000000
+index 0ead9309052af5a52d292e0f4028e9930ca8bb05..00000000000
 --- a/dlls/winegstreamer/Makefile.in
 +++ /dev/null
 @@ -1,39 +0,0 @@
@@ -20168,7 +20168,7 @@ index 0ead9309052..00000000000
 -	wma_decoder.c
 diff --git a/dlls/winegstreamer/gst_private.h b/dlls/winegstreamer/gst_private.h
 deleted file mode 100644
-index dd710e6a9e2..00000000000
+index dd710e6a9e27c302531a8d7c67729731214a2cdc..00000000000
 --- a/dlls/winegstreamer/gst_private.h
 +++ /dev/null
 @@ -1,190 +0,0 @@
@@ -20364,7 +20364,7 @@ index dd710e6a9e2..00000000000
 -#endif /* __GST_PRIVATE_INCLUDED__ */
 diff --git a/dlls/winegstreamer/media-converter/audioconv.c b/dlls/winegstreamer/media-converter/audioconv.c
 deleted file mode 100644
-index 9bad7b425cc..00000000000
+index 9bad7b425cc7ca743b686b087fe21ebb8db672ed..00000000000
 --- a/dlls/winegstreamer/media-converter/audioconv.c
 +++ /dev/null
 @@ -1,1094 +0,0 @@
@@ -21464,7 +21464,7 @@ index 9bad7b425cc..00000000000
 -}
 diff --git a/dlls/winegstreamer/media-converter/audioconvbin.c b/dlls/winegstreamer/media-converter/audioconvbin.c
 deleted file mode 100644
-index 9857a0ff507..00000000000
+index 9857a0ff5072f19cb790be9910e680d3577d93dd..00000000000
 --- a/dlls/winegstreamer/media-converter/audioconvbin.c
 +++ /dev/null
 @@ -1,148 +0,0 @@
@@ -21618,7 +21618,7 @@ index 9857a0ff507..00000000000
 -}
 diff --git a/dlls/winegstreamer/media-converter/videoconv.c b/dlls/winegstreamer/media-converter/videoconv.c
 deleted file mode 100644
-index a2fdeaad4c5..00000000000
+index a2fdeaad4c5dd748ac2336da7d8c7afb8ebcb890..00000000000
 --- a/dlls/winegstreamer/media-converter/videoconv.c
 +++ /dev/null
 @@ -1,934 +0,0 @@
@@ -22558,7 +22558,7 @@ index a2fdeaad4c5..00000000000
 -}
 diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
 deleted file mode 100644
-index ee7816d41c9..00000000000
+index 10fd99008407ea00dea33c54e826dcaea27e770b..00000000000
 --- a/dlls/winegstreamer/quartz_parser.c
 +++ /dev/null
 @@ -1,2792 +0,0 @@
@@ -24572,7 +24572,7 @@ index ee7816d41c9..00000000000
 -static HRESULT WINAPI stream_select_Enable(IAMStreamSelect *iface, LONG index, DWORD flags)
 -{
 -    FIXME("iface %p, index %ld, flags %#lx, stub!\n", iface, index, flags);
--    return E_NOTIMPL;
+-    return S_OK;
 -}
 -
 -static const IAMStreamSelectVtbl stream_select_vtbl =
@@ -25356,7 +25356,7 @@ index ee7816d41c9..00000000000
 -}
 diff --git a/dlls/winegstreamer/unix_private.h b/dlls/winegstreamer/unix_private.h
 deleted file mode 100644
-index 3199e362fe6..00000000000
+index 3199e362fe6e2f8058555187aa9726578b0f742b..00000000000
 --- a/dlls/winegstreamer/unix_private.h
 +++ /dev/null
 @@ -1,115 +0,0 @@
@@ -25477,7 +25477,7 @@ index 3199e362fe6..00000000000
 -#endif /* __WINE_WINEGSTREAMER_UNIX_PRIVATE_H */
 diff --git a/dlls/winegstreamer/unixlib.c b/dlls/winegstreamer/unixlib.c
 deleted file mode 100644
-index b7de91e341b..00000000000
+index b7de91e341b7d44b62a26b4b9c21e10ccb71e85d..00000000000
 --- a/dlls/winegstreamer/unixlib.c
 +++ /dev/null
 @@ -1,376 +0,0 @@
@@ -25859,7 +25859,7 @@ index b7de91e341b..00000000000
 -}
 diff --git a/dlls/winegstreamer/unixlib.h b/dlls/winegstreamer/unixlib.h
 deleted file mode 100644
-index c9f020f97bb..00000000000
+index c9f020f97bbf7214a1426d926da7ce4188a9b5f0..00000000000
 --- a/dlls/winegstreamer/unixlib.h
 +++ /dev/null
 @@ -1,483 +0,0 @@
@@ -26348,7 +26348,7 @@ index c9f020f97bb..00000000000
 -#endif /* __WINE_WINEGSTREAMER_UNIXLIB_H */
 diff --git a/dlls/winegstreamer/wg_allocator.c b/dlls/winegstreamer/wg_allocator.c
 deleted file mode 100644
-index a46a3de142a..00000000000
+index a46a3de142a98e88fbb1098c0e6402fcf0dfdf38..00000000000
 --- a/dlls/winegstreamer/wg_allocator.c
 +++ /dev/null
 @@ -1,320 +0,0 @@
@@ -26674,7 +26674,7 @@ index a46a3de142a..00000000000
 -}
 diff --git a/dlls/winegstreamer/wg_format.c b/dlls/winegstreamer/wg_format.c
 deleted file mode 100644
-index fce3d27a0d3..00000000000
+index fce3d27a0d3d1b8e78564298f7609f8b724a2213..00000000000
 --- a/dlls/winegstreamer/wg_format.c
 +++ /dev/null
 @@ -1,1211 +0,0 @@
@@ -27891,7 +27891,7 @@ index fce3d27a0d3..00000000000
 -}
 diff --git a/dlls/winegstreamer/wg_media_type.c b/dlls/winegstreamer/wg_media_type.c
 deleted file mode 100644
-index f3e9c718d36..00000000000
+index f3e9c718d3629eeb6aa519047937e9b06e4ebf15..00000000000
 --- a/dlls/winegstreamer/wg_media_type.c
 +++ /dev/null
 @@ -1,899 +0,0 @@
@@ -28796,7 +28796,7 @@ index f3e9c718d36..00000000000
 -}
 diff --git a/dlls/winegstreamer/wg_muxer.c b/dlls/winegstreamer/wg_muxer.c
 deleted file mode 100644
-index 0a9f0f8b2b6..00000000000
+index 0a9f0f8b2b66b648b5ba5212bca4177bf6c00a6f..00000000000
 --- a/dlls/winegstreamer/wg_muxer.c
 +++ /dev/null
 @@ -1,559 +0,0 @@
@@ -29361,7 +29361,7 @@ index 0a9f0f8b2b6..00000000000
 -}
 diff --git a/dlls/winegstreamer/wg_sample.c b/dlls/winegstreamer/wg_sample.c
 deleted file mode 100644
-index 5865df61b95..00000000000
+index 5865df61b95378c31892ea23dded2d29998a711f..00000000000
 --- a/dlls/winegstreamer/wg_sample.c
 +++ /dev/null
 @@ -1,580 +0,0 @@
@@ -29947,7 +29947,7 @@ index 5865df61b95..00000000000
 -}
 diff --git a/dlls/winegstreamer/wg_transform.c b/dlls/winegstreamer/wg_transform.c
 deleted file mode 100644
-index 479489df56f..00000000000
+index 479489df56f3e7a217fc6483655963575c447a9a..00000000000
 --- a/dlls/winegstreamer/wg_transform.c
 +++ /dev/null
 @@ -1,1609 +0,0 @@
@@ -31562,7 +31562,7 @@ index 479489df56f..00000000000
 -}
 diff --git a/dlls/winegstreamer/winegstreamer.rgs b/dlls/winegstreamer/winegstreamer.rgs
 deleted file mode 100644
-index c50d3a05747..00000000000
+index c50d3a05747c2bfe43d8158ef40d9808ef9854da..00000000000
 --- a/dlls/winegstreamer/winegstreamer.rgs
 +++ /dev/null
 @@ -1,42 +0,0 @@
@@ -31610,7 +31610,7 @@ index c50d3a05747..00000000000
 -}
 diff --git a/dlls/winegstreamer/winegstreamer.spec b/dlls/winegstreamer/winegstreamer.spec
 deleted file mode 100644
-index 0df88d750ac..00000000000
+index 0df88d750ac0bccde6a368eadd7c1d14fa7a4187..00000000000
 --- a/dlls/winegstreamer/winegstreamer.spec
 +++ /dev/null
 @@ -1,7 +0,0 @@

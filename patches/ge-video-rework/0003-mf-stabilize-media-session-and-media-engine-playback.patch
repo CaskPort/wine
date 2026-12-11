@@ -1698,10 +1698,12 @@ index df3fc94..696fc4c 100644
  static HRESULT session_request_sample_from_node(struct media_session *session, struct topo_node *topo_node, DWORD output)
  {
      struct topo_node *down_node;
-@@ -4204,12 +4217,28 @@ static HRESULT session_request_sample_from_node(struct media_session *session, s
+@@ -4212,12 +4225,28 @@ static HRESULT session_request_sample_from_node(struct media_session *session, s
      {
          case MF_TOPOLOGY_SOURCESTREAM_NODE:
-             if (FAILED(hr = IMFMediaStream_RequestSample(topo_node->object.source_stream, NULL)))
+             if (!topo_node->object.source_stream)
+                 topo_node->u.source.requests++;
+             else if (FAILED(hr = IMFMediaStream_RequestSample(topo_node->object.source_stream, NULL)))
 -                WARN("Sample request failed, hr %#lx.\n", hr);
 +            {
 +                if (hr == MF_E_END_OF_STREAM)
@@ -1718,16 +1720,14 @@ index df3fc94..696fc4c 100644
 +                else
 +                    WARN("Sample request failed, hr %#lx.\n", hr);
 +            }
++            MediaEventType type;
++            BOOL had_requests = transform_node_has_requests(topo_node);
              break;
          case MF_TOPOLOGY_TRANSFORM_NODE:
          {
              struct transform_stream *stream = &topo_node->u.transform.outputs[output];
              IMFMediaEvent *event;
-+            MediaEventType type;
-+            BOOL had_requests = transform_node_has_requests(topo_node);
- 
-             if (!(down_node = session_get_topo_node_output(session, topo_node, output, &input)))
-             {
+
 @@ -4217,22 +4246,17 @@ static HRESULT session_request_sample_from_node(struct media_session *session, s
                  break;
              }

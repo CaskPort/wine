@@ -14,12 +14,12 @@ index 00000000000..0e3ca52c178
 +
 +echo "Now run ./configure"
 diff --git a/configure b/configure
-index 20985fb2730..84359c1abae 100755
+index 2e2be05eb2e..a6043114f3b 100755
 --- a/configure
 +++ b/configure
-@@ -633,6 +633,10 @@ EXTERNAL_SUBDIRS
+@@ -632,6 +632,10 @@ TAGSFLAGS
+ EXTERNAL_SUBDIRS
  RT_LIBS
- WINELOADER_PROGRAMS
  MSVCRTFLAGS
 +PIPER_LIBS
 +PIPER_CFLAGS
@@ -28,7 +28,7 @@ index 20985fb2730..84359c1abae 100755
  NETAPI_LIBS
  NETAPI_CFLAGS
  PROCSTAT_LIBS
-@@ -674,6 +678,12 @@ USB_LIBS
+@@ -673,6 +677,12 @@ USB_LIBS
  USB_CFLAGS
  SANE_LIBS
  SANE_CFLAGS
@@ -41,7 +41,7 @@ index 20985fb2730..84359c1abae 100755
  HWLOC_LIBS
  HWLOC_CFLAGS
  GNUTLS_LIBS
-@@ -944,6 +954,7 @@ with_dbus
+@@ -947,6 +957,7 @@ with_dbus
  with_ffmpeg
  with_fontconfig
  with_freetype
@@ -49,7 +49,7 @@ index 20985fb2730..84359c1abae 100755
  with_gettext
  with_gettextpo
  with_gphoto
-@@ -960,6 +971,7 @@ with_opengl
+@@ -963,6 +974,7 @@ with_opengl
  with_oss
  with_pcap
  with_pcsclite
@@ -57,7 +57,7 @@ index 20985fb2730..84359c1abae 100755
  with_pthread
  with_pulse
  with_sane
-@@ -968,6 +980,7 @@ with_udev
+@@ -971,6 +983,7 @@ with_udev
  with_usb
  with_v4l2
  with_va
@@ -65,7 +65,7 @@ index 20985fb2730..84359c1abae 100755
  with_vulkan
  with_wayland
  with_xcomposite
-@@ -997,11 +1010,14 @@ enable_advapi32
+@@ -1000,11 +1013,14 @@ enable_advapi32
  enable_advpack
  enable_aero_msstyles
  enable_amsi
@@ -80,7 +80,7 @@ index 20985fb2730..84359c1abae 100755
  enable_atl
  enable_atl100
  enable_atl110
-@@ -1009,6 +1025,7 @@ enable_atl80
+@@ -1012,6 +1028,7 @@ enable_atl80
  enable_atl90
  enable_atlthunk
  enable_atmlib
@@ -88,7 +88,7 @@ index 20985fb2730..84359c1abae 100755
  enable_authz
  enable_avicap32
  enable_avifil32
-@@ -1221,6 +1238,7 @@ enable_ieframe
+@@ -1225,6 +1242,7 @@ enable_ieframe
  enable_ieproxy
  enable_iertutil
  enable_ifsmgr_vxd
@@ -96,7 +96,7 @@ index 20985fb2730..84359c1abae 100755
  enable_imaadp32_acm
  enable_imagehlp
  enable_imm
-@@ -1397,6 +1415,7 @@ enable_ntdll
+@@ -1401,6 +1419,7 @@ enable_ntdll
  enable_ntdsapi
  enable_ntoskrnl_exe
  enable_ntprint
@@ -104,7 +104,7 @@ index 20985fb2730..84359c1abae 100755
  enable_objsel
  enable_odbc32
  enable_odbcbcp
-@@ -1431,6 +1450,7 @@ enable_printui
+@@ -1435,6 +1454,7 @@ enable_printui
  enable_prntvpt
  enable_profapi
  enable_propsys
@@ -112,7 +112,7 @@ index 20985fb2730..84359c1abae 100755
  enable_psapi
  enable_pstorec
  enable_pwrshplugin
-@@ -1770,11 +1790,13 @@ enable_xml2
+@@ -1774,11 +1794,13 @@ enable_xml2
  enable_xslt
  enable_zlib
  enable_loader
@@ -126,7 +126,7 @@ index 20985fb2730..84359c1abae 100755
  enable_cabarc
  enable_cacls
  enable_certutil
-@@ -1787,6 +1809,7 @@ enable_cscript
+@@ -1791,6 +1813,7 @@ enable_cscript
  enable_dism
  enable_dllhost
  enable_dplaysvr
@@ -134,7 +134,7 @@ index 20985fb2730..84359c1abae 100755
  enable_dpnsvr
  enable_dpvsetup
  enable_dxdiag
-@@ -1798,6 +1821,7 @@ enable_fc
+@@ -1802,6 +1825,7 @@ enable_fc
  enable_find
  enable_findstr
  enable_fsutil
@@ -142,7 +142,7 @@ index 20985fb2730..84359c1abae 100755
  enable_hh
  enable_hostname
  enable_icacls
-@@ -1851,6 +1875,7 @@ enable_start
+@@ -1855,6 +1879,7 @@ enable_start
  enable_subst
  enable_svchost
  enable_systeminfo
@@ -150,7 +150,7 @@ index 20985fb2730..84359c1abae 100755
  enable_taskkill
  enable_tasklist
  enable_taskmgr
-@@ -1986,6 +2011,12 @@ GNUTLS_CFLAGS
+@@ -1992,6 +2017,12 @@ GNUTLS_CFLAGS
  GNUTLS_LIBS
  HWLOC_CFLAGS
  HWLOC_LIBS
@@ -163,7 +163,7 @@ index 20985fb2730..84359c1abae 100755
  SANE_CFLAGS
  SANE_LIBS
  USB_CFLAGS
-@@ -2021,7 +2052,11 @@ KRB5_LIBS
+@@ -2027,7 +2058,11 @@ KRB5_LIBS
  GSSAPI_CFLAGS
  GSSAPI_LIBS
  NETAPI_CFLAGS
@@ -176,7 +176,7 @@ index 20985fb2730..84359c1abae 100755
  
  
  # Initialize some variables set by options.
-@@ -2675,6 +2710,7 @@ Optional Packages:
+@@ -2681,6 +2716,7 @@ Optional Packages:
    --without-ffmpeg        do not use the FFmpeg library
    --without-fontconfig    do not use fontconfig
    --without-freetype      do not use the FreeType library
@@ -184,7 +184,7 @@ index 20985fb2730..84359c1abae 100755
    --without-gettext       do not use gettext
    --with-gettextpo        use the GetTextPO library to rebuild po files
    --without-gphoto        do not use gphoto (Digital Camera support)
-@@ -2692,6 +2728,7 @@ Optional Packages:
+@@ -2698,6 +2734,7 @@ Optional Packages:
    --without-oss           do not use the OSS sound support
    --without-pcap          do not use the Packet Capture library
    --without-pcsclite      do not use PCSC lite
@@ -192,7 +192,7 @@ index 20985fb2730..84359c1abae 100755
    --without-pthread       do not use the pthread library
    --without-pulse         do not use PulseAudio sound support
    --without-sane          do not use SANE (scanner support)
-@@ -2700,6 +2737,7 @@ Optional Packages:
+@@ -2706,6 +2743,7 @@ Optional Packages:
    --without-usb           do not use the libusb library
    --without-v4l2          do not use v4l2 (video capture)
    --without-va            do not use VA-API (hardware video decoding)
@@ -200,7 +200,7 @@ index 20985fb2730..84359c1abae 100755
    --without-vulkan        do not use Vulkan
    --without-wayland       do not build the Wayland driver
    --without-xcomposite    do not use the Xcomposite extension
-@@ -2878,6 +2916,14 @@ Some influential environment variables:
+@@ -2888,6 +2926,14 @@ Some influential environment variables:
    HWLOC_CFLAGS
                C compiler flags for hwloc, overriding pkg-config
    HWLOC_LIBS  Linker flags for hwloc, overriding pkg-config
@@ -215,7 +215,7 @@ index 20985fb2730..84359c1abae 100755
    SANE_CFLAGS C compiler flags for sane-backends, overriding pkg-config
    SANE_LIBS   Linker flags for sane-backends, overriding pkg-config
    USB_CFLAGS  C compiler flags for libusb-1.0, overriding pkg-config
-@@ -2906,10 +2952,12 @@ Some influential environment variables:
+@@ -2916,10 +2962,12 @@ Some influential environment variables:
                pkg-config
    GSTREAMER_CFLAGS
                C compiler flags for gstreamer-1.0 gstreamer-video-1.0
@@ -230,7 +230,7 @@ index 20985fb2730..84359c1abae 100755
    ALSA_CFLAGS C compiler flags for alsa, overriding pkg-config
    ALSA_LIBS   Linker flags for alsa, overriding pkg-config
    UDEV_CFLAGS C compiler flags for libudev, overriding pkg-config
-@@ -2933,6 +2981,12 @@ Some influential environment variables:
+@@ -2943,6 +2991,12 @@ Some influential environment variables:
    NETAPI_CFLAGS
                C compiler flags for netapi, overriding pkg-config
    NETAPI_LIBS Linker flags for netapi, overriding pkg-config
@@ -243,7 +243,7 @@ index 20985fb2730..84359c1abae 100755
  
  Use these variables to override the choices made by 'configure' or to help
  it to find libraries and programs with nonstandard names/locations.
-@@ -4395,6 +4449,13 @@ then :
+@@ -4405,6 +4459,13 @@ then :
  fi
  
  
@@ -257,7 +257,7 @@ index 20985fb2730..84359c1abae 100755
  # Check whether --with-gettext was given.
  if test ${with_gettext+y}
  then :
-@@ -4507,6 +4568,13 @@ then :
+@@ -4517,6 +4578,13 @@ then :
  fi
  
  
@@ -271,7 +271,7 @@ index 20985fb2730..84359c1abae 100755
  # Check whether --with-pthread was given.
  if test ${with_pthread+y}
  then :
-@@ -4563,6 +4631,13 @@ then :
+@@ -4573,6 +4641,13 @@ then :
  fi
  
  
@@ -285,7 +285,7 @@ index 20985fb2730..84359c1abae 100755
  # Check whether --with-vulkan was given.
  if test ${with_vulkan+y}
  then :
-@@ -10917,6 +10992,12 @@ if test "x$ac_cv_header_linux_fs_h" = xyes
+@@ -10930,6 +11005,12 @@ if test "x$ac_cv_header_linux_fs_h" = xyes
  then :
    printf '%s\n' "#define HAVE_LINUX_FS_H 1" >>confdefs.h
  
@@ -298,7 +298,7 @@ index 20985fb2730..84359c1abae 100755
  fi
  ac_fn_c_check_header_compile "$LINENO" "linux/hdreg.h" "ac_cv_header_linux_hdreg_h" "$ac_includes_default"
  if test "x$ac_cv_header_linux_hdreg_h" = xyes
-@@ -11127,6 +11208,12 @@ if test "x$ac_cv_header_sys_event_h" = xyes
+@@ -11140,6 +11221,12 @@ if test "x$ac_cv_header_sys_event_h" = xyes
  then :
    printf '%s\n' "#define HAVE_SYS_EVENT_H 1" >>confdefs.h
  
@@ -311,7 +311,7 @@ index 20985fb2730..84359c1abae 100755
  fi
  ac_fn_c_check_header_compile "$LINENO" "sys/extattr.h" "ac_cv_header_sys_extattr_h" "$ac_includes_default"
  if test "x$ac_cv_header_sys_extattr_h" = xyes
-@@ -11320,6 +11407,12 @@ then :
+@@ -11333,6 +11420,12 @@ then :
    printf '%s\n' "#define HAVE_VALGRIND_VALGRIND_H 1" >>confdefs.h
  
  fi
@@ -324,7 +324,7 @@ index 20985fb2730..84359c1abae 100755
  
  
  ac_fn_c_check_header_compile "$LINENO" "sys/mkdev.h" "ac_cv_header_sys_mkdev_h" "$ac_includes_default"
-@@ -17462,136 +17555,51 @@ fi
+@@ -17625,136 +17718,51 @@ fi
      esac
  fi
  
@@ -481,7 +481,7 @@ index 20985fb2730..84359c1abae 100755
    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
  /* end confdefs.h.  */
  
-@@ -17604,11 +17612,11 @@ LIBS="-lv4l2  $LIBS"
+@@ -17767,11 +17775,11 @@ LIBS="-lv4l2  $LIBS"
  #ifdef __cplusplus
  extern "C"
  #endif
@@ -495,7 +495,7 @@ index 20985fb2730..84359c1abae 100755
    ;
    return 0;
  }
-@@ -17616,16 +17624,16 @@ _ACEOF
+@@ -17779,16 +17787,16 @@ _ACEOF
  if ac_fn_c_try_link "$LINENO"
  then :
    case "$LIBEXT" in
@@ -518,7 +518,7 @@ index 20985fb2730..84359c1abae 100755
  esac
  fi
  rm -f core conftest.err conftest.$ac_objext conftest.beam \
-@@ -17633,76 +17641,73 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
+@@ -17796,76 +17804,73 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
    LIBS=$ac_check_soname_save_LIBS ;;
  esac
  fi
@@ -624,7 +624,7 @@ index 20985fb2730..84359c1abae 100755
    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
  /* end confdefs.h.  */
  
-@@ -17715,11 +17720,11 @@ LIBS="-lva-drm  $LIBS"
+@@ -17878,11 +17883,11 @@ LIBS="-lva-drm  $LIBS"
  #ifdef __cplusplus
  extern "C"
  #endif
@@ -638,7 +638,7 @@ index 20985fb2730..84359c1abae 100755
    ;
    return 0;
  }
-@@ -17727,16 +17732,16 @@ _ACEOF
+@@ -17890,16 +17895,16 @@ _ACEOF
  if ac_fn_c_try_link "$LINENO"
  then :
    case "$LIBEXT" in
@@ -661,7 +661,7 @@ index 20985fb2730..84359c1abae 100755
  esac
  fi
  rm -f core conftest.err conftest.$ac_objext conftest.beam \
-@@ -17744,28 +17749,75 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
+@@ -17907,28 +17912,75 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
    LIBS=$ac_check_soname_save_LIBS ;;
  esac
  fi
@@ -746,7 +746,7 @@ index 20985fb2730..84359c1abae 100755
    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
  /* end confdefs.h.  */
  
-@@ -17778,11 +17830,11 @@ LIBS="-lva  $LIBS"
+@@ -17941,11 +17993,11 @@ LIBS="-lva  $LIBS"
  #ifdef __cplusplus
  extern "C"
  #endif
@@ -760,7 +760,7 @@ index 20985fb2730..84359c1abae 100755
    ;
    return 0;
  }
-@@ -17790,16 +17842,16 @@ _ACEOF
+@@ -17953,16 +18005,16 @@ _ACEOF
  if ac_fn_c_try_link "$LINENO"
  then :
    case "$LIBEXT" in
@@ -783,7 +783,7 @@ index 20985fb2730..84359c1abae 100755
  esac
  fi
  rm -f core conftest.err conftest.$ac_objext conftest.beam \
-@@ -17807,42 +17859,410 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
+@@ -17970,45 +18022,413 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
    LIBS=$ac_check_soname_save_LIBS ;;
  esac
  fi
@@ -830,8 +830,9 @@ index 20985fb2730..84359c1abae 100755
  
 -if test "x$with_gphoto" != "xno"
 +if test "x$with_sane" != "xno"
-+then
-+    rm -f conftest.err
+ then
+     rm -f conftest.err
+-if ${GPHOTO2_CFLAGS:+false} :
 +if ${SANE_CFLAGS:+false} :
 +then :
 +  if test ${PKG_CONFIG+y}
@@ -1210,10 +1211,13 @@ index 20985fb2730..84359c1abae 100755
 +fi
 +
 +if test "x$with_gphoto" != "xno"
- then
-     rm -f conftest.err
- if ${GPHOTO2_CFLAGS:+false} :
-@@ -18454,7 +18874,7 @@ if ${GSTREAMER_CFLAGS:+false} :
++then
++    rm -f conftest.err
++if ${GPHOTO2_CFLAGS:+false} :
+ then :
+   if test ${PKG_CONFIG+y}
+ then :
+@@ -18617,7 +19037,7 @@ if ${GSTREAMER_CFLAGS:+false} :
  then :
    if test ${PKG_CONFIG+y}
  then :
@@ -1222,7 +1226,7 @@ index 20985fb2730..84359c1abae 100755
  fi
  fi
  
-@@ -18462,15 +18882,15 @@ if ${GSTREAMER_LIBS:+false} :
+@@ -18625,15 +19045,15 @@ if ${GSTREAMER_LIBS:+false} :
  then :
    if test ${PKG_CONFIG+y}
  then :
@@ -1242,7 +1246,7 @@ index 20985fb2730..84359c1abae 100755
       cat conftest.err >&5
  fi
  rm -f conftest.err
-@@ -19488,16 +19908,105 @@ _ACEOF
+@@ -19651,16 +20071,105 @@ _ACEOF
  if ac_fn_c_try_link "$LINENO"
  then :
    case "$LIBEXT" in
@@ -1354,7 +1358,7 @@ index 20985fb2730..84359c1abae 100755
  esac
  fi
  rm -f core conftest.err conftest.$ac_objext conftest.beam \
-@@ -19505,44 +20014,32 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
+@@ -19668,44 +20177,32 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
    LIBS=$ac_check_soname_save_LIBS ;;
  esac
  fi
@@ -1408,7 +1412,7 @@ index 20985fb2730..84359c1abae 100755
  if test "x$with_vulkan" != "xno"
  then
      { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for -lvulkan" >&5
-@@ -19683,6 +20180,236 @@ esac
+@@ -19846,6 +20343,236 @@ esac
  
  fi
  
@@ -1645,7 +1649,7 @@ index 20985fb2730..84359c1abae 100755
  
  if test "x${GCC}" = "xyes"
  then
-@@ -20982,6 +21709,12 @@ if test "x$ac_cv_func_posix_fallocate" = xyes
+@@ -21142,6 +21869,12 @@ if test "x$ac_cv_func_posix_fallocate" = xyes
  then :
    printf '%s\n' "#define HAVE_POSIX_FALLOCATE 1" >>confdefs.h
  
@@ -1658,7 +1662,7 @@ index 20985fb2730..84359c1abae 100755
  fi
  ac_fn_c_check_func "$LINENO" "prctl" "ac_cv_func_prctl"
  if test "x$ac_cv_func_prctl" = xyes
-@@ -21126,6 +21859,80 @@ fi
+@@ -21286,6 +22019,80 @@ fi
  
  LIBS=$ac_save_LIBS
  
@@ -1739,7 +1743,7 @@ index 20985fb2730..84359c1abae 100755
  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for sched_setaffinity" >&5
  printf %s "checking for sched_setaffinity... " >&6; }
  if test ${wine_cv_have_sched_setaffinity+y}
-@@ -21873,6 +22680,8 @@ fi ;;
+@@ -22033,6 +22840,8 @@ fi ;;
  esac
  
  
@@ -1748,7 +1752,7 @@ index 20985fb2730..84359c1abae 100755
  if test -z "$PE_ARCHS"
  then
      enable_wow64=${enable_wow64:-no}
-@@ -21882,6 +22691,12 @@ then
+@@ -22042,6 +22851,12 @@ then
      enable_compiler_rt=${enable_compiler_rt:-no}
  fi
  
@@ -1761,7 +1765,7 @@ index 20985fb2730..84359c1abae 100755
  enable_winetest=${enable_winetest:-$enable_tests}
  
  
-@@ -21913,6 +22728,8 @@ wine_fn_config_makefile dlls/advpack enable_advpack
+@@ -22073,6 +22888,8 @@ wine_fn_config_makefile dlls/advpack enable_advpack
  wine_fn_config_makefile dlls/advpack/tests enable_tests
  wine_fn_config_makefile dlls/aero.msstyles enable_aero_msstyles
  wine_fn_config_makefile dlls/amsi enable_amsi
@@ -1770,7 +1774,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile dlls/amstream enable_amstream
  wine_fn_config_makefile dlls/amstream/tests enable_tests
  wine_fn_config_makefile dlls/apisetschema enable_apisetschema
-@@ -21920,6 +22737,7 @@ wine_fn_config_makefile dlls/apphelp enable_apphelp
+@@ -22080,6 +22897,7 @@ wine_fn_config_makefile dlls/apphelp enable_apphelp
  wine_fn_config_makefile dlls/apphelp/tests enable_tests
  wine_fn_config_makefile dlls/appwiz.cpl enable_appwiz_cpl
  wine_fn_config_makefile dlls/appxdeploymentclient enable_appxdeploymentclient
@@ -1778,7 +1782,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile dlls/atl enable_atl
  wine_fn_config_makefile dlls/atl/tests enable_tests
  wine_fn_config_makefile dlls/atl100 enable_atl100
-@@ -21932,6 +22750,7 @@ wine_fn_config_makefile dlls/atl90 enable_atl90
+@@ -22092,6 +22910,7 @@ wine_fn_config_makefile dlls/atl90 enable_atl90
  wine_fn_config_makefile dlls/atlthunk enable_atlthunk
  wine_fn_config_makefile dlls/atlthunk/tests enable_tests
  wine_fn_config_makefile dlls/atmlib enable_atmlib
@@ -1786,7 +1790,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile dlls/authz enable_authz
  wine_fn_config_makefile dlls/avicap32 enable_avicap32
  wine_fn_config_makefile dlls/avifil32 enable_avifil32
-@@ -22249,6 +23068,7 @@ wine_fn_config_makefile dlls/ieproxy enable_ieproxy
+@@ -22411,6 +23230,7 @@ wine_fn_config_makefile dlls/ieproxy enable_ieproxy
  wine_fn_config_makefile dlls/iertutil enable_iertutil
  wine_fn_config_makefile dlls/iertutil/tests enable_tests
  wine_fn_config_makefile dlls/ifsmgr.vxd enable_ifsmgr_vxd
@@ -1794,7 +1798,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile dlls/imaadp32.acm enable_imaadp32_acm
  wine_fn_config_makefile dlls/imagehlp enable_imagehlp
  wine_fn_config_makefile dlls/imagehlp/tests enable_tests
-@@ -22502,6 +23322,7 @@ wine_fn_config_makefile dlls/ntoskrnl.exe enable_ntoskrnl_exe
+@@ -22664,6 +23484,7 @@ wine_fn_config_makefile dlls/ntoskrnl.exe enable_ntoskrnl_exe
  wine_fn_config_makefile dlls/ntoskrnl.exe/tests enable_tests
  wine_fn_config_makefile dlls/ntprint enable_ntprint
  wine_fn_config_makefile dlls/ntprint/tests enable_tests
@@ -1802,7 +1806,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile dlls/objsel enable_objsel
  wine_fn_config_makefile dlls/odbc32 enable_odbc32
  wine_fn_config_makefile dlls/odbc32/tests enable_tests
-@@ -22549,6 +23370,7 @@ wine_fn_config_makefile dlls/prntvpt/tests enable_tests
+@@ -22711,6 +23532,7 @@ wine_fn_config_makefile dlls/prntvpt/tests enable_tests
  wine_fn_config_makefile dlls/profapi enable_profapi
  wine_fn_config_makefile dlls/propsys enable_propsys
  wine_fn_config_makefile dlls/propsys/tests enable_tests
@@ -1810,7 +1814,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile dlls/psapi enable_psapi
  wine_fn_config_makefile dlls/psapi/tests enable_tests
  wine_fn_config_makefile dlls/pstorec enable_pstorec
-@@ -23010,11 +23832,13 @@ wine_fn_config_makefile libs/xml2 enable_xml2
+@@ -23172,11 +23994,13 @@ wine_fn_config_makefile libs/xml2 enable_xml2
  wine_fn_config_makefile libs/xslt enable_xslt
  wine_fn_config_makefile libs/zlib enable_zlib
  wine_fn_config_makefile loader enable_loader
@@ -1824,7 +1828,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile programs/cabarc enable_cabarc
  wine_fn_config_makefile programs/cacls enable_cacls
  wine_fn_config_makefile programs/certutil enable_certutil
-@@ -23029,6 +23853,7 @@ wine_fn_config_makefile programs/cscript enable_cscript
+@@ -23191,6 +24015,7 @@ wine_fn_config_makefile programs/cscript enable_cscript
  wine_fn_config_makefile programs/dism enable_dism
  wine_fn_config_makefile programs/dllhost enable_dllhost
  wine_fn_config_makefile programs/dplaysvr enable_dplaysvr
@@ -1832,7 +1836,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile programs/dpnsvr enable_dpnsvr
  wine_fn_config_makefile programs/dpvsetup enable_dpvsetup
  wine_fn_config_makefile programs/dxdiag enable_dxdiag
-@@ -23045,6 +23870,7 @@ wine_fn_config_makefile programs/findstr enable_findstr
+@@ -23207,6 +24032,7 @@ wine_fn_config_makefile programs/findstr enable_findstr
  wine_fn_config_makefile programs/findstr/tests enable_tests
  wine_fn_config_makefile programs/fsutil enable_fsutil
  wine_fn_config_makefile programs/fsutil/tests enable_tests
@@ -1840,7 +1844,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile programs/hh enable_hh
  wine_fn_config_makefile programs/hostname enable_hostname
  wine_fn_config_makefile programs/icacls enable_icacls
-@@ -23104,6 +23930,7 @@ wine_fn_config_makefile programs/start enable_start
+@@ -23266,6 +24092,7 @@ wine_fn_config_makefile programs/start enable_start
  wine_fn_config_makefile programs/subst enable_subst
  wine_fn_config_makefile programs/svchost enable_svchost
  wine_fn_config_makefile programs/systeminfo enable_systeminfo
@@ -1848,7 +1852,7 @@ index 20985fb2730..84359c1abae 100755
  wine_fn_config_makefile programs/taskkill enable_taskkill
  wine_fn_config_makefile programs/tasklist enable_tasklist
  wine_fn_config_makefile programs/tasklist/tests enable_tests
-@@ -24143,6 +24970,12 @@ GNUTLS_CFLAGS = $GNUTLS_CFLAGS
+@@ -24309,6 +25136,12 @@ GNUTLS_CFLAGS = $GNUTLS_CFLAGS
  GNUTLS_LIBS = $GNUTLS_LIBS
  HWLOC_CFLAGS = $HWLOC_CFLAGS
  HWLOC_LIBS = $HWLOC_LIBS
@@ -1861,7 +1865,7 @@ index 20985fb2730..84359c1abae 100755
  SANE_CFLAGS = $SANE_CFLAGS
  SANE_LIBS = $SANE_LIBS
  USB_CFLAGS = $USB_CFLAGS
-@@ -24184,6 +25017,10 @@ GSSAPI_LIBS = $GSSAPI_LIBS
+@@ -24350,6 +25183,10 @@ GSSAPI_LIBS = $GSSAPI_LIBS
  PROCSTAT_LIBS = $PROCSTAT_LIBS
  NETAPI_CFLAGS = $NETAPI_CFLAGS
  NETAPI_LIBS = $NETAPI_LIBS
@@ -1870,10 +1874,10 @@ index 20985fb2730..84359c1abae 100755
 +PIPER_CFLAGS = $PIPER_CFLAGS
 +PIPER_LIBS = $PIPER_LIBS
  MSVCRTFLAGS = $MSVCRTFLAGS
- WINELOADER_PROGRAMS = $WINELOADER_PROGRAMS
  RT_LIBS = $RT_LIBS
+ EXTERNAL_SUBDIRS = $EXTERNAL_SUBDIRS
 diff --git a/configure.ac b/configure.ac
-index 91225fd0410..18e80ac5189 100644
+index 6f05453050c..947f7fcaccc 100644
 --- a/configure.ac
 +++ b/configure.ac
 @@ -34,6 +34,7 @@ AC_ARG_WITH(dbus,      AS_HELP_STRING([--without-dbus],[do not use DBus (dynamic
@@ -1900,7 +1904,7 @@ index 91225fd0410..18e80ac5189 100644
  AC_ARG_WITH(vulkan,    AS_HELP_STRING([--without-vulkan],[do not use Vulkan]))
  AC_ARG_WITH(wayland,   AS_HELP_STRING([--without-wayland],[do not build the Wayland driver]))
  AC_ARG_WITH(xcomposite,AS_HELP_STRING([--without-xcomposite],[do not use the Xcomposite extension]),
-@@ -737,6 +740,7 @@ AC_CHECK_HEADERS(\
+@@ -740,6 +743,7 @@ AC_CHECK_HEADERS(\
  	linux/errqueue.h \
  	linux/filter.h \
  	linux/fs.h \
@@ -1908,7 +1912,7 @@ index 91225fd0410..18e80ac5189 100644
  	linux/hdreg.h \
  	linux/hidraw.h \
  	linux/input.h \
-@@ -772,6 +776,7 @@ AC_CHECK_HEADERS(\
+@@ -775,6 +779,7 @@ AC_CHECK_HEADERS(\
  	sys/cdio.h \
  	sys/epoll.h \
  	sys/event.h \
@@ -1916,7 +1920,7 @@ index 91225fd0410..18e80ac5189 100644
  	sys/extattr.h \
  	sys/filio.h \
  	sys/ipc.h \
-@@ -803,7 +808,8 @@ AC_CHECK_HEADERS(\
+@@ -806,7 +811,8 @@ AC_CHECK_HEADERS(\
  	syscall.h \
  	utime.h \
  	valgrind/memcheck.h \
@@ -1926,7 +1930,7 @@ index 91225fd0410..18e80ac5189 100644
  )
  AC_HEADER_MAJOR()
  
-@@ -1579,6 +1585,23 @@ then
+@@ -1593,6 +1599,23 @@ then
      esac
  fi
  
@@ -1950,7 +1954,7 @@ index 91225fd0410..18e80ac5189 100644
  dnl **** Check for SANE ****
  if test "x$with_sane" != "xno"
  then
-@@ -1756,7 +1779,7 @@ WINE_NOTICE_WITH(ffmpeg,[test "x$FFMPEG_LIBS" = x],
+@@ -1770,7 +1793,7 @@ WINE_NOTICE_WITH(ffmpeg,[test "x$FFMPEG_LIBS" = x],
  dnl **** Check for gstreamer ****
  if test "x$with_gstreamer" != "xno"
  then
@@ -1959,7 +1963,7 @@ index 91225fd0410..18e80ac5189 100644
          [AC_CHECK_HEADER([gst/gst.h],
              [AC_MSG_CHECKING([whether gint64 defined by gst/gst.h is indeed 64-bit])
                AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <gst/gst.h>]],
-@@ -1920,6 +1943,14 @@ then
+@@ -1934,6 +1957,14 @@ then
      WINE_WARNING([No sound system was found. Windows applications will be silent.])
  fi
  
@@ -1974,7 +1978,7 @@ index 91225fd0410..18e80ac5189 100644
  dnl *** Check for Vulkan ***
  if test "x$with_vulkan" != "xno"
  then
-@@ -1930,6 +1961,31 @@ fi
+@@ -1944,6 +1975,31 @@ fi
  WINE_NOTICE_WITH(vulkan,[test "x$ac_cv_lib_soname_vulkan$ac_cv_lib_soname_MoltenVK" = "x"],
                   [libvulkan and libMoltenVK ${notice_platform}development files not found, Vulkan won't be supported.])
  
@@ -2006,7 +2010,7 @@ index 91225fd0410..18e80ac5189 100644
  dnl **** Check for gcc specific options ****
  
  if test "x${GCC}" = "xyes"
-@@ -2113,6 +2169,7 @@ AC_CHECK_FUNCS(\
+@@ -2125,6 +2181,7 @@ AC_CHECK_FUNCS(\
  	port_create \
  	posix_fadvise \
  	posix_fallocate \
@@ -2014,7 +2018,7 @@ index 91225fd0410..18e80ac5189 100644
  	prctl \
  	process_vm_readv \
  	process_vm_writev \
-@@ -2134,6 +2191,12 @@ AC_SEARCH_LIBS(clock_gettime, rt,
+@@ -2146,6 +2203,12 @@ AC_SEARCH_LIBS(clock_gettime, rt,
                  test "$ac_res" = "none required" || AC_SUBST(RT_LIBS,"$ac_res")])
  LIBS=$ac_save_LIBS
  
@@ -2027,7 +2031,7 @@ index 91225fd0410..18e80ac5189 100644
  AC_CACHE_CHECK([for sched_setaffinity],wine_cv_have_sched_setaffinity,
                  AC_LINK_IFELSE([AC_LANG_PROGRAM(
  [[#include <sched.h>]], [[sched_setaffinity(0, 0, 0);]])],[wine_cv_have_sched_setaffinity=yes],[wine_cv_have_sched_setaffinity=no]))
-@@ -2369,6 +2432,8 @@ esac
+@@ -2381,6 +2444,8 @@ esac
  
  dnl *** Check for modules to disable by default
  
@@ -2036,7 +2040,7 @@ index 91225fd0410..18e80ac5189 100644
  if test -z "$PE_ARCHS"
  then
      enable_wow64=${enable_wow64:-no}
-@@ -2378,6 +2443,12 @@ then
+@@ -2390,6 +2455,12 @@ then
      enable_compiler_rt=${enable_compiler_rt:-no}
  fi
  
@@ -2049,7 +2053,7 @@ index 91225fd0410..18e80ac5189 100644
  dnl Disable winetest too if tests are disabled
  enable_winetest=${enable_winetest:-$enable_tests}
  
-@@ -2411,6 +2482,8 @@ WINE_CONFIG_MAKEFILE(dlls/advpack)
+@@ -2423,6 +2494,8 @@ WINE_CONFIG_MAKEFILE(dlls/advpack)
  WINE_CONFIG_MAKEFILE(dlls/advpack/tests)
  WINE_CONFIG_MAKEFILE(dlls/aero.msstyles)
  WINE_CONFIG_MAKEFILE(dlls/amsi)
@@ -2058,7 +2062,7 @@ index 91225fd0410..18e80ac5189 100644
  WINE_CONFIG_MAKEFILE(dlls/amstream)
  WINE_CONFIG_MAKEFILE(dlls/amstream/tests)
  WINE_CONFIG_MAKEFILE(dlls/apisetschema)
-@@ -2418,6 +2491,7 @@ WINE_CONFIG_MAKEFILE(dlls/apphelp)
+@@ -2430,6 +2503,7 @@ WINE_CONFIG_MAKEFILE(dlls/apphelp)
  WINE_CONFIG_MAKEFILE(dlls/apphelp/tests)
  WINE_CONFIG_MAKEFILE(dlls/appwiz.cpl)
  WINE_CONFIG_MAKEFILE(dlls/appxdeploymentclient)
@@ -2066,7 +2070,7 @@ index 91225fd0410..18e80ac5189 100644
  WINE_CONFIG_MAKEFILE(dlls/atl)
  WINE_CONFIG_MAKEFILE(dlls/atl/tests)
  WINE_CONFIG_MAKEFILE(dlls/atl100)
-@@ -2430,6 +2504,7 @@ WINE_CONFIG_MAKEFILE(dlls/atl90)
+@@ -2442,6 +2516,7 @@ WINE_CONFIG_MAKEFILE(dlls/atl90)
  WINE_CONFIG_MAKEFILE(dlls/atlthunk)
  WINE_CONFIG_MAKEFILE(dlls/atlthunk/tests)
  WINE_CONFIG_MAKEFILE(dlls/atmlib)
@@ -2074,7 +2078,7 @@ index 91225fd0410..18e80ac5189 100644
  WINE_CONFIG_MAKEFILE(dlls/authz)
  WINE_CONFIG_MAKEFILE(dlls/avicap32)
  WINE_CONFIG_MAKEFILE(dlls/avifil32)
-@@ -2747,6 +2824,7 @@ WINE_CONFIG_MAKEFILE(dlls/ieproxy)
+@@ -2761,6 +2836,7 @@ WINE_CONFIG_MAKEFILE(dlls/ieproxy)
  WINE_CONFIG_MAKEFILE(dlls/iertutil)
  WINE_CONFIG_MAKEFILE(dlls/iertutil/tests)
  WINE_CONFIG_MAKEFILE(dlls/ifsmgr.vxd)
@@ -2082,7 +2086,7 @@ index 91225fd0410..18e80ac5189 100644
  WINE_CONFIG_MAKEFILE(dlls/imaadp32.acm)
  WINE_CONFIG_MAKEFILE(dlls/imagehlp)
  WINE_CONFIG_MAKEFILE(dlls/imagehlp/tests)
-@@ -3000,6 +3078,7 @@ WINE_CONFIG_MAKEFILE(dlls/ntoskrnl.exe)
+@@ -3014,6 +3090,7 @@ WINE_CONFIG_MAKEFILE(dlls/ntoskrnl.exe)
  WINE_CONFIG_MAKEFILE(dlls/ntoskrnl.exe/tests)
  WINE_CONFIG_MAKEFILE(dlls/ntprint)
  WINE_CONFIG_MAKEFILE(dlls/ntprint/tests)
@@ -2090,7 +2094,7 @@ index 91225fd0410..18e80ac5189 100644
  WINE_CONFIG_MAKEFILE(dlls/objsel)
  WINE_CONFIG_MAKEFILE(dlls/odbc32)
  WINE_CONFIG_MAKEFILE(dlls/odbc32/tests)
-@@ -3047,6 +3126,7 @@ WINE_CONFIG_MAKEFILE(dlls/prntvpt/tests)
+@@ -3061,6 +3138,7 @@ WINE_CONFIG_MAKEFILE(dlls/prntvpt/tests)
  WINE_CONFIG_MAKEFILE(dlls/profapi)
  WINE_CONFIG_MAKEFILE(dlls/propsys)
  WINE_CONFIG_MAKEFILE(dlls/propsys/tests)
@@ -2098,7 +2102,7 @@ index 91225fd0410..18e80ac5189 100644
  WINE_CONFIG_MAKEFILE(dlls/psapi)
  WINE_CONFIG_MAKEFILE(dlls/psapi/tests)
  WINE_CONFIG_MAKEFILE(dlls/pstorec)
-@@ -3508,11 +3588,13 @@ WINE_CONFIG_MAKEFILE(libs/xml2)
+@@ -3522,11 +3600,13 @@ WINE_CONFIG_MAKEFILE(libs/xml2)
  WINE_CONFIG_MAKEFILE(libs/xslt)
  WINE_CONFIG_MAKEFILE(libs/zlib)
  WINE_CONFIG_MAKEFILE(loader)
@@ -2112,7 +2116,7 @@ index 91225fd0410..18e80ac5189 100644
  WINE_CONFIG_MAKEFILE(programs/cabarc)
  WINE_CONFIG_MAKEFILE(programs/cacls)
  WINE_CONFIG_MAKEFILE(programs/certutil)
-@@ -3527,6 +3609,7 @@ WINE_CONFIG_MAKEFILE(programs/cscript)
+@@ -3541,6 +3621,7 @@ WINE_CONFIG_MAKEFILE(programs/cscript)
  WINE_CONFIG_MAKEFILE(programs/dism)
  WINE_CONFIG_MAKEFILE(programs/dllhost)
  WINE_CONFIG_MAKEFILE(programs/dplaysvr)
@@ -2120,7 +2124,7 @@ index 91225fd0410..18e80ac5189 100644
  WINE_CONFIG_MAKEFILE(programs/dpnsvr)
  WINE_CONFIG_MAKEFILE(programs/dpvsetup)
  WINE_CONFIG_MAKEFILE(programs/dxdiag)
-@@ -3543,6 +3626,7 @@ WINE_CONFIG_MAKEFILE(programs/findstr)
+@@ -3557,6 +3638,7 @@ WINE_CONFIG_MAKEFILE(programs/findstr)
  WINE_CONFIG_MAKEFILE(programs/findstr/tests)
  WINE_CONFIG_MAKEFILE(programs/fsutil)
  WINE_CONFIG_MAKEFILE(programs/fsutil/tests)
@@ -2128,7 +2132,7 @@ index 91225fd0410..18e80ac5189 100644
  WINE_CONFIG_MAKEFILE(programs/hh)
  WINE_CONFIG_MAKEFILE(programs/hostname)
  WINE_CONFIG_MAKEFILE(programs/icacls)
-@@ -3602,6 +3686,7 @@ WINE_CONFIG_MAKEFILE(programs/start)
+@@ -3616,6 +3698,7 @@ WINE_CONFIG_MAKEFILE(programs/start)
  WINE_CONFIG_MAKEFILE(programs/subst)
  WINE_CONFIG_MAKEFILE(programs/svchost)
  WINE_CONFIG_MAKEFILE(programs/systeminfo)
@@ -2273,10 +2277,10 @@ index 2f8ec5b6eb9..a56600932a5 100644
  #undef SONAME_LIBVULKAN
  
 diff --git a/loader/main.c b/loader/main.c
-index 71ba308ca86..9268b354257 100644
+index ca55eb114e1..f252d1124a8 100644
 --- a/loader/main.c
 +++ b/loader/main.c
-@@ -72,7 +72,8 @@ static void init_reserved_areas(void)
+@@ -94,7 +94,8 @@ static void init_reserved_areas(void)
  
  #else
  
@@ -2286,7 +2290,7 @@ index 71ba308ca86..9268b354257 100644
  const __attribute((visibility("default"))) struct wine_preload_info *wine_main_preload_info = NULL;
  
  static void init_reserved_areas(void)
-@@ -81,6 +82,9 @@ static void init_reserved_areas(void)
+@@ -103,6 +104,9 @@ static void init_reserved_areas(void)
  
  #endif
  
@@ -2296,7 +2300,7 @@ index 71ba308ca86..9268b354257 100644
  /* canonicalize path and return its directory name */
  static char *realpath_dirname( const char *name )
  {
-@@ -88,6 +92,15 @@ static char *realpath_dirname( const char *name )
+@@ -110,6 +114,15 @@ static char *realpath_dirname( const char *name )
  
      if (fullpath)
      {
@@ -2312,7 +2316,7 @@ index 71ba308ca86..9268b354257 100644
          p = strrchr( fullpath, '/' );
          if (p == fullpath) p++;
          if (p) *p = 0;
-@@ -149,6 +162,7 @@ static void *try_dlopen( const char *argv0 )
+@@ -171,6 +184,7 @@ static void *try_dlopen( const char *argv0 )
      void *handle;
  
      if (!argv0) return NULL;
@@ -2417,7 +2421,7 @@ index 4808ebb754f..1d869ef0666 100644
      wine_main_preload_info = find_symbol( &main_binary_map, "wine_main_preload_info", STT_OBJECT );
      if (wine_main_preload_info) *wine_main_preload_info = preload_info;
 diff --git a/loader/wine.inf.in b/loader/wine.inf.in
-index 9288b580b68..e4ef690138f 100644
+index 3ca8f7b6adc..dabea53b846 100644
 --- a/loader/wine.inf.in
 +++ b/loader/wine.inf.in
 @@ -66,10 +66,14 @@ AddReg=\
@@ -2573,7 +2577,7 @@ index 9288b580b68..e4ef690138f 100644
  
  [MCI]
  HKLM,%Mci32Str%,"AVIVideo",,"mciavi32.dll"
-@@ -650,6 +694,18 @@ HKCU,Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserCho
+@@ -652,6 +696,18 @@ HKCU,Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserCho
  HKLM,"Software\Microsoft\OLE","EnableDCOM",,"Y"
  HKLM,"Software\Microsoft\OLE","EnableRemoteConnect",,"N"
  
@@ -2592,7 +2596,7 @@ index 9288b580b68..e4ef690138f 100644
  [Printing]
  HKLM,%Control%\Print\Monitors\Local Port,"Driver",2,"localspl.dll"
  HKLM,%Control%\Print\Printers,"DefaultSpoolDirectory",2,"%11%\spool\printers"
-@@ -755,6 +811,7 @@ HKLM,SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86,"Version",2,"14.51.362
+@@ -757,6 +813,7 @@ HKLM,SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86,"Version",2,"14.51.362
  11,gecko\plugin,npmshtml.dll
  11,Speech\Common,sapi.dll
  11,Speech\Engines\TTS,msttsengine.dll
@@ -2600,7 +2604,7 @@ index 9288b580b68..e4ef690138f 100644
  11,wbem,mofcomp.exe
  11,wbem,wbemdisp.dll
  11,wbem,wbemprox.dll
-@@ -853,6 +910,7 @@ HKLM,SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86,"Version",2,"14.51.362
+@@ -855,6 +912,7 @@ HKLM,SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86,"Version",2,"14.51.362
  11,gecko\plugin,npmshtml.dll
  11,Speech\Common,sapi.dll
  11,Speech\Engines\TTS,msttsengine.dll
@@ -2608,7 +2612,7 @@ index 9288b580b68..e4ef690138f 100644
  11,wbem,mofcomp.exe
  11,wbem,wbemdisp.dll
  11,wbem,wbemprox.dll
-@@ -1127,7 +1185,6 @@ StartType=3
+@@ -1129,7 +1187,6 @@ StartType=3
  ErrorControl=1
  
  [Services]
@@ -2616,7 +2620,7 @@ index 9288b580b68..e4ef690138f 100644
  HKLM,"System\CurrentControlSet\Services\Dnscache\Parameters",,16
  HKLM,"System\CurrentControlSet\Services\Eventlog\Application",,16
  HKLM,"System\CurrentControlSet\Services\Eventlog\System","Sources",0x10000,""
-@@ -1145,16 +1202,18 @@ HKLM,%CurrentVersionNT%,"CurrentBuild",2,"19045"
+@@ -1147,16 +1204,18 @@ HKLM,%CurrentVersionNT%,"CurrentBuild",2,"19045"
  HKLM,%CurrentVersionNT%,"CurrentBuildNumber",2,"19045"
  HKLM,%CurrentVersionNT%,"UBR",0x10003,5796
  HKLM,%CurrentVersionNT%,"CurrentType",2,"Multiprocessor Free"
@@ -2636,7 +2640,7 @@ index 9288b580b68..e4ef690138f 100644
  HKLM,%Control%\ProductOptions,"ProductType",2,"WinNT"
  HKLM,%Control%\Windows,"CSDVersion",0x10003,0
  HKLM,%Control%\Session Manager\Environment,"OS",2,"Windows_NT"
-@@ -1357,3 +1416,155 @@ InfFiles  = 17
+@@ -1359,3 +1418,155 @@ InfFiles  = 17
  NlsFiles  = 11
  SortFiles = 10,globalization\sorting
  WinmdFiles = 11,winmetadata
@@ -3145,15 +3149,10 @@ index 00000000000..8611d789f1f
 +
 +gdb.unwinder.register_unwinder(None, WineSyscallUnwinder(), replace=True)
 diff --git a/tools/make_requests b/tools/make_requests
-index 4b8139596a3..0da99df3e3d 100755
+index 27d97ee2799..d5a98f7a3e4 100755
 --- a/tools/make_requests
 +++ b/tools/make_requests
-@@ -43,12 +43,12 @@ my %formats =
-     "union apc_call"           => [ 64, 8 ],
-     "union apc_result"         => [ 40, 8 ],
-     "struct async_data"        => [ 40, 8 ],
-     "struct context_data"      => [ 1712, 8 ],
-     "struct cursor_pos"        => [ 24, 8 ],
+@@ -48,7 +48,7 @@ my %formats =
      "union debug_event_data"   => [ 160, 8 ],
      "struct filesystem_event"  => [ 12, 4 ],
      "struct generic_map"       => [ 16, 4 ],
@@ -3163,7 +3162,7 @@ index 4b8139596a3..0da99df3e3d 100755
      "union irp_params"         => [ 32, 8 ],
      "struct luid"              => [  8, 4 ],
 diff --git a/tools/makedep.c b/tools/makedep.c
-index a5393b3db28..4f41fc44814 100644
+index 812e866c135..6ee2982fbcf 100644
 --- a/tools/makedep.c
 +++ b/tools/makedep.c
 @@ -144,6 +144,7 @@ static struct strarray subdirs;
@@ -3174,7 +3173,7 @@ index a5393b3db28..4f41fc44814 100644
  static const char *tools_dir;
  static const char *tools_ext;
  static const char *wine64_dir;
-@@ -168,6 +169,7 @@ static const char *make_xftmpl;
+@@ -170,6 +171,7 @@ static const char *make_xftmpl;
  static const char *sfnt2fon;
  static const char *winebuild;
  static const char *winegcc;
@@ -3182,7 +3181,7 @@ index a5393b3db28..4f41fc44814 100644
  static const char *widl;
  static const char *wrc;
  static const char *wmc;
-@@ -213,6 +215,7 @@ struct makefile
+@@ -215,6 +217,7 @@ struct makefile
      const char     *parent_dir;
      const char     *module;
      const char     *testdll;
@@ -3190,7 +3189,7 @@ index a5393b3db28..4f41fc44814 100644
      const char     *staticlib;
      const char     *importlib;
      const char     *unixlib;
-@@ -220,6 +223,8 @@ struct makefile
+@@ -222,6 +225,8 @@ struct makefile
      bool            external;
      bool            is_win16;
      bool            is_exe;
@@ -3199,7 +3198,7 @@ index a5393b3db28..4f41fc44814 100644
      bool            noentry;
      bool            nodefaultlibs;
      bool            disabled[MAX_ARCHS];
-@@ -739,6 +744,16 @@ static char *root_src_dir_path( const char *path )
+@@ -747,6 +752,16 @@ static char *root_src_dir_path( const char *path )
  }
  
  
@@ -3216,7 +3215,7 @@ index a5393b3db28..4f41fc44814 100644
  /*******************************************************************
   *         tools_dir_path
   */
-@@ -757,6 +772,14 @@ static char *tools_path( const char *name )
+@@ -765,6 +780,14 @@ static char *tools_path( const char *name )
      return strmake( "%s/%s%s", tools_dir_path( name ), name, tools_ext );
  }
  
@@ -3231,7 +3230,7 @@ index a5393b3db28..4f41fc44814 100644
  
  /*******************************************************************
   *         tools_base_path
-@@ -2365,7 +2389,7 @@ static struct strarray add_unix_libraries( const struct makefile *make, struct s
+@@ -2383,7 +2406,7 @@ static struct strarray add_unix_libraries( const struct makefile *make, struct s
      struct strarray ret = empty_strarray;
      struct strarray all_libs = empty_strarray;
  
@@ -3240,7 +3239,7 @@ index a5393b3db28..4f41fc44814 100644
      strarray_addall( &all_libs, get_expanded_make_var_array( make, "UNIX_LIBS" ));
  
      STRARRAY_FOR_EACH( file, &all_libs )
-@@ -2856,10 +2880,10 @@ static const char *cmd_prefix( const char *cmd )
+@@ -2892,10 +2915,10 @@ static const char *cmd_prefix( const char *cmd )
  /*******************************************************************
   *         output_winegcc_command
   */
@@ -3254,7 +3253,7 @@ index a5393b3db28..4f41fc44814 100644
      if (tools_dir)
      {
          output_filename( "--winebuild" );
-@@ -3567,7 +3591,7 @@ static void output_source_testdll( struct makefile *make, struct incl_file *sour
+@@ -3604,7 +3627,7 @@ static void output_source_testdll( struct makefile *make, struct incl_file *sour
          output_filename( winebuild );
          output_filename( winegcc );
          output( "\n" );
@@ -3263,7 +3262,7 @@ index a5393b3db28..4f41fc44814 100644
          output_filename( "-s" );
          output_filenames( dll_flags );
          if (link_arch) output_filenames( get_expanded_arch_var_array( make, "EXTRADLLFLAGS", link_arch ));
-@@ -3657,11 +3681,13 @@ static void output_source_one_arch( struct makefile *make, struct incl_file *sou
+@@ -3694,11 +3717,13 @@ static void output_source_one_arch( struct makefile *make, struct incl_file *sou
                                      struct strarray defines, struct strarray *targets,
                                      unsigned int arch )
  {
@@ -3278,7 +3277,7 @@ index a5393b3db28..4f41fc44814 100644
      if (is_subdir_other_arch( source->name, arch )) return;
  
      if (arch)
-@@ -3701,14 +3727,18 @@ static void output_source_one_arch( struct makefile *make, struct incl_file *sou
+@@ -3738,14 +3763,18 @@ static void output_source_one_arch( struct makefile *make, struct incl_file *sou
      if ((source->file->flags & FLAG_ARM64EC_X64) && !strcmp( archs.str[arch], "arm64ec" ))
      {
          var_cc     = "$(x86_64_CC)";
@@ -3297,7 +3296,7 @@ index a5393b3db28..4f41fc44814 100644
          if (make->external)
              strarray_addall( &cflags, remove_warning_flags( extra_cxxflags[arch] ));
          else
-@@ -3717,7 +3747,9 @@ static void output_source_one_arch( struct makefile *make, struct incl_file *sou
+@@ -3754,7 +3783,9 @@ static void output_source_one_arch( struct makefile *make, struct incl_file *sou
      else
      {
          var_cc     = arch_make_variable( "CC", arch );
@@ -3307,7 +3306,7 @@ index a5393b3db28..4f41fc44814 100644
          if (make->external)
              strarray_addall( &cflags, remove_warning_flags( extra_cflags[arch] ));
          else
-@@ -3749,10 +3781,10 @@ static void output_source_one_arch( struct makefile *make, struct incl_file *sou
+@@ -3786,10 +3817,10 @@ static void output_source_one_arch( struct makefile *make, struct incl_file *sou
      }
  
      output( "%s: %s\n", obj_dir_path( make, obj_name ), source->filename );
@@ -3320,7 +3319,7 @@ index a5393b3db28..4f41fc44814 100644
      output( "\n" );
  
      if (make->testdll && strendswith( source->name, ".c" ) &&
-@@ -3898,12 +3930,14 @@ static const struct
+@@ -3935,12 +3966,14 @@ static const struct
  static void output_fake_module( struct makefile *make, const char *spec_file )
  {
      unsigned int arch = 0;  /* fake modules are always native */
@@ -3337,7 +3336,7 @@ index a5393b3db28..4f41fc44814 100644
  
      output( "%s:", obj_dir_path( make, name ));
      if (spec_file) output_filename( spec_file );
-@@ -3911,7 +3945,7 @@ static void output_fake_module( struct makefile *make, const char *spec_file )
+@@ -3948,7 +3981,7 @@ static void output_fake_module( struct makefile *make, const char *spec_file )
      output_filename( winebuild );
      output_filename( winegcc );
      output( "\n" );
@@ -3346,10 +3345,10 @@ index a5393b3db28..4f41fc44814 100644
      output_filename( "-Wb,--fake-module" );
      if (!make->is_exe) output_filename( "-shared" );
      if (spec_file) output_filename( spec_file );
-@@ -3930,20 +3964,21 @@ static void output_module( struct makefile *make, unsigned int arch )
-     struct strarray all_libs = empty_strarray;
+@@ -3968,20 +4001,21 @@ static void output_module( struct makefile *make, unsigned int arch )
      struct strarray dep_libs = empty_strarray;
      struct strarray imports = make->imports;
+     struct strarray objects = get_all_objects( make, arch );
 -    const char *p, *module_name;
 +    const char *p, *module_name, *module;
      char *spec_file = NULL;
@@ -3371,7 +3370,7 @@ index a5393b3db28..4f41fc44814 100644
      }
  
      if (!make->data_only && (arch || !make->noentry))
-@@ -3966,7 +4001,7 @@ static void output_module( struct makefile *make, unsigned int arch )
+@@ -4004,7 +4038,7 @@ static void output_module( struct makefile *make, unsigned int arch )
                  if (import) strarray_add( &all_libs, strmake( "%s%s", delay_load_flags[arch], import->module ));
              }
          }
@@ -3380,7 +3379,7 @@ index a5393b3db28..4f41fc44814 100644
                                                           module_name, arch_install_dirs[arch] );
          if (!arch && unix_lib_supported) output_fake_module( make, spec_file );
      }
-@@ -3976,8 +4011,8 @@ static void output_module( struct makefile *make, unsigned int arch )
+@@ -4014,8 +4048,8 @@ static void output_module( struct makefile *make, unsigned int arch )
          if (make->disabled[arch]) return;
          link_arch = arch;
  
@@ -3391,7 +3390,7 @@ index a5393b3db28..4f41fc44814 100644
                             strmake( "$(libdir)/wine/%s", arch_pe_dirs[arch] ), NULL );
      }
  
-@@ -3990,8 +4025,10 @@ static void output_module( struct makefile *make, unsigned int arch )
+@@ -4026,8 +4060,10 @@ static void output_module( struct makefile *make, unsigned int arch )
      output_filenames( dep_libs );
      output_filename( winebuild );
      output_filename( winegcc );
@@ -3403,7 +3402,7 @@ index a5393b3db28..4f41fc44814 100644
      if (arch) output_filename( "-Wl,--wine-builtin" );
      if (!make->is_exe) output_filename( "-shared" );
      if (spec_file)
-@@ -4061,16 +4098,19 @@ static void output_unix_lib( struct makefile *make )
+@@ -4097,16 +4133,19 @@ static void output_unix_lib( struct makefile *make )
      struct strarray unix_deps = empty_strarray;
      struct strarray unix_libs = add_unix_libraries( make, &unix_deps );
      unsigned int arch = 0;  /* unix libs are always native */
@@ -3427,16 +3426,16 @@ index a5393b3db28..4f41fc44814 100644
      output_filenames( get_expanded_make_var_array( make, "UNIXLDFLAGS" ));
      output_filenames_obj_dir( make, make->unixobj_files );
      output_filenames( unix_libs );
-@@ -4130,7 +4170,7 @@ static void output_test_module( struct makefile *make, unsigned int arch )
+@@ -4168,7 +4207,7 @@ static void output_test_module( struct makefile *make, unsigned int arch )
      strarray_add( &make->all_targets[arch], testmodule );
      strarray_add( &make->clean_files, stripped );
      output( "%s:\n", obj_dir_path( make, testmodule ));
 -    output_winegcc_command( make, link_arch );
 +    output_winegcc_command( make, link_arch, 0 );
      output_filenames( make->extradllflags );
-     output_filenames_obj_dir( make, make->object_files[arch] );
-     if (link_arch != arch) output_filenames_obj_dir( make, make->object_files[link_arch] );
-@@ -4140,7 +4180,7 @@ static void output_test_module( struct makefile *make, unsigned int arch )
+     output_filenames_obj_dir( make, objects );
+     output_debug_files( make, testmodule, arch );
+@@ -4176,7 +4215,7 @@ static void output_test_module( struct makefile *make, unsigned int arch )
      output_filename( arch_make_variable( "LDFLAGS", link_arch ));
      output( "\n" );
      output( "%s:\n", obj_dir_path( make, stripped ));
@@ -3445,16 +3444,16 @@ index a5393b3db28..4f41fc44814 100644
      output_filename( "-s" );
      output_filename( strmake( "-Wb,-F,%s_test.exe", basemodule ));
      output_filenames( make->extradllflags );
-@@ -4228,7 +4268,7 @@ static void output_programs( struct makefile *make )
-         }
-         strarray_addall( &make->all_targets[arch], symlinks );
+@@ -4228,7 +4267,7 @@ static void output_programs( struct makefile *make )
  
--        install_dir = !strcmp( make->obj_dir, "loader" ) ? arch_install_dirs[arch] : "$(bindir)";
-+        install_dir = !strcmp( make->obj_dir, "loader" ) || !strcmp( make->obj_dir, "loader64" ) ? arch_install_dirs[arch] : "$(bindir)";
-         install_program( make, name, arch, program, install_dir );
-         STRARRAY_FOR_EACH( link, &symlinks )
-             install_program_symlink( make, link, obj_dir_path( make, program ),
-@@ -4806,6 +4846,8 @@ static void output_top_makefile( struct makefile *make )
+     STRARRAY_FOR_EACH( name, &make->programs )
+     {
+-        const char *install_dir = !strcmp( make->obj_dir, "loader" ) ? arch_install_dirs[arch] : "$(bindir)";
++        const char *install_dir = (!strcmp( make->obj_dir, "loader" ) || !strcmp( make->obj_dir, "loader64" )) ? arch_install_dirs[arch] : "$(bindir)";
+         char *program = strmake( "%s%s", name, exe_ext );
+         struct strarray deps = get_local_dependencies( make, name, make->in_files );
+         struct strarray ldflags  = get_expanded_file_local_var( make, name, "LDFLAGS" );
+@@ -4879,6 +4918,8 @@ static void output_top_makefile( struct makefile *make )
      output( ".PRECIOUS: Makefile\n" );
      output( ".MAKEFILEDEPS:\n" );
      output( ".SUFFIXES:\n" );
@@ -3463,7 +3462,7 @@ index a5393b3db28..4f41fc44814 100644
      output( "Makefile: config.status %s\n", makedep );
      output( "\t@./config.status Makefile\n" );
      output( "config.status: %s\n", root_src_dir_path( "configure" ));
-@@ -4850,6 +4892,7 @@ static void output_top_makefile( struct makefile *make )
+@@ -4923,6 +4964,7 @@ static void output_top_makefile( struct makefile *make )
          strarray_add( &make->maintainerclean_files, "include/config.h.in" );
      }
  
@@ -3471,7 +3470,7 @@ index a5393b3db28..4f41fc44814 100644
      for (i = 0; i < subdirs.count; i++) output_sources( submakes[i] );
      output_sources( make );
  
-@@ -4940,11 +4983,13 @@ static void load_sources( struct makefile *make )
+@@ -5013,11 +5055,13 @@ static void load_sources( struct makefile *make )
      if (make->testdll)
      {
          struct makefile *parent = get_parent_makefile( make );
@@ -3485,7 +3484,7 @@ index a5393b3db28..4f41fc44814 100644
      }
  
      if (make->obj_dir && strarray_exists( disabled_dirs, make->obj_dir )) make->disabled[0] = true;
-@@ -4987,7 +5032,7 @@ static void load_sources( struct makefile *make )
+@@ -5060,7 +5104,7 @@ static void load_sources( struct makefile *make )
          strarray_add( &make->include_args, strmake( "-I%s", make->src_dir ));
      if (make->parent_dir)
          strarray_add( &make->include_args, strmake( "-I%s", src_dir_path( make, make->parent_dir )));
@@ -3494,7 +3493,7 @@ index a5393b3db28..4f41fc44814 100644
      if (root_src_dir) strarray_add( &make->include_args, strmake( "-I%s", root_src_dir_path( "include" )));
  
      list_init( &make->sources );
-@@ -5078,7 +5123,7 @@ static unsigned int find_pe_arch( const char *arch )
+@@ -5140,7 +5184,7 @@ static bool parse_option( const char *opt )
  int main( int argc, char *argv[] )
  {
      const char *makeflags = getenv( "MAKEFLAGS" );
@@ -3503,7 +3502,7 @@ index a5393b3db28..4f41fc44814 100644
      unsigned int i, j, arch, ec_arch;
  
      if (makeflags) parse_makeflags( makeflags );
-@@ -5123,6 +5168,7 @@ int main( int argc, char *argv[] )
+@@ -5185,6 +5229,7 @@ int main( int argc, char *argv[] )
          top_install[i] = get_expanded_make_var_array( top_makefile, strmake( "TOP_%s", install_variables[i] ));
  
      root_src_dir       = get_expanded_make_variable( top_makefile, "srcdir" );
@@ -3511,7 +3510,7 @@ index a5393b3db28..4f41fc44814 100644
      tools_dir          = get_expanded_make_variable( top_makefile, "toolsdir" );
      tools_ext          = get_expanded_make_variable( top_makefile, "toolsext" );
      wine64_dir         = get_expanded_make_variable( top_makefile, "wine64dir" );
-@@ -5156,6 +5202,7 @@ int main( int argc, char *argv[] )
+@@ -5220,6 +5265,7 @@ int main( int argc, char *argv[] )
      sfnt2fon    = tools_path( "sfnt2fon" );
      winebuild   = tools_path( "winebuild" );
      winegcc     = tools_path( "winegcc" );
@@ -3519,7 +3518,7 @@ index a5393b3db28..4f41fc44814 100644
      widl        = tools_path( "widl" );
      wrc         = tools_path( "wrc" );
      wmc         = tools_path( "wmc" );
-@@ -5212,7 +5259,18 @@ int main( int argc, char *argv[] )
+@@ -5276,7 +5322,18 @@ int main( int argc, char *argv[] )
      subdirs = get_expanded_make_var_array( top_makefile, "SUBDIRS" );
      submakes = xmalloc( subdirs.count * sizeof(*submakes) );
  

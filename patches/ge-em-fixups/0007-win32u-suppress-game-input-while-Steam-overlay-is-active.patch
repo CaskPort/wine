@@ -170,7 +170,7 @@ compositor focus cycle.
 +
  static const struct _KUSER_SHARED_DATA *user_shared_data = (struct _KUSER_SHARED_DATA *)0x7ffe0000;
  
- static const struct ratio no_dpi;
+ static LONG atomic_load_long( const volatile LONG *ptr )
 @@ -3919,6 +3962,8 @@ NTSTATUS server_send_hardware_message( HWND hwnd, UINT flags, const INPUT *input
      NTSTATUS ret;
      BOOL wait;

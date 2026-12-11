@@ -34,20 +34,21 @@ index 48f3159b44b..6f7b383ed4d 100644
  static BOOL nulldrv_CreateWindowSurface( HWND hwnd, BOOL layered, const RECT *surface_rect, struct window_surface **surface )
  {
      return FALSE;
-@@ -1361,6 +1366,7 @@ static const struct user_driver_funcs lazy_load_driver =
+@@ -1334,6 +1334,7 @@ static const struct user_driver_funcs lazy_load_driver =
      nulldrv_WindowPosChanging,
      nulldrv_GetWindowStyleMasks,
      nulldrv_GetWindowStateUpdates,
 +    nulldrv_GetWindowMaxTrackSize,
      nulldrv_CreateClientSurface,
+     nulldrv_CreateD3DKMTResource,
      nulldrv_CreateWindowSurface,
-     nulldrv_MoveWindowBits,
-@@ -1463,6 +1469,7 @@ void __wine_set_user_driver( const struct user_driver_funcs *funcs, UINT version
+@@ -1435,7 +1440,8 @@ void __wine_set_user_driver( const struct user_driver_funcs *funcs, UINT version
      SET_USER_FUNC(WindowPosChanging);
      SET_USER_FUNC(GetWindowStyleMasks);
      SET_USER_FUNC(GetWindowStateUpdates);
 +    SET_USER_FUNC(GetWindowMaxTrackSize);
      SET_USER_FUNC(CreateClientSurface);
+     SET_USER_FUNC(CreateD3DKMTResource);
      SET_USER_FUNC(CreateWindowSurface);
      SET_USER_FUNC(MoveWindowBits);
 diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
@@ -434,20 +435,21 @@ diff --git a/include/wine/gdi_driver.h b/include/wine/gdi_driver.h
 index 2e558bbe4aa..c4d9428a855 100644
 --- a/include/wine/gdi_driver.h
 +++ b/include/wine/gdi_driver.h
-@@ -224,7 +224,7 @@ struct gdi_dc_funcs
+@@ -225,7 +225,7 @@ struct gdi_dc_funcs
  };
  
  /* increment this when you change the DC function table */
--#define WINE_GDI_DRIVER_VERSION 110
-+#define WINE_GDI_DRIVER_VERSION 111
+-#define WINE_GDI_DRIVER_VERSION 111
++#define WINE_GDI_DRIVER_VERSION 112
  
  #define GDI_PRIORITY_NULL_DRV        0  /* null driver */
  #define GDI_PRIORITY_FONT_DRV      100  /* any font driver */
-@@ -474,6 +474,7 @@ struct user_driver_funcs
+@@ -439,7 +439,8 @@ struct user_driver_funcs
      BOOL    (*pWindowPosChanging)(HWND,UINT,BOOL,const struct window_rects *);
      BOOL    (*pGetWindowStyleMasks)(HWND,UINT,UINT,UINT*,UINT*);
      BOOL    (*pGetWindowStateUpdates)(HWND,UINT*,UINT*,RECT*,HWND*);
 +    BOOL    (*pGetWindowMaxTrackSize)(HWND,SIZE*);
      struct client_surface *(*pCreateClientSurface)(HWND,int,BOOL);
+     D3DKMT_HANDLE (*pCreateD3DKMTResource)(D3DDDIFORMAT,SIZE,D3DKMT_HANDLE*);
      BOOL    (*pCreateWindowSurface)(HWND,BOOL,const RECT *,struct window_surface**);
      void    (*pMoveWindowBits)(HWND,const struct window_rects *,const struct window_rects *,const RECT *);

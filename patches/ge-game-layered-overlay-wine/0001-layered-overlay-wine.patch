@@ -457,7 +457,7 @@ index 614450e72d6..8cb0f0d2b52 100644
  {
      struct x11drv_client_surface *surface = impl_from_client_surface( client );
 @@ -403,7 +403,11 @@
-     if (region) NtGdiExtSelectClipRgn( surface->hdc_dst, region, RGN_COPY );
+     NtGdiExtSelectClipRgn( surface->hdc_dst, region, RGN_COPY );
  
 -    NtGdiStretchBlt( surface->hdc_dst, 0, 0, rect_dst.right - rect_dst.left, rect_dst.bottom - rect_dst.top,
 -                     surface->hdc_src, 0, 0, rect_src.right - rect_src.left, rect_src.bottom - rect_src.top, SRCCOPY, 0 );
@@ -506,8 +506,7 @@ index 63a8536c71..fa0aafe4d4 100644
  
      attr->colormap          = data->whole_colormap ? data->whole_colormap : default_colormap;
      attr->save_under        = ((NtUserGetClassLongW( data->hwnd, GCL_STYLE ) & CS_SAVEBITS) != 0);
-@@ -577,9 +577,10 @@ static int get_window_attributes( struct x11drv_win_data *data, XSetWindowAttrib
-     attr->background_pixel  = 0;
+@@ -577,8 +577,9 @@ static int get_window_attributes( struct x11drv_win_data *data, XSetWindowAttrib
      attr->event_mask        = (ExposureMask | KeyPressMask | KeyReleaseMask |
                                 FocusChangeMask | KeymapStateMask | StructureNotifyMask | PropertyChangeMask);
 -    /* for transparent windows, exclude mouse events to allow mouse pass-through */
@@ -518,7 +517,7 @@ index 63a8536c71..fa0aafe4d4 100644
 +    if (!(ex_style & WS_EX_TRANSPARENT) || overlay) attr->event_mask |= (PointerMotionMask | ButtonPressMask |
 +                                                                       ButtonReleaseMask | EnterWindowMask);
  
-     return (CWSaveUnder | CWColormap | CWBorderPixel | CWBackPixel |
+     return (CWSaveUnder | CWColormap | CWBorderPixel |
              CWEventMask | CWBitGravity | CWBackingStore);
 @@ -595,23 +643,26 @@ static void sync_window_input_shape( struct x11drv_win_data *data )
  {
