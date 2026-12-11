@@ -1017,6 +1017,19 @@ index 26136a0dd5b5cff70594ad8297e814e93ed2eb29..ee28c3b37fadfe45d7fffdf7224717f6
      if (!(context = funcs->p_context_create( hdc, shared, attribs ))) return 0;
      opengl_client_context_init( client_context, context, funcs );
      context->client_context = client_context;
+@@ -918,7 +1003,12 @@ static GLenum *set_default_fbo_draw_buffers( struct opengl_context *ctx, struct opengl_drawable *draw,
+ static GLenum *set_default_fbo_draw_buffers( struct opengl_context *ctx, struct opengl_drawable *draw,
+                                              GLsizei count, const GLenum *src, GLenum *dst )
+ {
+     UINT used[4] = {0};
++    GLenum tmp[ARRAY_SIZE(ctx->draw_buffers)];
++    GLsizei tmp_count = count < (GLsizei)ARRAY_SIZE(tmp) ? count : (GLsizei)ARRAY_SIZE(tmp);
++
++    /* src may alias ctx->draw_buffers (pop_default_fbo_buffers re-seed path); snapshot before memset */
++    for (GLsizei i = 0; i < tmp_count; i++) tmp[i] = src[i];
+ 
+     for (GLsizei i = 0; i < count; i++) dst[i] = GL_BACK_LEFT; /* some invalid combination */
+     for (GLsizei i = 0; i < count; i++)
 @@ -944,9 +1075,10 @@ static GLenum *set_default_fbo_draw_buffers( struct opengl_context *ctx, struct
      memset( ctx->draw_buffers, 0, sizeof(ctx->draw_buffers) );
      for (GLsizei i = 0; i < count; i++)
@@ -5912,6 +5925,15 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
 index c57add4567466ac07bd7e00d871fc43df24e2ba4..4ede0dee34bdaaa7f237e243ad339c6bf8c680c6 100644
 --- a/dlls/win32u/sysparams.c
 +++ b/dlls/win32u/sysparams.c
+@@ -71,7 +71,8 @@ static const WCHAR state_flagsW[] =
+ static const WCHAR state_flagsW[] = {'S','t','a','t','e','F','l','a','g','s',0};
+ static const WCHAR hardware_idW[] = {'H','a','r','d','w','a','r','e','I','D',0};
+ static const WCHAR device_descW[] = {'D','e','v','i','c','e','D','e','s','c',0};
+ static const WCHAR driver_descW[] = {'D','r','i','v','e','r','D','e','s','c',0};
++static const WCHAR inf_pathW[] = {'I','n','f','P','a','t','h',0};
+ static const WCHAR yesW[] = {'Y','e','s',0};
+ static const WCHAR noW[] = {'N','o',0};
+ static const WCHAR modesW[] = {'M','o','d','e','s',0};
 @@ -166,5 +166,7 @@ static pthread_mutex_t display_lock = PTHREAD_MUTEX_INITIALIZER;
  
 -BOOL emulate_modeset = FALSE;
@@ -48440,39 +48462,6 @@ index 884814b355792c2095cc4bf3a624ae38ce58bb0e..09ad9fffba05c8ddeb3104bde78eca5c
      {
          /* Abey : 6-Oct-99. Check again if the focus out window is the
             Foreground window, because in most cases the messages sent
-@@ -828,6 +1051,32 @@ static BOOL X11DRV_FocusOut( HWND hwnd, XEvent *xev )
-     return TRUE;
- }
- 
-+void clear_emulated_fullscreen_padding( struct x11drv_win_data *data )
-+{
-+    RECT rect, visible;
-+
-+    visible = data->rects.visible;
-+    OffsetRect( &visible, -data->rects.visible.left, -data->rects.visible.top );
-+
-+    rect = data->rects.window;
-+    OffsetRect( &rect, -data->rects.visible.left, -data->rects.visible.top );
-+    intersect_rect( &rect, &rect, &visible );
-+
-+    if (rect.left > 0 || rect.top > 0 || rect.right < visible.right || rect.bottom < visible.bottom)
-+    {
-+        UINT width = visible.right - rect.right, height = visible.bottom - rect.bottom;
-+        GC gc;
-+
-+        TRACE("clearing for visible %s, rect %s.\n", wine_dbgstr_rect(&visible), wine_dbgstr_rect(&rect));
-+        gc = XCreateGC( data->display, data->whole_window, 0, NULL );
-+        XSetSubwindowMode( data->display, gc, IncludeInferiors );
-+        if (visible.right && rect.top) XFillRectangle( data->display, data->whole_window, gc, 0, 0, visible.right, rect.top );
-+        if (rect.left && visible.bottom) XFillRectangle( data->display, data->whole_window, gc, 0, 0, rect.left, visible.bottom );
-+        if (width && visible.bottom) XFillRectangle( data->display, data->whole_window, gc, rect.right, 0, width, visible.bottom );
-+        if (height && visible.right) XFillRectangle( data->display, data->whole_window, gc, 0, rect.bottom, visible.right, height );
-+        XFreeGC( data->display, gc );
-+    }
-+}
- 
- /***********************************************************************
-  *           X11DRV_Expose
 @@ -838,7 +1087,7 @@ static BOOL X11DRV_Expose( HWND hwnd, XEvent *xev )
      RECT rect, abs_rect;
      POINT pos;
@@ -49681,11 +49670,9 @@ index d7df0a8519901736d8f910ce7155a64463bb65ed..63b36379c8181d8b8167a202e9493518
      {
          changes.stack_mode = Above;
          mask |= CWStackMode;
-@@ -1491,5 +1491,8 @@ static void window_set_config( struct x11drv_win_data *data, RECT rect, BOOL abo
+@@ -1491,5 +1491,6 @@ static void window_set_config( struct x11drv_win_data *data, RECT rect, BOOL abo
             wine_dbgstr_rect(new_rect), mask, above, data->configure_serial );
      XReconfigureWMWindow( data->display, data->whole_window, data->vis.screen, mask, &changes );
-+    if (mask & (CWWidth | CWHeight)) clear_emulated_fullscreen_padding( data );
-+
 +    if (net_wm_state != -1) window_set_net_wm_state( data, net_wm_state );
  
      if (mask & (CWWidth | CWHeight)) window_clear_padding( data );
@@ -50464,13 +50451,12 @@ index 22462df6051aee8f0bfc58ad85c9fb9b0c8f8c91..e93e8d829b8837e6d1247acbf7600d7a
  extern RECT get_work_area( const RECT *monitor_rect );
  extern BOOL xinerama_get_fullscreen_monitors( const RECT *rect, unsigned long *generation, long *indices );
  extern void xinerama_init( unsigned int width, unsigned int height );
-@@ -790,6 +819,9 @@ extern void init_icm_profile(void);
+@@ -790,6 +819,8 @@ extern void init_icm_profile(void);
  
  #define DEPTH_COUNT 3
  extern const unsigned int *depths;
 +extern RECT gamescope_screen_rect;
 +
-+void clear_emulated_fullscreen_padding( struct x11drv_win_data *data );
  
  /* Use a distinct type for the settings id, to avoid mixups other types of ids */
  typedef struct { ULONG_PTR id; } x11drv_settings_id;
