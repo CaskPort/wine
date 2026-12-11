@@ -436,10 +436,10 @@ jobs:
           ls /tmp/wr/build/tests/ | sed -n '1,40p'
           echo "=== .so files anywhere in build tree ==="
           find /tmp/wr/build -name "*.so" | sed -n '1,40p'
-          echo "=== tests/meson.build weston-test target gating ==="
-          grep -n "weston-test" "$WESTON_SRC/tests/meson.build" | sed -n '1,20p' || true
-          echo "=== surrounding conditions ==="
-          grep -n "^if\|^endif\|^else\|shared_module\|shared_library" "$WESTON_SRC/tests/meson.build" | sed -n '1,40p' || true
+          echo "=== exe_plugin_test target definition (tests/meson.build:80-115) ==="
+          sed -n '80,115p' "$WESTON_SRC/tests/meson.build"
+          echo "=== any weston-test-ish file in build tree ==="
+          find /tmp/wr/build -name "*weston-test*" | sed -n '1,20p'
           echo "=== END diagnostics (smoke skipped until weston-test.so exists) ==="
           wayland-scanner client-header \
             "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr-artifacts/weston-test-client.h
