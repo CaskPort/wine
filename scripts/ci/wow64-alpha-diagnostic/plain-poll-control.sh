@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced only by the #47 native plain PE64 opt-in. No alpha or input verdict.
+# Sourced only by the #47 native plain PE32 opt-in. No alpha or input verdict.
 plain_poll_failure() { printf 'PLAIN_POLL_UNVERIFIED reason=%s\n' "$1"; return 2; }
 
 plain_poll_scope() {
@@ -20,7 +20,7 @@ plain_poll_scope() {
         [[ -f "$f" && ! -L "$f" ]] || return 2
     done
     # The future caller must independently verify the exact archived build
-    # and small PE32/PE64 boot artifact. Missing/mismatched seal forbids run;
+    # and small PE32/PE32 boot artifact. Missing/mismatched seal forbids run;
     # never generate this proof from start-up success or build a substitute.
     [[ $(wc -l <"$sums") == 1 ]] || return 2
     inner=$(sed -En 's/^([0-9a-f]{64})  wine-wow64[.]tar[.]zst$/\1/p' "$sums")
@@ -36,8 +36,8 @@ plain_poll_scope() {
         grep -Fxq 'head=0a337266eab4f0e8a10897b9e338d68cafc3a9c1' "$seal" &&
         grep -Fxq 'artifact=16358861828' "$seal" &&
         grep -Fxq 'digest=sha256:a0778120841cdd03c91869d33e9a6cd1c744aac78b0e2f6b8af42a35976f6c34' "$seal" &&
-        [[ "$exe" == "$(realpath -- "$RUNNER_TEMP")/"* && -f "$exe" ]] &&
-        objdump -f "$exe" | grep -Eq 'file format pei-x86-64$'
+        [[ "$exe" == "$(realpath -- "$RUNNER_TEMP")/archive-alpha-pe32.exe" && -f "$exe" && ! -L "$exe" ]] &&
+        i686-w64-mingw32-objdump -f "$exe" | grep -Eq 'file format pei-i386$'
 }
 
 plain_poll_measure() {
@@ -54,7 +54,7 @@ plain_poll_measure() {
     : >"$wire"
     WINEDEBUG=-all,+waylanddrv WAYLAND_DEBUG=client timeout --kill-after=2s 15s \
       env -u DISPLAY -u XAUTHORITY -u WAYLAND_SOCKET -u GH_TOKEN -u GITHUB_TOKEN \
-      "$install/bin/wine" "$exe" --plain-framed-pe64-poll >"$stdout" 2>"$wire" &
+      "$install/bin/wine" "$exe" --plain-framed-pe32-poll >"$stdout" 2>"$wire" &
     target=$!
     before=''
     for ((i=0; i<40; i++)); do

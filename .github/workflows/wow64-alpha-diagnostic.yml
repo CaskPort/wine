@@ -645,8 +645,8 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  archived-alpha-pe64:
-    name: Archived #47 native Wayland PE64 alpha comparison
+  archived-alpha-pe32:
+    name: Archived #47 native Wayland PE32 alpha comparison
     if: >-
       github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
       github.repository == 'CaskPort/wine' && github.event.pull_request.number == 47 &&
@@ -683,12 +683,12 @@ jobs:
              "$GITHUB_HEAD_REF" == dot/wow64-alpha-diagnostic && "$GITHUB_BASE_REF" == develop &&
              "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$PR_BASE" == 6d6f6787686aecefc574c47967e1da9051d456a7 &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git rev-parse HEAD:scripts/ci/wow64-alpha-diagnostic)" == a75e113e6fc753ebe592c85889e4b3a459c3b885 ]] ||
+             "$(git rev-parse HEAD:scripts/ci/wow64-alpha-diagnostic)" == c173909c8eaf7c81f26f6763fb84091dfb5dc30c ]] ||
             unverified
           parents=$(git cat-file commit HEAD | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
           prior=$(git cat-file commit "$PR_HEAD" | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
           [[ "$parents" == "$PR_BASE"$'\n'"$PR_HEAD" &&
-             "$prior" == a19a8a368a6d0203c6f0ba2cda293eb2a753235c ]] || unverified
+             "$prior" == f60dbf1834e55a6422a6b9f22bb56ddcdb4c0549 ]] || unverified
           git diff --quiet HEAD -- scripts/ci/wow64-alpha-diagnostic || unverified
           # The workflow file cannot hash itself; pin every other path, blob
           # and mode of the exact reviewed merge tree, including build.yml.
@@ -702,7 +702,7 @@ jobs:
           print(digest.hexdigest())
           PY_TREE
           )
-          [[ "$fingerprint" == 1563402760f11d9c5f1745b07ab6bc8a540b20624b6a863b7cb2a7eb16361898 ]] || unverified
+          [[ "$fingerprint" == f292ca9672aacb22a05d4b5bb230a7c536e6573cb70e7091aa0da50725638a32 ]] || unverified
 
       - name: Install hosted fixture-only prerequisites
         shell: bash
@@ -720,7 +720,7 @@ jobs:
           [[ "${ID:-}:${VERSION_ID:-}" == ubuntu:24.04 ]] || unverified
           timeout --kill-after=5s 65s sudo apt-get -o Acquire::Retries=1 update >"$raw" 2>&1 || unverified
           timeout --kill-after=5s 120s sudo apt-get -o Acquire::Retries=1 -o DPkg::Lock::Timeout=10 \
-            install -y --no-install-recommends gcc-mingw-w64-x86-64 xvfb xauth x11-utils zstd weston imagemagick \
+            install -y --no-install-recommends gcc-mingw-w64-i686 xvfb xauth x11-utils zstd weston imagemagick \
             libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 libgl1 \
             libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0 >>"$raw" 2>&1 || unverified
 
@@ -750,7 +750,7 @@ jobs:
           cat "$seal" >>"$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
-      - name: Compare native PE64 opaque and layered alpha on the same archive
+      - name: Compare native PE32 opaque and layered alpha on the same archive
         id: alpha
         shell: bash
         timeout-minutes: 3
@@ -760,20 +760,20 @@ jobs:
           ulimit -c 0
           d=scripts/ci/wow64-alpha-diagnostic
           evidence="$RUNNER_TEMP/alpha-plain-evidence"
-          exe="$RUNNER_TEMP/archive-alpha-pe64.exe"
+          exe="$RUNNER_TEMP/archive-alpha-pe32.exe"
           private="$RUNNER_TEMP/alpha-plain-private.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
           raw=$(mktemp "$RUNNER_TEMP/alpha-native-run.XXXXXX")
           trap 'rm -rf -- "$private"; rm -f -- "$raw" "$exe"' EXIT
           unverified() {
-            printf 'NATIVE_PE64_ALPHA_UNVERIFIED arm=setup reason=%s\n' "$1" |
+            printf 'NATIVE_PE32_ALPHA_UNVERIFIED arm=setup reason=%s\n' "$1" |
               tee "$evidence/native-alpha.log" >>"$GITHUB_STEP_SUMMARY"
             exit 2
           }
-          timeout --kill-after=2s 20s x86_64-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror \
+          timeout --kill-after=2s 20s i686-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror \
             "$d/alpha.c" -o "$exe" -luser32 -lgdi32 >"$raw" 2>&1 || unverified fixture-compile
           rc=0 projected=0
           timeout --kill-after=5s 125s xvfb-run -a -s '-screen 0 1024x768x24' \
-            bash "$d/run-wayland.sh" "$RUNNER_TEMP/alpha-install" "$exe" "$private" --alpha-pe64-poll \
+            bash "$d/run-wayland.sh" "$RUNNER_TEMP/alpha-install" "$exe" "$private" --alpha-pe32-poll \
             >"$raw" 2>&1 || rc=$?
           python3 "$d/project-native-alpha.py" "$raw" "$rc" >"$evidence/native-alpha.log" || projected=$?
           cat "$evidence/native-alpha.log" >>"$GITHUB_STEP_SUMMARY"
@@ -783,7 +783,7 @@ jobs:
         if: always() && (steps.scope.outcome == 'success' || steps.scope.outcome == 'failure')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: wine47-archived-native-alpha-pe64-${{ github.run_id }}-${{ github.run_attempt }}
+          name: wine47-archived-native-alpha-pe32-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/alpha-plain-evidence/seal.log
             ${{ runner.temp }}/alpha-plain-evidence/native-alpha.log

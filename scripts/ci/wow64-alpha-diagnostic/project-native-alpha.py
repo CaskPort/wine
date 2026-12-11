@@ -20,11 +20,11 @@ UNVERIFIED = {
               "captures-disagree", "prefix-drain", "unrecognized-measurement"},
 }
 MATCH = "MATCH shadow=REJECTED"
-CAPTURE = re.compile(r"NATIVE_PE64_ALPHA_CAPTURE arm=(opaque|alpha) pair=([12]) path=(host|native) "
+CAPTURE = re.compile(r"NATIVE_PE32_ALPHA_CAPTURE arm=(opaque|alpha) pair=([12]) path=(host|native) "
                      r"value=(MATCH|MISMATCH ([01]{3}) ([a-f0-9]{64})) shadow=REJECTED")
-OK = "NATIVE_PE64_ALPHA_VERIFIED plain=VISIBLE opaque_ulw=MATCH alpha=THREE_BANDS_MATCH"
-BAD = re.compile(r"NATIVE_PE64_ALPHA_MISMATCH plain=VISIBLE opaque_ulw=MATCH bands=([01]{3})")
-MARK = "NATIVE_PE64_ALPHA_"
+OK = "NATIVE_PE32_ALPHA_VERIFIED plain=VISIBLE opaque_ulw=MATCH alpha=THREE_BANDS_MATCH"
+BAD = re.compile(r"NATIVE_PE32_ALPHA_MISMATCH plain=VISIBLE opaque_ulw=MATCH bands=([01]{3})")
+MARK = "NATIVE_PE32_ALPHA_"
 
 
 def project(lines, process_status):
@@ -35,7 +35,7 @@ def project(lines, process_status):
             continue
         if terminal or len(sanitized) >= 15 or len(line) > 180:
             raise ValueError()
-        if m := re.fullmatch(r"NATIVE_PE64_ALPHA_STAGE arm=(plain|opaque|alpha) step=(started|visible|layered-path-ready)", line):
+        if m := re.fullmatch(r"NATIVE_PE32_ALPHA_STAGE arm=(plain|opaque|alpha) step=(started|visible|layered-path-ready)", line):
             expected = len(stages)
             stage = m.groups()
             if expected >= len(STAGES) or stage != STAGES[expected]:
@@ -48,7 +48,7 @@ def project(lines, process_status):
             if m[5] == "000" or len(items) >= len(KEYS) or k != KEYS[len(items)] or (k[0], "layered-path-ready") not in stages:
                 raise ValueError()
             items[k] = m[4] + " shadow=REJECTED"
-        elif m := re.fullmatch(r"NATIVE_PE64_ALPHA_UNVERIFIED arm=(plain|opaque|alpha) reason=([a-z-]+)", line):
+        elif m := re.fullmatch(r"NATIVE_PE32_ALPHA_UNVERIFIED arm=(plain|opaque|alpha) reason=([a-z-]+)", line):
             if (m[2] not in UNVERIFIED[m[1]] or not stages or m[1] != stages[-1][0]
                     or process_status != 2):
                 raise ValueError()

@@ -24,7 +24,7 @@ static BOOL shm_probe_fixture;
 static BOOL width_probe_fixture;
 static DWORD width_started;
 enum { WIDTH_TIMER = 2, WIDTH_HOLD_MS = 6500 };
-/* Optional PE64 plain-window diagnostic; not a hardware input fixture. */
+/* Optional PE32 plain-window diagnostic; not a hardware input fixture. */
 enum { POLL_MESSAGE = WM_APP + 47, POLL_COOKIE = 0x4341534b,
        POLL_INTERVAL_MS = 400, POLL_HOLD_MS = 10000 };
 static BOOL poll_probe_fixture, poll_bad_message;
@@ -114,7 +114,7 @@ static int poll_message_loop(HWND hwnd)
     MSG msg;
     DWORD elapsed;
     poll_started = GetTickCount();
-    puts("PE64_POLL_START");
+    puts("PE32_POLL_START");
     for (;;)
     {
         DWORD now = GetTickCount(), waitres;
@@ -151,7 +151,7 @@ static BOOL poll_dispatch_private(UINT message, WPARAM wp, LPARAM lp)
         else
         {
             poll_seen++;
-            printf("PE64_POLL_DISPATCH seq=%lu elapsed_ms=%lu\n", (unsigned long)poll_seen,
+            printf("PE32_POLL_DISPATCH seq=%lu elapsed_ms=%lu\n", (unsigned long)poll_seen,
                    (unsigned long)(GetTickCount() - poll_started));
         }
         return TRUE;
@@ -197,12 +197,12 @@ int main(int argc, char **argv)
 {
     BOOL probe_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-shm-probe");
     BOOL width_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-width-probe");
-    BOOL poll_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-pe64-poll");
+    BOOL poll_requested = argc == 2 && !strcmp(argv[1], "--plain-framed-pe32-poll");
     BOOL plain_framed = probe_requested || width_requested || poll_requested ||
                         (argc == 2 && !strcmp(argv[1], "--plain-framed"));
     BOOL plain = plain_framed || (argc == 2 && !strcmp(argv[1], "--plain"));
-    BOOL poll_layer_opaque = argc == 2 && !strcmp(argv[1], "--layered-opaque-pe64-poll");
-    BOOL poll_layer_alpha = argc == 2 && !strcmp(argv[1], "--layered-alpha-pe64-poll");
+    BOOL poll_layer_opaque = argc == 2 && !strcmp(argv[1], "--layered-opaque-pe32-poll");
+    BOOL poll_layer_alpha = argc == 2 && !strcmp(argv[1], "--layered-alpha-pe32-poll");
     BOOL poll_layered = poll_layer_opaque || poll_layer_alpha;
     BOOL opaque_layered = poll_layer_opaque || (argc == 2 && !strcmp(argv[1], "--weston-opaque-layered"));
     BOOL weston = plain || opaque_layered || poll_layer_alpha || (argc == 2 && !strcmp(argv[1], "--weston"));
@@ -220,7 +220,7 @@ int main(int argc, char **argv)
     DWORD error;
     int width_exit=0;
     setvbuf(stdout,NULL,_IONBF,0);
-    if ((poll_requested || poll_layered) && sizeof(void *) != 8) return stage_failed("poll-requires-pe64");
+    if ((poll_requested || poll_layered) && sizeof(void *) != 4) return stage_failed("poll-requires-pe32");
     stage("main");
     stage("create-compatible-dc");
     dc=CreateCompatibleDC(NULL);
@@ -308,10 +308,10 @@ int main(int argc, char **argv)
     if (poll_layered)
     {
         WNDCLASSA cls={0};
-        const char *title=poll_layer_opaque ? "Cask layered opaque PE64 control" : "Cask layered alpha PE64 control";
+        const char *title=poll_layer_opaque ? "Cask layered opaque PE32 control" : "Cask layered alpha PE32 control";
         cls.lpfnWndProc=layered_poll_proc;
         cls.hInstance=GetModuleHandleA(NULL);
-        cls.lpszClassName="CaskLayeredPE64Poll";
+        cls.lpszClassName="CaskLayeredPE32Poll";
         if (!RegisterClassA(&cls)) return stage_failed("layered-poll-register-window");
         poll_probe_fixture=TRUE;
         hwnd=CreateWindowExA(WS_EX_LAYERED|WS_EX_TOOLWINDOW,cls.lpszClassName,title,
@@ -332,7 +332,7 @@ int main(int argc, char **argv)
     {
         if (!(GetWindowLongA(hwnd,GWL_EXSTYLE) & WS_EX_LAYERED))
             return stage_failed("layered-poll-style");
-        printf("PE64_LAYERED_SUBMIT mode=%s hwnd=%p api=ULW_ALPHA layered=1 bits=64\n",
+        printf("PE32_LAYERED_SUBMIT mode=%s hwnd=%p api=ULW_ALPHA layered=1 bits=32\n",
                poll_layer_opaque ? "opaque" : "alpha",hwnd);
     }
     stage("layered-show-window");
@@ -349,7 +349,7 @@ message_loop:
     else if (poll_probe_fixture)
     {
         width_exit=poll_message_loop(hwnd);
-        puts(width_exit ? "PE64_POLL_END status=error" : "PE64_POLL_END status=deadline");
+        puts(width_exit ? "PE32_POLL_END status=error" : "PE32_POLL_END status=deadline");
     }
     else while (GetMessageA(&msg,NULL,0,0)>0) DispatchMessageA(&msg);
     DestroyWindow(hwnd);

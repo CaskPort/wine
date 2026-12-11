@@ -1,12 +1,12 @@
-"""Private evidence of an active PE64 plain window; not an alpha oracle."""
+"""Private evidence of an active PE32 plain window; not an alpha oracle."""
 from pathlib import Path
 import re
 import sys
 
 TITLE = "Cask plain opaque control"
-LAYERED_TITLES = {"opaque": "Cask layered opaque PE64 control",
-                  "alpha": "Cask layered alpha PE64 control"}
-LAYERED_SUBMIT = r"PE64_LAYERED_SUBMIT mode=(opaque|alpha) hwnd=((?:0x)?[0-9a-fA-F]+) api=ULW_ALPHA layered=1 bits=64"
+LAYERED_TITLES = {"opaque": "Cask layered opaque PE32 control",
+                  "alpha": "Cask layered alpha PE32 control"}
+LAYERED_SUBMIT = r"PE32_LAYERED_SUBMIT mode=(opaque|alpha) hwnd=((?:0x)?[0-9a-fA-F]+) api=ULW_ALPHA layered=1 bits=32"
 
 
 def rows(path, limit):
@@ -24,23 +24,23 @@ def dispatch(lines, mode=None):
     seq = tick = first = 0
     for line in lines:
         layered = re.fullmatch(LAYERED_SUBMIT, line) if mode is not None else None
-        if ((mode is None and re.fullmatch(r"opaque-gdi=1 hwnd=(?:0x)?[0-9a-fA-F]+ bits=64", line)) or
+        if ((mode is None and re.fullmatch(r"opaque-gdi=1 hwnd=(?:0x)?[0-9a-fA-F]+ bits=32", line)) or
                 (layered and layered[1] == mode)):
             if painted or start:
                 raise ValueError()
             painted = True
-        elif line.startswith("PE64_LAYERED_SUBMIT"):
+        elif line.startswith("PE32_LAYERED_SUBMIT"):
             raise ValueError()
         elif line == "visible":
             if not painted or shown:
                 raise ValueError()
             shown = True
-        elif line == "PE64_POLL_START":
+        elif line == "PE32_POLL_START":
             if start or not shown:
                 raise ValueError()
             start = True
-        elif line.startswith("PE64_POLL_"):
-            match = re.fullmatch(r"PE64_POLL_DISPATCH seq=([1-9][0-9]?) elapsed_ms=([0-9]{1,5})", line)
+        elif line.startswith("PE32_POLL_"):
+            match = re.fullmatch(r"PE32_POLL_DISPATCH seq=([1-9][0-9]?) elapsed_ms=([0-9]{1,5})", line)
             if not start or match is None:
                 raise ValueError()
             n, t = map(int, match.groups())
