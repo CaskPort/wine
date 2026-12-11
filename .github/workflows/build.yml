@@ -207,6 +207,94 @@ jobs:
           path: ${{ runner.temp }}/wow64-boot-log/
           retention-days: 7
 
+      - name: Verify synthetic RTSP live playback from this build (draft only)
+        if: >-
+          success() && github.event_name == 'pull_request' &&
+          github.repository == 'CaskPort/wine' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.head.ref == 'test/rtsp-live-mediaengine' &&
+          github.event.pull_request.base.ref == 'develop' &&
+          github.event.pull_request.draft && github.run_attempt == 1
+        shell: bash
+        timeout-minutes: 8
+        env:
+          ORIGINAL: ${{ runner.temp }}/wow64-candidate
+          DOWNLOADED: ${{ runner.temp }}/wow64-downloaded
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECT_PATCH_TREE: '857c3d3bf07df01619495a976549bccccdcd12e3'
+          EXPECT_HARNESS_TREE: 'b6bef97ef4c6b0fa6cefb11df40f190447170283'
+        run: |
+          set -euo pipefail
+          unverified() {
+            printf 'RTSP_HOST_UNVERIFIED: %s\n' "$1" | tee -a "$GITHUB_STEP_SUMMARY" >&2
+            exit 2
+          }
+          unset GH_TOKEN GITHUB_TOKEN
+          if [[ "$GITHUB_HEAD_REF" != test/rtsp-live-mediaengine || "$GITHUB_BASE_REF" != develop ||
+                "$PR_BASE" != 6d6f6787686aecefc574c47967e1da9051d456a7 ||
+                ! "$PR_HEAD" =~ ^[a-f0-9]{40}$ || "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+            unverified 'unexpected draft checkout'
+          fi
+          # Raw header still names both parents with actions/checkout depth 1.
+          parents=$(git cat-file commit HEAD | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
+          [[ "$parents" == "$PR_BASE"$'\n'"$PR_HEAD" ]] ||
+            unverified 'PR merge does not materialize the requested exact head'
+          d=scripts/ci/wow64-rtsp-runtime
+          [[ "$(git rev-parse HEAD:patches)" == "$EXPECT_PATCH_TREE" &&
+             "$(git rev-parse HEAD:"$d")" == "$EXPECT_HARNESS_TREE" ]] &&
+            git diff --quiet HEAD -- "$d" ||
+            unverified 'reviewed patch or harness contents differ'
+
+          work=$(mktemp -d "$RUNNER_TEMP/wine57-rtsp-ci.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          for file in SHA256SUMS BUILD-INFO.txt; do
+            cmp -s -- "$ORIGINAL/$file" "$DOWNLOADED/$file" ||
+              unverified 'downloaded seal metadata differs'
+          done
+          meta="$DOWNLOADED/BUILD-INFO.txt"
+          grep -Fxq "repository=$GITHUB_REPOSITORY" "$meta" &&
+            grep -Fxq "source_sha=$GITHUB_SHA" "$meta" &&
+            grep -Fxq "run_id=$GITHUB_RUN_ID" "$meta" &&
+            grep -Fxq "run_attempt=$GITHUB_RUN_ATTEMPT" "$meta" &&
+            grep -Fxq "patch_tree_sha=$EXPECT_PATCH_TREE" "$meta" ||
+            unverified 'artifact failed same-run provenance'
+          mapfile -t sums <"$DOWNLOADED/SHA256SUMS"
+          [[ ${#sums[@]} == 1 && ${sums[0]} =~ ^[[:xdigit:]]{64}\ \ wine-wow64\.tar\.zst$ ]] ||
+            unverified 'malformed exact archive checksum manifest'
+          (
+            cd "$DOWNLOADED"
+            sha256sum --check --strict SHA256SUMS
+          ) || unverified 'sealed Wine archive checksum mismatch'
+          printf 'RTSP tested archive: %s\n' "${sums[0]}" >> "$GITHUB_STEP_SUMMARY"
+          mkdir "$work/install"
+          tar --extract --zstd --no-same-owner --no-same-permissions \
+            --file "$DOWNLOADED/wine-wow64.tar.zst" --directory "$work/install" ||
+            unverified 'sealed Wine archive could not be extracted'
+
+          # Existing build already supplies GCC, MinGW and pkg-config.
+          # Use its package lists and only install the fixture dependencies.
+          timeout --kill-after=5s 130s sudo apt-get -o Acquire::Retries=1 \
+            -o DPkg::Lock::Timeout=10 install -y --no-install-recommends \
+            xvfb xauth ffmpeg libgstrtspserver-1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly \
+            >"$work/fixture-deps.log" 2>&1 ||
+            unverified 'hosted fixture dependencies could not be installed'
+          rc=0
+          timeout --kill-after=5s 4m bash "$d/run.sh" "$work/install" >"$work/fixture.log" 2>&1 || rc=$?
+          result=$(awk '/^RTSP_(FIXTURE( mode=|_FAIL|_UNVERIFIED)|HOST_(PASS|FAIL|UNVERIFIED):)/ && length <= 180 && ++n <= 8' \
+            "$work/fixture.log")
+          if [[ -n "$result" ]]; then
+            printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          case "$rc" in
+            0) grep -Fxq 'RTSP_HOST_PASS: verified finite control and active live decoded frames' \
+                 "$work/fixture.log" || unverified 'success marker did not reach log';;
+            1) grep -q '^RTSP_HOST_FAIL:' "$work/fixture.log" || unverified 'no valid negative witness';;
+            *) unverified 'fixture, loader, or decoded-frame witness unavailable';;
+          esac
+          exit "$rc"
+
       - name: Compiler cache stats
         if: always()
         shell: bash
