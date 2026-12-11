@@ -491,17 +491,37 @@ jobs:
             -I scripts/tests $(pkg-config --cflags --libs wayland-client)
           echo "=== injector built ==="
           SOCK="wl-inj-test"
-          # NOTE: no --width/--height here: weston 13 headless segfaults
-          # with them (run 48874492739). Headless default size is used.
-          "$RUNNER_TEMP/weston-iso/bin/weston" \
-            --backend=headless-backend.so \
-            --shell=kiosk-shell.so \
-            --socket="$SOCK" --idle-time=0 \
-            --modules=test-plugin.so \
-            --log="$RUNNER_TEMP/weston-inj.log" &
-          WPID=$!
-          sleep 5
-          if ! kill -0 "$WPID" 2>/dev/null; then echo "FATAL: weston died during startup"; fi
+          gdb --version >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1 || true
+          # Launch under gdb to capture a backtrace if weston dies early
+          # (run 48876077043: inj instance segfaulted with no log).
+          # Foreground-timeout would block the drive, so gdb runs in
+          # background; a wayland-info health probe (not kill -0, which
+          # also succeeds for zombies) gates the drive, with 3 attempts.
+          HEALTHY=0
+          for TRY in 1 2 3; do
+            echo "--- launch attempt $TRY ---"
+            gdb --batch -ex run -ex bt -ex quit \
+              --args "$RUNNER_TEMP/weston-iso/bin/weston" \
+              --backend=headless-backend.so \
+              --shell=kiosk-shell.so \
+              --socket="$SOCK" --idle-time=0 \
+              --modules=test-plugin.so \
+              --log="$RUNNER_TEMP/weston-inj.log" \
+              > /tmp/wr-artifacts/weston-gdb.log 2>&1 &
+            WPID=$!
+            sleep 5
+            if WAYLAND_DISPLAY="$SOCK" wayland-info 2>/dev/null | grep -q weston_test; then
+              echo "weston healthy on attempt $TRY"
+              HEALTHY=1
+              break
+            fi
+            echo "attempt $TRY not healthy; gdb tail:"
+            tail -5 /tmp/wr-artifacts/weston-gdb.log || true
+            kill -9 "$WPID" 2>/dev/null || true
+            pkill -9 -f 'weston-iso/bin/weston' 2>/dev/null || true
+            sleep 2
+          done
+          if [ "$HEALTHY" != 1 ]; then echo "FATAL: weston never healthy"; exit 1; fi
           echo "=== drive: move + click + key_30(A) with protocol trace ==="
           WAYLAND_DEBUG=1 WAYLAND_DISPLAY="$SOCK" /tmp/wr/wayland_seat_inject \
             move 320 240 sleep 300 click sleep 300 key 30 \
@@ -509,6 +529,7 @@ jobs:
           echo "injector rc=$?"
           cat /tmp/wr-artifacts/injector-proof.log
           kill "$WPID" 2>/dev/null || true
+          pkill -9 -f 'weston-iso/bin/weston' 2>/dev/null || true
           sleep 2
           cp "$RUNNER_TEMP/weston-inj.log" /tmp/wr-artifacts/ || true
           grep -E "INJECT (bound|seat|move|click|key|done)" /tmp/wr-artifacts/injector-proof.log
