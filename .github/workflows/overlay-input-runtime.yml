@@ -436,20 +436,17 @@ jobs:
           ls /tmp/wr/build/tests/ | sed -n '1,40p'
           echo "=== .so files anywhere in build tree ==="
           find /tmp/wr/build -name "*.so" | sed -n '1,40p'
-          echo "=== stage module dir (isolated, never installed) ==="
-          MODSTAGE="$RUNNER_TEMP/weston-mod"
-          mkdir -p "$MODSTAGE"
-          cp /tmp/wr/build/libweston/backend-headless/headless-backend.so \
-             /tmp/wr/build/kiosk-shell/kiosk-shell.so \
-             /tmp/wr/build/tests/test-plugin.so "$MODSTAGE/"
-          ls "$MODSTAGE"
+          echo "=== stage test module into isolated prefix (runner temp only) ==="
+          WESTONMODDIR="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu/weston"
+          cp /tmp/wr/build/tests/test-plugin.so "$WESTONMODDIR/"
+          ls "$WESTONMODDIR" | sed -n '1,10p'
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu:/tmp/wr/build/libweston${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           "$RUNNER_TEMP/weston-iso/bin/weston" --help > /tmp/wr-artifacts/weston-help.txt 2>&1 || true
+          head -50 /tmp/wr-artifacts/weston-help.txt || true
           SOCK="wl-smoke-test"
-          export LD_LIBRARY_PATH="/tmp/wr/build/libweston${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           "$RUNNER_TEMP/weston-iso/bin/weston" \
             --backend=headless-backend.so \
             --shell=kiosk-shell.so \
-            --module-path="$MODSTAGE" \
             --socket="$SOCK" --idle-time=0 \
             --modules=test-plugin.so \
             --log="$RUNNER_TEMP/weston-smoke.log" &
