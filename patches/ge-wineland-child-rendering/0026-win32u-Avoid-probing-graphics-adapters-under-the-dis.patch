@@ -22,7 +22,12 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
 index d974cf5b0fb..52fee82da82 100644
 --- a/dlls/win32u/sysparams.c
 +++ b/dlls/win32u/sysparams.c
-@@ -3240,38 +3240,70 @@ static BOOL lock_display_devices( BOOL force )
+@@ -3382,43 +3382,75 @@ static BOOL lock_display_devices( BOOL force )
+     struct device_manager_ctx ctx =
+     {
+         .opengl_gpus = LIST_INIT(ctx.opengl_gpus),
+         .vulkan_gpus = LIST_INIT(ctx.vulkan_gpus),
+     };
      UINT64 serial;
      UINT status;
      WCHAR name[MAX_PATH];
@@ -44,7 +49,7 @@ index d974cf5b0fb..52fee82da82 100644
  
 -    /* services do not have any adapters, only a virtual monitor */
 -    if (NtUserGetObjectInformation( NtUserGetProcessWindowStation(), UOI_NAME, name, sizeof(name), NULL )
--        && !wcscmp( name, wine_service_station_name ))
+-        && !wcsicmp( name, wine_service_station_name ))
 -    {
 -        clear_display_devices();
 -        list_add_tail( &monitors, &virtual_monitor.entry );
@@ -63,7 +68,7 @@ index d974cf5b0fb..52fee82da82 100644
 +
 +        /* services do not have any adapters, only a virtual monitor */
 +        if (NtUserGetObjectInformation( NtUserGetProcessWindowStation(), UOI_NAME, name, sizeof(name), NULL )
-+            && !wcscmp( name, wine_service_station_name ))
++            && !wcsicmp( name, wine_service_station_name ))
 +        {
 +            if (probed_gpus)
 +            {

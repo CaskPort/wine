@@ -2298,7 +2298,7 @@ index 251377a8fad..233dd768884 100644
 +    struct fsync_free_shm_idx_reply fsync_free_shm_idx_reply;
  };
  
- #define SERVER_PROTOCOL_VERSION 991
+ #define SERVER_PROTOCOL_VERSION 993
 diff --git a/include/wine/strmbase.h b/include/wine/strmbase.h
 index a8b852769dc..dff690d4295 100644
 --- a/include/wine/strmbase.h

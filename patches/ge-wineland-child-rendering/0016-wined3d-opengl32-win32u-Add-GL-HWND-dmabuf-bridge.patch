@@ -1129,7 +1129,7 @@ diff --git a/dlls/win32u/d3dkmt.c b/dlls/win32u/d3dkmt.c
 index 10f6b74c027..aa904ddb533 100644
 --- a/dlls/win32u/d3dkmt.c
 +++ b/dlls/win32u/d3dkmt.c
-@@ -2302,6 +2302,62 @@ static void get_resource_global_keyed_mutex( struct d3dkmt_dxgi_desc *desc, D3DK
+@@ -2412,6 +2412,62 @@ static void get_resource_global_keyed_mutex( struct d3dkmt_dxgi_desc *desc, D3DK
      }
  }
  
@@ -1189,60 +1189,64 @@ index 10f6b74c027..aa904ddb533 100644
 +    }
 +}
 +
- /* get a locally opened D3DKMT object host-specific fd */
- int d3dkmt_object_get_fd( D3DKMT_HANDLE local )
+ /* create a D3DKMT global or shared resource from a host-specific fd */
+ D3DKMT_HANDLE d3dkmt_create_resource( int fd, struct fd_desc fd_desc, D3DKMT_HANDLE *global )
  {
-@@ -2344,7 +2400,8 @@ failed:
+@@ -2344,8 +2400,8 @@ failed:
  }
  
  /* open a D3DKMT global or shared resource */
--D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local )
-+D3DKMT_HANDLE d3dkmt_open_resource_with_desc( D3DKMT_HANDLE global, HANDLE shared,
-+        D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local, struct d3dkmt_resource_desc *desc )
+-D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, struct fd_desc *desc,
+-                                    D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local )
++D3DKMT_HANDLE d3dkmt_open_resource_with_desc( D3DKMT_HANDLE global, HANDLE shared, struct fd_desc *desc,
++        D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local, struct d3dkmt_resource_desc *res_desc )
  {
      UINT runtime_size, mutex_size = 0;
      D3DKMT_HANDLE mutex_global = 0, sync_global = 0;
-@@ -2357,6 +2414,9 @@ D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, D3DKMT_
+@@ -2357,6 +2414,10 @@ D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, D3DKMT_
  
      TRACE( "global %#x, shared %p\n", global, shared );
  
-+    *mutex_local = *sync_local = 0;
-+    if (desc) memset( desc, 0, sizeof(*desc) );
++    if (mutex_local) *mutex_local = 0;
++    if (sync_local) *sync_local = 0;
++    if (res_desc) memset( res_desc, 0, sizeof(*res_desc) );
 +
      if ((status = d3dkmt_object_query( D3DKMT_RESOURCE, global, shared, &runtime_size ))) return status;
      if (runtime_size && !(runtime_data = malloc( runtime_size ))) goto failed;
  
 @@ -2365,7 +2425,11 @@ D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, D3DKMT_
-     resource->allocation = allocation->local;
+     resource->allocation = allocation->obj.local;
  
      if (!runtime_data || runtime_size <= sizeof(struct d3dkmt_dxgi_desc)) WARN( "Unsupported runtime data size %#x\n", runtime_size );
 -    else get_resource_global_keyed_mutex( runtime_data, &mutex_global, &sync_global );
 +    else
 +    {
-+        if (desc) d3dkmt_resource_desc_from_runtime_data( runtime_data, runtime_size, desc );
++        if (res_desc) d3dkmt_resource_desc_from_runtime_data( runtime_data, runtime_size, res_desc );
 +        get_resource_global_keyed_mutex( runtime_data, &mutex_global, &sync_global );
 +    }
  
      if (!d3dkmt_mutex_open( mutex_global, shared, NULL, &mutex_size, &mutex ) &&
          !d3dkmt_sync_open( sync_global, shared, &sync ))
-@@ -2394,6 +2458,22 @@ failed:
+@@ -2394,6 +2458,24 @@ failed:
      return 0;
  }
  
-+D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local )
++D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, struct fd_desc *desc,
++                                    D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local )
 +{
-+    return d3dkmt_open_resource_with_desc( global, shared, mutex_local, sync_local, NULL );
++    return d3dkmt_open_resource_with_desc( global, shared, desc, mutex_local, sync_local, NULL );
 +}
 +
 +D3DKMT_HANDLE d3dkmt_open_shared_resource_with_desc( HANDLE shared, D3DKMT_HANDLE *mutex_local,
-+        D3DKMT_HANDLE *sync_local, struct d3dkmt_resource_desc *desc )
++        D3DKMT_HANDLE *sync_local, struct d3dkmt_resource_desc *res_desc )
 +{
 +    D3DKMT_HANDLE global = PtrToUlong( shared );
++    struct fd_desc fd_desc;
 +
 +    if (is_d3dkmt_global( global ))
-+        return d3dkmt_open_resource_with_desc( global, NULL, mutex_local, sync_local, desc );
++        return d3dkmt_open_resource_with_desc( global, NULL, &fd_desc, mutex_local, sync_local, res_desc );
 +
-+    return d3dkmt_open_resource_with_desc( 0, shared, mutex_local, sync_local, desc );
++    return d3dkmt_open_resource_with_desc( 0, shared, &fd_desc, mutex_local, sync_local, res_desc );
 +}
 +
  /* destroy a locally opened D3DKMT resource */
@@ -2204,7 +2208,8 @@ diff --git a/dlls/win32u/win32u_private.h b/dlls/win32u/win32u_private.h
 index 56b80f63773..8a8fac88b50 100644
 --- a/dlls/win32u/win32u_private.h
 +++ b/dlls/win32u/win32u_private.h
-@@ -238,7 +238,31 @@ extern NTSTATUS d3dkmt_destroy_mutex( D3DKMT_HANDLE local );
+@@ -238,9 +238,33 @@ extern NTSTATUS d3dkmt_destroy_mutex( D3DKMT_HANDLE local );
+
  extern HANDLE open_shared_resource_from_name( const WCHAR *name );
  extern HANDLE open_shared_semaphore_from_name( const WCHAR *name );
  
@@ -2228,12 +2233,13 @@ index 56b80f63773..8a8fac88b50 100644
 +    BOOL nt_shared;
 +};
 +
- extern D3DKMT_HANDLE d3dkmt_create_resource( int fd, D3DKMT_HANDLE *global );
-+extern D3DKMT_HANDLE d3dkmt_open_resource_with_desc( D3DKMT_HANDLE global, HANDLE shared,
-+        D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local, struct d3dkmt_resource_desc *desc );
+ extern struct fd_desc wine_server_fd_desc_from_d3dkmt( D3DKMT_FD_DESC_WINE d3dkmt );
++extern D3DKMT_HANDLE d3dkmt_open_resource_with_desc( D3DKMT_HANDLE global, HANDLE shared, struct fd_desc *fd_desc,
++        D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local, struct d3dkmt_resource_desc *res_desc );
 +extern D3DKMT_HANDLE d3dkmt_open_shared_resource_with_desc( HANDLE shared, D3DKMT_HANDLE *mutex_local,
-+        D3DKMT_HANDLE *sync_local, struct d3dkmt_resource_desc *desc );
- extern D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local );
++        D3DKMT_HANDLE *sync_local, struct d3dkmt_resource_desc *res_desc );
+ extern D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, struct fd_desc *fd_desc,
+                                            D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local );
  extern NTSTATUS d3dkmt_destroy_resource( D3DKMT_HANDLE local );
  
 diff --git a/dlls/wined3d/adapter_gl.c b/dlls/wined3d/adapter_gl.c
@@ -2355,8 +2361,11 @@ index 4f106d4e451..732efd511a3 100644
  struct wined3d_texture * CDECL wined3d_swapchain_get_back_buffer(const struct wined3d_swapchain *swapchain,
          UINT back_buffer_idx)
  {
-@@ -596,6 +633,649 @@ static void wined3d_swapchain_gl_rotate(struct wined3d_swapchain *swapchain, str
+@@ -596,9 +633,652 @@ static void wined3d_swapchain_gl_rotate(struct wined3d_swapchain *swapchain, str
      device_invalidate_state(swapchain->device, STATE_FRAMEBUFFER);
+ 
+     swapchain->current_buffer_index++;
+     swapchain->current_buffer_index %= swapchain->state.desc.backbuffer_count;
  }
  
 +static void wined3d_gl_hwnd_dmabuf_close_fd(struct wined3d_gl_hwnd_dmabuf_ring *ring, int *fd)

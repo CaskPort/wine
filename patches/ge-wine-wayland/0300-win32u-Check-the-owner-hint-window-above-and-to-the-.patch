@@ -14,7 +14,7 @@ diff --git a/dlls/win32u/window.c b/dlls/win32u/window.c
 index 744244a4e17..9126c0df835 100644
 --- a/dlls/win32u/window.c
 +++ b/dlls/win32u/window.c
-@@ -2400,8 +2400,14 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
+@@ -2640,8 +2640,14 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
  
          owner_hint = NtUserGetWindowRelative(hwnd, GW_OWNER);
          /* fallback to any window that is right below our top left corner */
@@ -29,4 +29,4 @@ index 744244a4e17..9126c0df835 100644
 +        }
  
          user_driver->pWindowPosChanged( hwnd, insert_after, owner_hint, swp_flags, &monitor_rects,
-                                         get_driver_window_surface( new_surface, raw_dpi ) );
+                                         get_driver_window_surface( new_surface, scale ) );

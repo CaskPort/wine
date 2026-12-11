@@ -10,34 +10,35 @@ somewhere else...
 
 Arknights: Endfield requires the yield for some reason and it's there in the other code path as well. Therefore, we should probably yield.
 ---
- dlls/ntdll/unix/sync.c | 25 ++++++++++++++++++++-----
- 1 file changed, 20 insertions(+), 5 deletions(-)
+ dlls/ntdll/unix/sync.c | 25 +++++++++++++++++++--------
+ 1 file changed, 18 insertions(+), 7 deletions(-)
 
 diff --git a/dlls/ntdll/unix/sync.c b/dlls/ntdll/unix/sync.c
 index 2b824d45706..f8d0a95611a 100644
 --- a/dlls/ntdll/unix/sync.c
 +++ b/dlls/ntdll/unix/sync.c
-@@ -2472,16 +2472,31 @@ NTSTATUS WINAPI NtDelayExecution( BOOLEAN alertable, const LARGE_INTEGER *timeou
-     {
-         for (;;) select( 0, NULL, NULL, NULL, NULL );
+@@ -2482,15 +2482,26 @@ NTSTATUS WINAPI NtDelayExecution( BOOLEAN alertable, const LARGE_INTEGER *timeou
+         return NtYieldExecution();
      }
--    else
-+    else if (timeout->QuadPart < 0)
+     else if (timeout->QuadPart < 0)
      {
+-        struct timespec ts, rem;
+-        timeout_t diff = -timeout->QuadPart;
+-
+-        ts.tv_sec  = diff / TICKSPERSEC;
+-        ts.tv_nsec = (diff % TICKSPERSEC) * 100;
+-        while (nanosleep( &ts, &rem ) == -1 && errno == EINTR)
+-            ts = rem;
 +        timeout_t when = -timeout->QuadPart, diff;
-         LARGE_INTEGER now;
--        timeout_t when, diff;
- 
--        if ((when = timeout->QuadPart) < 0)
++        LARGE_INTEGER now;
++
 +        NtQueryPerformanceCounter( &now, NULL );
 +        when += now.QuadPart;
 +
 +        NtYieldExecution();
 +
 +        for (;;)
-         {
--            NtQuerySystemTime( &now );
--            when = now.QuadPart - when;
++        {
 +            struct timeval tv;
 +            NtQueryPerformanceCounter( &now, NULL );
 +            diff = (when - now.QuadPart + 9) / 10;
@@ -45,15 +46,10 @@ index 2b824d45706..f8d0a95611a 100644
 +            tv.tv_sec = diff / 1000000;
 +            tv.tv_usec = diff % 1000000;
 +            if (select( 0, NULL, NULL, NULL, &tv ) != -1) break;
-         }
-+    }
-+    else
-+    {
-+        timeout_t when = timeout->QuadPart, diff;
-+        LARGE_INTEGER now;
- 
-         /* Note that we yield after establishing the desired timeout, but
-            we only care about the result of the yield for zero timeouts */
--- 
++        }
+     }
+     else
+     {
+         LARGE_INTEGER now;
+--
 2.55.0
-

@@ -6,15 +6,16 @@ index f70c8bff35d..eece4048ad4 100644
   *           set_visible_region
   */
  void set_visible_region( HDC hdc, HRGN hrgn, const RECT *vis_rect, const RECT *device_rect,
--                         struct window_surface *surface, struct ratio dpi_from, struct ratio dpi_to )
+-                         struct window_surface *surface, UINT dpi, struct ratio scale )
 +                         struct window_surface *surface, BOOL gdi_over_source,
-+                         struct ratio dpi_from, struct ratio dpi_to )
++                         UINT dpi, struct ratio scale )
  {
      DC * dc;
  
-@@ -235,7 +235,7 @@ void set_visible_region( HDC hdc, HRGN hrgn, const RECT *vis_rect, const RECT *d
-     dc->dpi_from = dpi_from;
-     dc->dpi_to = dpi_to;
+@@ -235,8 +235,8 @@ void set_visible_region( HDC hdc, HRGN hrgn, const RECT *vis_rect, const RECT *d
+     dc->hVisRgn = hrgn;
+     dc->dpi = dpi;
+     dc->scale = scale;
  
 -    dibdrv_set_window_surface( dc, surface );
 +    dibdrv_set_window_surface( dc, surface, gdi_over_source );
@@ -146,8 +147,8 @@ index 216ae9fa7f6..4a02495853f 100644
 +            !(paint_flags & (SET_WINPOS_PIXEL_FORMAT | SET_WINPOS_CLIP_CLIENT));
 +
          user_driver->pGetDC( dce->hdc, dce->hwnd, top_win, &win_rect, &top_rect, flags );
--        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, surface, no_dpi, no_dpi );
-+        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, surface, gdi_over_source, 0, 0 );
+-        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, surface, 0, no_dpi );
++        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, surface, gdi_over_source, 0, no_dpi );
          window_surface_release( surface );
      }
      else
@@ -164,16 +165,16 @@ index 216ae9fa7f6..4a02495853f 100644
          user_driver->pGetDC( dce->hdc, dce->hwnd, top_win, &window_rect, &toplevel_rect, flags );
  
          SetRectEmpty( &top_rect );
--        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, NULL, dpi, raw_dpi );
-+        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, NULL, FALSE, dpi, raw_dpi );
+-        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, NULL, dpi, scale );
++        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, NULL, FALSE, dpi, scale );
      }
  }
  
 @@ -1395,6 +1395,6 @@ static void release_dce( struct dce *dce )
      if (!dce->hwnd) return;  /* already released */
  
--    set_visible_region( dce->hdc, 0, &dummy_surface.rect, &dummy_surface.rect, &dummy_surface, no_dpi, no_dpi );
-+    set_visible_region( dce->hdc, 0, &dummy_surface.rect, &dummy_surface.rect, &dummy_surface, FALSE, 0, 0 );
+-    set_visible_region( dce->hdc, 0, &dummy_surface.rect, &dummy_surface.rect, &dummy_surface, 0, no_dpi );
++    set_visible_region( dce->hdc, 0, &dummy_surface.rect, &dummy_surface.rect, &dummy_surface, FALSE, 0, no_dpi );
      user_driver->pReleaseDC( dce->hwnd, dce->hdc );
  
      if (dce->clip_rgn) NtGdiDeleteObjectApp( dce->clip_rgn );
@@ -226,9 +227,9 @@ index 72b36ec7e93..56022d3f678 100644
  extern BOOL clip_device_rect( DC *dc, RECT *dst, const RECT *src );
  extern BOOL clip_visrect( DC *dc, RECT *dst, const RECT *src );
  extern void set_visible_region( HDC hdc, HRGN hrgn, const RECT *vis_rect, const RECT *device_rect,
--                                struct window_surface *surface, struct ratio dpi_from, struct ratio dpi_to );
+-                                struct window_surface *surface, UINT dpi_from, struct ratio dpi_to );
 +                                struct window_surface *surface, BOOL gdi_over_source,
-+                                struct ratio dpi_from, struct ratio dpi_to );
++                                UINT dpi_from, struct ratio dpi_to );
  extern void update_dc_clipping( DC * dc );
  
  /* Return the total DC region (if any) */
@@ -1501,8 +1502,8 @@ index 431f7870231..ba39031e99f 100644
 +    struct hwnd_dmabuf_release_channel_reply hwnd_dmabuf_release_channel_reply;
  };
  
--#define SERVER_PROTOCOL_VERSION 981
-+#define SERVER_PROTOCOL_VERSION 982
+-#define SERVER_PROTOCOL_VERSION 994
++#define SERVER_PROTOCOL_VERSION 995
  
  #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
 diff --git a/server/protocol.def b/server/protocol.def
@@ -1805,12 +1806,12 @@ index 1f092f6d478..3dfae38a704 100644
                                          int offset_x, int offset_y )
  {
      struct window *ptr;
-@@ -1502,11 +1502,24 @@ static int collect_punch_through_holes( struct window *win, struct region *paren
+@@ -1556,10 +1568,23 @@ static int collect_punch_through_holes( struct window *win, struct region *paren
      LIST_FOR_EACH_ENTRY( ptr, &win->children, struct window, entry )
      {
-         if (!(ptr->style & WS_VISIBLE)) continue;
--        if (ptr->ex_style & WS_EX_TRANSPARENT) continue;
-+        if (ptr->ex_style & WS_EX_TRANSPARENT)
+-        if (!is_visible( ptr ) || is_transparent( ptr )) continue;
++        if (!is_visible( ptr )) continue;
++        if (is_transparent( ptr ))
 +        {
 +            /* WS_EX_TRANSPARENT affects sibling paint ordering, not whether
 +             * the window may draw pixels. Track these pixels separately so
@@ -1823,7 +1824,7 @@ index 1f092f6d478..3dfae38a704 100644
 +                goto done;
 +            continue;
 +        }
- 
+-        /* add the visible rect */
          if (window_has_punch_through_content( ptr ))
          {
              if (!collect_punch_through_holes( ptr, client_clip, holes, covered,
@@ -1912,7 +1913,7 @@ index 1f092f6d478..3dfae38a704 100644
 -    if (req->surface)
 +    if (req->surface == WINDOW_REGION_SURFACE || req->surface == WINDOW_REGION_GDI_OVER_PRODUCER)
      {
-         if (!is_visible( win )) return;
+         if (!is_window_visible( win )) return;
  
 -        if ((region = get_surface_region( win )))
 +        if (req->surface == WINDOW_REGION_GDI_OVER_PRODUCER)

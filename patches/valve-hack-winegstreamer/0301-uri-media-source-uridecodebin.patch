@@ -5,27 +5,8 @@ Subject: [PATCH] HACK: winegstreamer: Implement URI media source with uridecodeb
  (retargeted to WineHQ base: gst_private/mfplat/wg_parser/classes.idl; mf.rgs/media_source/winegstreamer.rgs verbatim)
 
 Valve-commit: 4d9083e70bc70efe1bc5409b8fe67f88d1f55528
-Retarget-note: retargeted to WineHQ base: gst_private/mfplat/wg_parser/classes.idl; mf.rgs/media_source/winegstreamer.rgs verbatim
+Retarget-note: retargeted to WineHQ base: gst_private/mfplat/wg_parser/classes.idl; mf.rgs/media_source/winegstreamer.rgs verbatim; mf.rgs hunk dropped 2026-12-09: upstream 205b05bbf61 replaced urlmon http/https handlers with HttpSchemePlugin/SecureHttpSchemePlugin, deletion already effected
 ---
-diff --git a/dlls/mf/mf.rgs b/dlls/mf/mf.rgs
-index f06576baccb..f127df76321 100644
---- a/dlls/mf/mf.rgs
-+++ b/dlls/mf/mf.rgs
-@@ -12,14 +12,6 @@ HKLM
-                     {
-                         val '{477ec299-1421-4bdd-971f-7ccb933f21ad}' = s 'File Scheme Handler'
-                     }
--                    'http:'
--                    {
--                        val '{9ec4b4f9-3029-45ad-947b-344de2a249e2}' = s 'Urlmon Scheme Handler'
--                    }
--                    'https:'
--                    {
--                        val '{9ec4b4f9-3029-45ad-947b-344de2a249e2}' = s 'Urlmon Scheme Handler'
--                    }
-                 }
-             }
-         }
 diff --git a/dlls/winegstreamer/gst_private.h b/dlls/winegstreamer/gst_private.h
 --- a/dlls/winegstreamer/gst_private.h
 +++ b/dlls/winegstreamer/gst_private.h

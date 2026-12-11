@@ -127,15 +127,17 @@ index a0bc41e1aaea866263adf35b31cfd0efcc4f1d65..0ad49d2cc28163cc7ebe10466f171696
  
      { "1680-169F",              L"Noto Sans Ogham" },
  
-@@ -332,27 +332,27 @@ system_fallback_config[] =
- 
+@@ -333,30 +333,30 @@ system_fallback_config[] =
      /* CJK Radicals Supplement - 2E80-2EFF */
  
 -    { "2E80-2EFF",              L"Noto Sans CJK SC", L"zh-Hans" },
 +    { "2E80-2EFF",              L"Microsoft YaHei", L"zh-Hans" },
      { "2E80-2EFF",              L"Noto Sans CJK TC", L"zh-Hant" },
+-    { "2E80-2EFF",              L"Noto Sans CJK JP", L"ja" },
++    { "2E80-2EFF",              L"MS Gothic", L"ja" },
 -    { "2E80-2EFF",              L"Noto Sans CJK KR", L"ko" },
 +    { "2E80-2EFF",              L"Malgun Gothic", L"ko" },
+     { "2E80-2EFF",              L"Noto Sans CJK SC, Noto Sans CJK TC, Noto Sans CJK JP, Noto Sans CJK KR" },
  
      /* CJK Symbols and Punctuation - 3000-303F
         Hiragana                    - 3040-309F
@@ -145,10 +147,11 @@ index a0bc41e1aaea866263adf35b31cfd0efcc4f1d65..0ad49d2cc28163cc7ebe10466f171696
 -    { "3000-30FF, 31F0-31FF",   L"Noto Sans CJK SC", L"zh-Hans" },
 +    { "3000-30FF, 31F0-31FF",   L"Microsoft YaHei", L"zh-Hans" },
      { "3000-30FF, 31F0-31FF",   L"Noto Sans CJK TC", L"zh-Hant" },
+-    { "3000-30FF, 31F0-31FF",   L"Noto Sans CJK JP", L"ja" },
++    { "3000-30FF, 31F0-31FF",   L"MS Gothic", L"ja" },
 -    { "3000-30FF, 31F0-31FF",   L"Noto Sans CJK KR", L"ko" },
--    { "3000-30FF, 31F0-31FF",   L"Noto Sans CJK JP" },
 +    { "3000-30FF, 31F0-31FF",   L"Malgun Gothic", L"ko" },
-+    { "3000-30FF, 31F0-31FF",   L"MS Gothic" },
+     { "3000-30FF, 31F0-31FF",   L"Noto Sans CJK SC, Noto Sans CJK TC, Noto Sans CJK JP, Noto Sans CJK KR" },
  
      /* CJK Unified Ext A - 3400-4DBF
         CJK Unified       - 4E00-9FFF */
@@ -156,30 +159,31 @@ index a0bc41e1aaea866263adf35b31cfd0efcc4f1d65..0ad49d2cc28163cc7ebe10466f171696
 -    { "3400-4DBF, 4E00-9FFF",   L"Noto Sans CJK SC", L"zh-Hans" },
 +    { "3400-4DBF, 4E00-9FFF",   L"Microsoft YaHei", L"zh-Hans" },
      { "3400-4DBF, 4E00-9FFF",   L"Noto Sans CJK TC", L"zh-Hant" },
+-    { "3400-4DBF, 4E00-9FFF",   L"Noto Sans CJK JP", L"ja" },
++    { "3400-4DBF, 4E00-9FFF",   L"MS Gothic", L"ja" },
 -    { "3400-4DBF, 4E00-9FFF",   L"Noto Sans CJK KR", L"ko" },
--    { "3400-4DBF, 4E00-9FFF",   L"Noto Sans CJK JP" },
 +    { "3400-4DBF, 4E00-9FFF",   L"Malgun Gothic", L"ko" },
-+    { "3400-4DBF, 4E00-9FFF",   L"MS Gothic" },
+     { "3400-4DBF, 4E00-9FFF",   L"Noto Sans CJK SC, Noto Sans CJK TC, Noto Sans CJK JP, Noto Sans CJK KR" },
  
      { "A000-A4CF",              L"Noto Sans Yi" },
      { "A4D0-A4FF",              L"Noto Sans Lisu" },
-@@ -368,32 +368,32 @@ system_fallback_config[] =
- 
+@@ -373,34 +373,34 @@ system_fallback_config[] =
      /* CJK Compatibility Ideographs - F900-FAFF */
  
 -    { "F900-FAFF",              L"Noto Sans CJK SC", L"zh-Hans" },
 +    { "F900-FAFF",              L"Microsoft YaHei", L"zh-Hans" },
      { "F900-FAFF",              L"Noto Sans CJK TC", L"zh-Hant" },
+-    { "F900-FAFF",              L"Noto Sans CJK JP", L"ja" },
++    { "F900-FAFF",              L"MS Gothic", L"ja" },
 -    { "F900-FAFF",              L"Noto Sans CJK KR", L"ko" },
--    { "F900-FAFF",              L"Noto Sans CJK JP" },
 +    { "F900-FAFF",              L"Malgun Gothic", L"ko" },
-+    { "F900-FAFF",              L"MS Gothic" },
+     { "F900-FAFF",              L"Noto Sans CJK SC, Noto Sans CJK TC, Noto Sans CJK JP, Noto Sans CJK KR" },
  
      /* Vertical Forms - FE10-FE1F */
  
 -    { "FE10-FE1F",              L"Noto Sans CJK SC", L"zh-Hans" },
--    { "FE10-FE1F",              L"Noto Sans CJK KR", L"ko" },
 +    { "FE10-FE1F",              L"Microsoft YaHei", L"zh-Hans" },
+-    { "FE10-FE1F",              L"Noto Sans CJK KR", L"ko" },
 +    { "FE10-FE1F",              L"Malgun Gothic", L"ko" },
      { "FE10-FE1F",              L"Noto Sans CJK TC" },
  
@@ -187,10 +191,11 @@ index a0bc41e1aaea866263adf35b31cfd0efcc4f1d65..0ad49d2cc28163cc7ebe10466f171696
         Small Form Variants     - FE50-FE6F */
  
 -    { "FE30-FE6F",              L"Noto Sans CJK SC", L"zh-Hans" },
--    { "FE30-FE6F",              L"Noto Sans CJK KR", L"ko" },
--    { "FE30-FE6F",              L"Noto Sans CJK JP", L"ja" },
 +    { "FE30-FE6F",              L"Microsoft YaHei", L"zh-Hans" },
+     { "FE30-FE6F",              L"Noto Sans CJK TC", L"zh-Hant" },
+-    { "FE30-FE6F",              L"Noto Sans CJK KR", L"ko" },
 +    { "FE30-FE6F",              L"Malgun Gothic", L"ko" },
+-    { "FE30-FE6F",              L"Noto Sans CJK JP", L"ja" },
 +    { "FE30-FE6F",              L"MS Gothic", L"ja" },
      { "FE30-FE6F",              L"Noto Sans CJK TC" },
  
@@ -198,10 +203,11 @@ index a0bc41e1aaea866263adf35b31cfd0efcc4f1d65..0ad49d2cc28163cc7ebe10466f171696
 -    { "FF00-FFEF",              L"Noto Sans CJK SC", L"zh-Hans" },
 +    { "FF00-FFEF",              L"Microsoft YaHei", L"zh-Hans" },
      { "FF00-FFEF",              L"Noto Sans CJK TC", L"zh-Hant" },
+-    { "FF00-FFEF",              L"Noto Sans CJK JP", L"ja" },
++    { "FF00-FFEF",              L"MS Gothic", L"ja" },
 -    { "FF00-FFEF",              L"Noto Sans CJK KR", L"ko" },
--    { "FF00-FFEF",              L"Noto Sans CJK JP" },
 +    { "FF00-FFEF",              L"Malgun Gothic", L"ko" },
-+    { "FF00-FFEF",              L"MS Gothic" },
+     { "FF00-FFEF",              L"Noto Sans CJK SC, Noto Sans CJK TC, Noto Sans CJK JP, Noto Sans CJK KR" },
  
 -    { "1F800-1F8FF",            L"Noto Sans Symbols2, Noto Sans Symbols 2" },
 +    { "1F300-1F8FF",            L"Noto Sans Symbols2, Noto Sans Symbols 2, Noto Emoji" },
@@ -757,7 +763,7 @@ index a5b82cc2498f61a549186a74485c44c1e476e3bb..79115413d00320e3793adee75e612d34
 @@ -96,5 +96,6 @@ extern GLuint get_default_fbo( TEB *teb, GLenum target );
  extern void push_default_fbo( TEB *teb );
  extern void pop_default_fbo( TEB *teb );
- extern void resolve_default_fbo( TEB *teb, BOOL read );
+ extern void resolve_default_fbo( TEB *teb );
 +extern BOOL is_wine_reserved_texture( TEB *teb, GLuint tex );
  
  #endif /* __WINE_OPENGL32_UNIX_PRIVATE_H */
@@ -1011,80 +1017,6 @@ index 26136a0dd5b5cff70594ad8297e814e93ed2eb29..ee28c3b37fadfe45d7fffdf7224717f6
      if (!(context = funcs->p_context_create( hdc, shared, attribs ))) return 0;
      opengl_client_context_init( client_context, context, funcs );
      context->client_context = client_context;
-@@ -869,13 +954,25 @@ void pop_default_fbo( TEB *teb )
- 
- void resolve_default_fbo( TEB *teb, BOOL read )
- {
-+    GLint curr_draw_buffer, curr_read_buffer, curr_read_fbo, curr_draw_fbo;
-     const struct opengl_funcs *funcs = teb->glTable;
-     struct opengl_drawable *drawable;
-     struct opengl_context *ctx;
-+    GLint color_encoding = 0;
-+    GLboolean fb_srgb;
-+    RECT rect;
- 
-     if (!(ctx = get_current_context( teb, read ? NULL : &drawable, read ? &drawable : NULL, NULL )) || !drawable) return;
- 
--    if (drawable->draw_fbo && drawable->read_fbo && drawable->draw_fbo != drawable->read_fbo)
-+    if (!(drawable->draw_fbo && !ctx->read_fbo && drawable->read_fbo && drawable->draw_fbo != drawable->read_fbo))
-+        return;
-+
-+    funcs->p_glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &curr_read_fbo );
-+    funcs->p_glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &curr_draw_fbo );
-+    funcs->p_glGetIntegerv( GL_READ_BUFFER, (GLint *)&curr_read_buffer );
-+    funcs->p_glGetIntegerv( GL_DRAW_BUFFER, (GLint *)&curr_draw_buffer );
-+
-+    if (curr_read_fbo != drawable->read_fbo)
-     {
-         GLenum mask = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT;
-         GLint enabled = funcs->p_glIsEnabled( GL_FRAMEBUFFER_SRGB );
-@@ -924,12 +1021,46 @@ void resolve_default_fbo( TEB *teb, BOOL read )
- 
-         pop_default_fbo_buffers( teb );
-     }
-+    if (!(curr_read_buffer >= GL_COLOR_ATTACHMENT0 && curr_read_buffer <= GL_COLOR_ATTACHMENT3))
-+    {
-+        ERR( "drawable %p, Unexpected read buffer %#x on default FBO.\n", drawable, curr_read_buffer );
-+        return;
-+    }
-+
-+    NtUserGetClientRect( drawable->client->hwnd, &rect, NtUserGetDpiForWindow( drawable->client->hwnd ) );
-+    funcs->p_glBindFramebuffer( GL_READ_FRAMEBUFFER, drawable->draw_fbo );
-+    funcs->p_glBindFramebuffer( GL_DRAW_FRAMEBUFFER, drawable->read_fbo );
-+    funcs->p_glReadBuffer( curr_read_buffer );
-+    funcs->p_glDrawBuffer( curr_read_buffer );
-+
-+    funcs->p_glGetNamedFramebufferAttachmentParameteriv( drawable->read_fbo, curr_read_buffer,
-+                                                         GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING, &color_encoding);
-+    fb_srgb = funcs->p_glIsEnabled( GL_FRAMEBUFFER_SRGB );
-+    if (color_encoding == GL_SRGB && !fb_srgb)
-+        funcs->p_glEnable( GL_FRAMEBUFFER_SRGB );
-+    else if (color_encoding != GL_SRGB && fb_srgb)
-+        funcs->p_glDisable( GL_FRAMEBUFFER_SRGB );
-+    funcs->p_glBlitFramebuffer( 0, 0, rect.right, rect.bottom, 0, 0, rect.right, rect.bottom,
-+                                GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST );
-+    if (fb_srgb && color_encoding != GL_SRGB)
-+        funcs->p_glEnable( GL_FRAMEBUFFER_SRGB );
-+    else if (!fb_srgb && color_encoding == GL_SRGB)
-+        funcs->p_glDisable( GL_FRAMEBUFFER_SRGB );
-+    funcs->p_glBindFramebuffer( GL_READ_FRAMEBUFFER, curr_read_fbo );
-+    funcs->p_glBindFramebuffer( GL_DRAW_FRAMEBUFFER, curr_draw_fbo );
-+    funcs->p_glReadBuffer( curr_read_buffer );
-+    funcs->p_glDrawBuffer( curr_draw_buffer );
- }
- 
- static GLenum *set_default_fbo_draw_buffers( struct opengl_context *ctx, struct opengl_drawable *draw,
-                                              GLsizei count, const GLenum *src, GLenum *dst )
- {
-     UINT used[4] = {0};
-+    GLenum tmp[ARRAY_SIZE(ctx->draw_buffers)];
-+    GLsizei tmp_count = count < (GLsizei)ARRAY_SIZE(tmp) ? count : (GLsizei)ARRAY_SIZE(tmp);
-+
-+    /* src may alias ctx->draw_buffers (pop_default_fbo_buffers re-seed path); snapshot before memset */
-+    for (GLsizei i = 0; i < tmp_count; i++) tmp[i] = src[i];
- 
-     for (GLsizei i = 0; i < count; i++) dst[i] = GL_BACK_LEFT; /* some invalid combination */
-     for (GLsizei i = 0; i < count; i++)
 @@ -944,9 +1075,10 @@ static GLenum *set_default_fbo_draw_buffers( struct opengl_context *ctx, struct
      memset( ctx->draw_buffers, 0, sizeof(ctx->draw_buffers) );
      for (GLsizei i = 0; i < count; i++)
@@ -4250,76 +4182,6 @@ index ebd8373795365794ced03c447be8e2c4b918fe14..3e15dcb2fdeba532fd3f91d16404619a
  /***********************************************************************
   *           USER initialisation routine
   */
-diff --git a/dlls/win32u/clipping.c b/dlls/win32u/clipping.c
-index 60e8ee6ba165215b100ef7ab1dd2acfce22e7d24..3e999148c428dd051ee7a1372e7c7526b962cfd1 100644
---- a/dlls/win32u/clipping.c
-+++ b/dlls/win32u/clipping.c
-@@ -73,7 +73,11 @@ BOOL clip_device_rect( DC *dc, RECT *dst, const RECT *src )
- {
-     RECT clip;
- 
--    if (get_dc_device_rect( dc, &clip )) return intersect_rect( dst, src, &clip );
-+    if (get_dc_device_rect( dc, &clip ))
-+    {
-+        clip = map_dpi_rect( clip, dc->dpi_from, dc->dpi_to );
-+        return intersect_rect( dst, src, &clip );
-+    }
-     *dst = *src;
-     return TRUE;
- }
-@@ -88,7 +92,11 @@ BOOL clip_visrect( DC *dc, RECT *dst, const RECT *src )
-     RECT clip;
- 
-     if (!clip_device_rect( dc, dst, src )) return FALSE;
--    if (NtGdiGetRgnBox( get_dc_region(dc), &clip )) return intersect_rect( dst, dst, &clip );
-+    if (NtGdiGetRgnBox( get_dc_region(dc), &clip ))
-+    {
-+        clip = map_dpi_rect( clip, dc->dpi_from, dc->dpi_to );
-+        return intersect_rect( dst, dst, &clip );
-+    }
-     return TRUE;
- }
- 
-@@ -100,7 +108,7 @@ BOOL clip_visrect( DC *dc, RECT *dst, const RECT *src )
- void update_dc_clipping( DC * dc )
- {
-     PHYSDEV physdev = GET_DC_PHYSDEV( dc, pSetDeviceClipping );
--    HRGN regions[3];
-+    HRGN regions[3], region;
-     int count = 0;
- 
-     if (dc->hVisRgn)  regions[count++] = dc->hVisRgn;
-@@ -118,7 +126,10 @@ void update_dc_clipping( DC * dc )
-         if (dc->region) NtGdiDeleteObjectApp( dc->region );
-         dc->region = 0;
-     }
--    physdev->funcs->pSetDeviceClipping( physdev, get_dc_region( dc ));
-+    region = get_dc_region( dc );
-+    if (dc->monitor_region) NtGdiDeleteObjectApp( dc->monitor_region );
-+    dc->monitor_region = map_dpi_region( region, dc->dpi_from, dc->dpi_to );
-+    physdev->funcs->pSetDeviceClipping( physdev, region, dc->monitor_region );
- }
- 
- /***********************************************************************
-@@ -204,7 +215,7 @@ INT WINAPI NtGdiExtSelectClipRgn( HDC hdc, HRGN rgn, INT mode )
-  *           set_visible_region
-  */
- void set_visible_region( HDC hdc, HRGN hrgn, const RECT *vis_rect, const RECT *device_rect,
--                         struct window_surface *surface )
-+                         struct window_surface *surface, struct ratio dpi_from, struct ratio dpi_to )
- {
-     DC * dc;
- 
-@@ -221,6 +232,9 @@ void set_visible_region( HDC hdc, HRGN hrgn, const RECT *vis_rect, const RECT *d
-     dc->attr->vis_rect = *vis_rect;
-     dc->device_rect = *device_rect;
-     dc->hVisRgn = hrgn;
-+    dc->dpi_from = dpi_from;
-+    dc->dpi_to = dpi_to;
-+
-     dibdrv_set_window_surface( dc, surface );
-     DC_UpdateXforms( dc );
-     update_dc_clipping( dc );
 diff --git a/dlls/win32u/d3dkmt.c b/dlls/win32u/d3dkmt.c
 index b68618ab979da0b40c66cb881c3bd98cfbf50862..f072ca276cab23e4251d263a247e37181dc487b8 100644
 --- a/dlls/win32u/d3dkmt.c
@@ -4395,76 +4257,53 @@ index b68618ab979da0b40c66cb881c3bd98cfbf50862..f072ca276cab23e4251d263a247e3718
          if (!(gpu = calloc( 1, sizeof(*gpu) ))) break;
          memcpy( &gpu->uuid, devinfo[i].id.deviceUUID, sizeof(gpu->uuid) );
          gpu->name = strdup( devinfo[i].properties2.properties.deviceName );
-@@ -2102,7 +2145,7 @@ NTSTATUS d3dkmt_destroy_resource( D3DKMT_HANDLE local )
- }
- 
+@@ -2199,12 +2145,18 @@ NTSTATUS d3dkmt_destroy_resource( D3DKMT_HANDLE local )
  /* create a D3DKMT global or shared sync */
--D3DKMT_HANDLE d3dkmt_create_sync( int fd, D3DKMT_HANDLE *global )
-+D3DKMT_HANDLE d3dkmt_create_sync( int fd, D3DKMT_HANDLE *global, const void *runtime, UINT runtime_size )
+-D3DKMT_HANDLE d3dkmt_create_sync( int fd, struct fd_desc fd_desc, D3DKMT_HANDLE *global )
++D3DKMT_HANDLE d3dkmt_create_sync( int fd, struct fd_desc fd_desc, D3DKMT_HANDLE *global,
++                                  const void *runtime, UINT runtime_size )
  {
      struct d3dkmt_sync *sync;
      NTSTATUS status;
-@@ -2115,7 +2158,7 @@ D3DKMT_HANDLE d3dkmt_create_sync( int fd, D3DKMT_HANDLE *global )
- }
  
+     TRACE( "global %p\n", global );
+
+-    if ((status = d3dkmt_sync_create( fd, fd_desc, !global, &sync ))) return status;
++    if ((status = d3dkmt_object_alloc( sizeof(*sync), D3DKMT_SYNC, (void **)&sync ))) return status;
++    if ((status = d3dkmt_object_create( &sync->obj, fd, fd_desc, 0, !global, runtime, runtime_size )))
++    {
++        d3dkmt_sync_free( sync );
++        return status;
++    }
+     if (global) *global = sync->obj.global;
+     return sync->obj.local;
+ }
+@@ -2212,12 +2164,19 @@ D3DKMT_HANDLE d3dkmt_create_sync( int fd, D3DKMT_HANDLE *global )
  /* open a D3DKMT global or shared sync */
--D3DKMT_HANDLE d3dkmt_open_sync( D3DKMT_HANDLE global, HANDLE shared )
-+D3DKMT_HANDLE d3dkmt_open_sync( D3DKMT_HANDLE global, HANDLE shared, void *runtime, UINT runtime_size )
+-D3DKMT_HANDLE d3dkmt_open_sync( D3DKMT_HANDLE global, HANDLE shared, struct fd_desc *desc )
++D3DKMT_HANDLE d3dkmt_open_sync( D3DKMT_HANDLE global, HANDLE shared, struct fd_desc *desc,
++                                void *runtime, UINT runtime_size )
  {
      struct d3dkmt_sync *sync;
      NTSTATUS status;
-diff --git a/dlls/win32u/dc.c b/dlls/win32u/dc.c
-index a866869482b776e05c5a9f73f4bd51380d717fc5..01fe0094fe1e197e9d13230a4cdde48cdaf3f51b 100644
---- a/dlls/win32u/dc.c
-+++ b/dlls/win32u/dc.c
-@@ -28,6 +28,8 @@
- #include <string.h>
- #include <pthread.h>
++    UINT size = runtime_size;
  
-+static const struct ratio no_dpi;
-+
- #include "windef.h"
- #include "winbase.h"
- #include "wingdi.h"
-@@ -153,6 +155,8 @@ static void free_dc_attr( DC_ATTR *dc_attr )
-  */
- static void set_initial_dc_state( DC *dc )
- {
-+    if (dc->dce && dc->dpi_from.num && dc->dpi_to.num) dc->dirty = 1;
-+
-     dc->attr->wnd_org.x     = 0;
-     dc->attr->wnd_org.y     = 0;
-     dc->attr->wnd_ext.cx    = 1;
-@@ -194,6 +198,8 @@ static void set_initial_dc_state( DC *dc )
-     dc->xformWorld2Vport    = dc->xformWorld2Wnd;
-     dc->xformVport2World    = dc->xformWorld2Wnd;
-     dc->vport2WorldValid    = TRUE;
-+    dc->dpi_from = no_dpi;
-+    dc->dpi_to = no_dpi;
- 
-     reset_bounds( &dc->bounds );
+     TRACE( "global %#x, shared %p\n", global, shared );
+
+-    if ((status = d3dkmt_sync_open( global, shared, &sync ))) return status;
++    if ((status = d3dkmt_object_alloc( sizeof(*sync), D3DKMT_SYNC, (void **)&sync ))) return status;
++    if ((status = d3dkmt_object_open( &sync->obj, global, shared, runtime, &size )))
++    {
++        d3dkmt_sync_free( sync );
++        return status;
++    }
+     *desc = sync->obj.fd_desc;
+     return sync->obj.local;
  }
-@@ -253,6 +259,7 @@ static void free_dc_state( DC *dc )
-     if (dc->hMetaRgn) NtGdiDeleteObjectApp( dc->hMetaRgn );
-     if (dc->hVisRgn) NtGdiDeleteObjectApp( dc->hVisRgn );
-     if (dc->region) NtGdiDeleteObjectApp( dc->region );
-+    if (dc->monitor_region) NtGdiDeleteObjectApp( dc->monitor_region );
-     if (dc->path) free_gdi_path( dc->path );
-     free_dc_attr( dc->attr );
-     free( dc );
 diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
 index 67d3dc84bc7ce6fd641596e4d087ec8ceb5f5955..8ce017b45ae8004683210a1b58ecf9cc5beeebd1 100644
 --- a/dlls/win32u/dce.c
 +++ b/dlls/win32u/dce.c
-@@ -32,6 +32,8 @@
- #include "wine/server.h"
- #include "wine/debug.h"
- 
-+static const struct ratio no_dpi;
-+
- WINE_DEFAULT_DEBUG_CHANNEL(win);
- 
- struct dce
 @@ -601,13 +603,27 @@ void window_surface_release( struct window_surface *surface )
      }
  }
@@ -4520,21 +4359,15 @@ index 67d3dc84bc7ce6fd641596e4d087ec8ceb5f5955..8ce017b45ae8004683210a1b58ecf9cc
  /***********************************************************************
   *           update_visible_region
   *
-@@ -825,6 +859,8 @@ static void update_visible_region( struct dce *dce )
+@@ -825,6 +859,7 @@ static void update_visible_region( struct dce *dce )
      DWORD paint_flags = 0;
      size_t size = 256;
      RECT win_rect, top_rect;
-+    struct ratio raw_dpi;
 +    DWORD layered_flags;
      WND *win;
  
      /* don't clip siblings if using parent clip region */
-@@ -862,13 +898,13 @@ static void update_visible_region( struct dce *dce )
- 
-     if (status || !vis_rgn) return;
- 
--    user_driver->pGetDC( dce->hdc, dce->hwnd, top_win, &win_rect, &top_rect, flags );
--
+@@ -869,6 +905,8 @@ static void update_visible_region( struct dce *dce )
      if (dce->clip_rgn) NtGdiCombineRgn( vis_rgn, vis_rgn, dce->clip_rgn,
                                          (flags & DCX_INTERSECTRGN) ? RGN_AND : RGN_DIFF );
  
@@ -4544,48 +4377,6 @@ index 67d3dc84bc7ce6fd641596e4d087ec8ceb5f5955..8ce017b45ae8004683210a1b58ecf9cc
 +        || (NtUserGetLayeredWindowAttributes( dce->hwnd, NULL, NULL, &layered_flags ) && layered_flags & LWA_COLORKEY)
 +        || force_present_to_surface( &win_rect ))
      {
-         win = get_win_ptr( top_win );
-         if (win && win != WND_DESKTOP && win != WND_OTHER_PROCESS)
-@@ -879,9 +915,27 @@ static void update_visible_region( struct dce *dce )
-         }
-     }
- 
--    if (!surface) SetRectEmpty( &top_rect );
--    set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, surface );
--    if (surface) window_surface_release( surface );
-+    if (surface)
-+    {
-+        user_driver->pGetDC( dce->hdc, dce->hwnd, top_win, &win_rect, &top_rect, flags );
-+        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, surface, no_dpi, no_dpi );
-+        window_surface_release( surface );
-+    }
-+    else
-+    {
-+        RECT window_rect, toplevel_rect;
-+        struct ratio dpi;
-+
-+        get_win_monitor_dpi( top_win, &raw_dpi );
-+        dpi = get_dpi_for_window( top_win );
-+
-+        window_rect = map_rect_virt_to_raw( win_rect, dpi );
-+        toplevel_rect = map_rect_virt_to_raw( top_rect, dpi );
-+        user_driver->pGetDC( dce->hdc, dce->hwnd, top_win, &window_rect, &toplevel_rect, flags );
-+
-+        SetRectEmpty( &top_rect );
-+        set_visible_region( dce->hdc, vis_rgn, &win_rect, &top_rect, NULL, dpi, raw_dpi );
-+    }
- }
- 
- /***********************************************************************
-@@ -891,7 +945,7 @@ static void release_dce( struct dce *dce )
- {
-     if (!dce->hwnd) return;  /* already released */
- 
--    set_visible_region( dce->hdc, 0, &dummy_surface.rect, &dummy_surface.rect, &dummy_surface );
-+    set_visible_region( dce->hdc, 0, &dummy_surface.rect, &dummy_surface.rect, &dummy_surface, no_dpi, no_dpi );
-     user_driver->pReleaseDC( dce->hwnd, dce->hdc );
- 
-     if (dce->clip_rgn) NtGdiDeleteObjectApp( dce->clip_rgn );
 @@ -1407,6 +1461,9 @@ HDC WINAPI NtUserGetDCEx( HWND hwnd, HRGN clip_rgn, DWORD flags )
   */
  INT WINAPI NtUserReleaseDC( HWND hwnd, HDC hdc )
@@ -4795,51 +4586,10 @@ index a88304fa79c18e7e0c0ac8c3806f7820edbd8ef1..a4062a3c578b28e3c6d5f741d6e3dc7a
      }
  
      return result;
-diff --git a/dlls/win32u/dibdrv/dc.c b/dlls/win32u/dibdrv/dc.c
-index 8a72d9789eacf7f2d6e4968fc6d2ad6c99ceb9c6..d80173c8f511d88eec21215d534cd5a1f646fb7a 100644
---- a/dlls/win32u/dibdrv/dc.c
-+++ b/dlls/win32u/dibdrv/dc.c
-@@ -375,7 +375,7 @@ static HBITMAP dibdrv_SelectBitmap( PHYSDEV dev, HBITMAP bitmap )
- /***********************************************************************
-  *           dibdrv_SetDeviceClipping
-  */
--static void dibdrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn )
-+static void dibdrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rgn )
- {
-     dibdrv_physdev *pdev = get_dibdrv_pdev(dev);
-     TRACE("(%p, %p)\n", dev, rgn);
-@@ -935,15 +935,15 @@ static INT windrv_SetDIBitsToDevice( PHYSDEV dev, INT x_dst, INT y_dst, DWORD cx
-     return ret;
- }
- 
--static void windrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn )
-+static void windrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rgn )
- {
-     dev = GET_NEXT_PHYSDEV( dev, pSetDeviceClipping );
--    dev->funcs->pSetDeviceClipping( dev, rgn );
-+    dev->funcs->pSetDeviceClipping( dev, rgn, monitor_rgn );
-     /* also forward to the graphics driver for the OpenGL case */
-     if (dev->funcs == &dib_driver)
-     {
-         dev = GET_NEXT_PHYSDEV( dev, pSetDeviceClipping );
--        dev->funcs->pSetDeviceClipping( dev, rgn );
-+        dev->funcs->pSetDeviceClipping( dev, rgn, monitor_rgn );
-     }
- }
- 
 diff --git a/dlls/win32u/driver.c b/dlls/win32u/driver.c
 index 0328cd5ca740808a551cdf91d7fc92ea16e1327a..42e1c6b8a2229f3c6eb0463b8a8f43f67422e025 100644
 --- a/dlls/win32u/driver.c
 +++ b/dlls/win32u/driver.c
-@@ -481,7 +481,7 @@ static COLORREF nulldrv_SetDCPenColor( PHYSDEV dev, COLORREF color )
-     return color;
- }
- 
--static void nulldrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn )
-+static void nulldrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rgn )
- {
- }
- 
 @@ -785,6 +785,11 @@ static void nulldrv_FlashWindowEx( FLASHWINFO *info )
  {
  }
@@ -5145,10 +4895,10 @@ index ce89912200935dd74ee711f9a71e3bc072704b47..952042e0ef9ff04449a931fca21bed8d
          TRACE("hinting is %senabled\n", enabled ? "" : "NOT ");
      }
      return enabled;
-@@ -896,6 +904,8 @@ static struct unix_face *unix_face_create( const char *unix_name, void *data_ptr
-     struct stat st;
+@@ -906,6 +906,8 @@ static struct unix_face *unix_face_create( const char *unix_name, void *data_ptr
+     struct unix_face *This;
      DWORD face_count;
-     int fd, length;
+     int length;
 +    FT_Error error;
 +    FT_ULong len;
  
@@ -5434,11 +5184,12 @@ index c24bbab1d4a4ffd80848f39ba5f4f3d61f0ca401..05ab771d6b8460bb0a00bc8b13bd43e2
  BOOL process_wine_clipcursor( HWND hwnd, UINT flags, BOOL reset )
  {
      struct user_thread_info *thread_info = get_user_thread_info();
-@@ -2898,20 +2962,47 @@ BOOL WINAPI NtUserGetClipCursor( RECT *rect )
+@@ -2899,20 +2961,47 @@ BOOL WINAPI NtUserGetClipCursor( RECT *rect )
  BOOL WINAPI NtUserClipCursor( const RECT *rect )
  {
-     struct ratio dpi = get_thread_dpi();
+-    UINT dpi = get_thread_dpi();
 -    RECT new_rect;
++    UINT dpi = get_thread_dpi();
 +    RECT new_rect, full_rect;
 +    static int keep_inside_window = -1;
 +    HWND foreground = NtUserGetForegroundWindow();
@@ -5548,49 +5299,6 @@ index 22e5368b132b71320c163d2f1fc75ac59ddbdd78..975f466da9003834577454c2f92f7b3d
  BOOL SYSCALL_API NtUserKillSystemTimer( HWND hwnd, UINT_PTR id )
  {
      SYSCALL_FUNC( NtUserKillSystemTimer );
-diff --git a/dlls/win32u/mapping.c b/dlls/win32u/mapping.c
-index ecdbf4572023b0e963aca70f5667709670bfdc62..e0060002a4240f052bdf5675f991c00fcec70b1c 100644
---- a/dlls/win32u/mapping.c
-+++ b/dlls/win32u/mapping.c
-@@ -190,6 +190,7 @@ BOOL dp_to_lp( DC *dc, POINT *points, INT count )
-         {
-             double x = points->x;
-             double y = points->y;
-+            *points = map_dpi_point( *points, dc->dpi_to, dc->dpi_from );
-             points->x = GDI_ROUND( x * dc->xformVport2World.eM11 +
-                                    y * dc->xformVport2World.eM21 +
-                                    dc->xformVport2World.eDx );
-@@ -247,6 +248,22 @@ BOOL WINAPI NtGdiTransformPoints( HDC hdc, const POINT *points_in, POINT *points
-         ret = TRUE;
-         break;
- 
-+    case NtGdiLPtoDPRaw:
-+        for (i = 0; i < count; i++)
-+        {
-+            double x = points_in[i].x;
-+            double y = points_in[i].y;
-+            points_out[i].x = GDI_ROUND( x * dc->xformWorld2Vport.eM11 +
-+                                         y * dc->xformWorld2Vport.eM21 +
-+                                         dc->xformWorld2Vport.eDx );
-+            points_out[i].y = GDI_ROUND( x * dc->xformWorld2Vport.eM12 +
-+                                         y * dc->xformWorld2Vport.eM22 +
-+                                         dc->xformWorld2Vport.eDy );
-+            points_out[i] = map_dpi_point( points_out[i], dc->dpi_from, dc->dpi_to );
-+        }
-+        ret = TRUE;
-+        break;
-+
-     default:
-         WARN( "invalid mode %x\n", mode );
-         break;
-@@ -274,6 +291,7 @@ void lp_to_dp( DC *dc, POINT *points, INT count )
-         points->y = GDI_ROUND( x * dc->xformWorld2Vport.eM12 +
-                                y * dc->xformWorld2Vport.eM22 +
-                                dc->xformWorld2Vport.eDy );
-+        *points = map_dpi_point( *points, dc->dpi_from, dc->dpi_to );
-         points++;
-     }
- }
 diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
 index de1a484178916421df136891cbaf5c402a647645..13c0841356ae62618afb6e82e6cea510006f334b 100644
 --- a/dlls/win32u/message.c
@@ -5772,34 +5480,6 @@ diff --git a/dlls/win32u/ntgdi_private.h b/dlls/win32u/ntgdi_private.h
 index fcfbce58fea0bbdb3dfa333b5943a616bc5913ae..8f09e373abe6d509e2147f21a2098c65c5e72534 100644
 --- a/dlls/win32u/ntgdi_private.h
 +++ b/dlls/win32u/ntgdi_private.h
-@@ -73,6 +73,7 @@ typedef struct tagDC
-     HRGN          hMetaRgn;      /* Meta region */
-     HRGN          hVisRgn;       /* Visible region */
-     HRGN          region;        /* Total DC region (intersection of clip and visible) */
-+    HRGN          monitor_region;/* region in raw monitor DPI */
-     HPEN          hPen;
-     HBRUSH        hBrush;
-     HFONT         hFont;
-@@ -90,6 +91,8 @@ typedef struct tagDC
-     XFORM         xformVport2World;  /* Inverse of the above transformation */
-     BOOL          vport2WorldValid;  /* Is xformVport2World valid? */
-     RECT          bounds;            /* Current bounding rect */
-+    struct ratio          dpi_from;
-+    struct ratio          dpi_to;
- } DC;
- 
- /* dce flags */
-@@ -163,8 +166,8 @@ extern void free_brush_pattern( struct brush_pattern *pattern );
- /* clipping.c */
- extern BOOL clip_device_rect( DC *dc, RECT *dst, const RECT *src );
- extern BOOL clip_visrect( DC *dc, RECT *dst, const RECT *src );
--extern void set_visible_region( HDC hdc, HRGN hrgn, const RECT *vis_rect,
--                                const RECT *device_rect, struct window_surface *surface );
-+extern void set_visible_region( HDC hdc, HRGN hrgn, const RECT *vis_rect, const RECT *device_rect,
-+                                struct window_surface *surface, struct ratio dpi_from, struct ratio dpi_to );
- extern void update_dc_clipping( DC * dc );
- 
- /* Return the total DC region (if any) */
 @@ -331,7 +334,7 @@ struct font_backend_funcs
      UINT  (*get_default_glyph)( struct gdi_font *gdi_font );
      UINT  (*get_glyph_outline)( struct gdi_font *font, UINT glyph, UINT format,
@@ -6053,114 +5733,24 @@ index d8812c77c5c1d05f0166e96d4ee7334f4db6203f..7a5018930612932828070f2f10260ae2
  static struct opengl_context *win32u_context_create( HDC hdc, struct opengl_context *share, const int *attribs )
  {
      struct opengl_context_attrs attrs = { .major = -1, .minor = -1 };
-@@ -3448,10 +3544,10 @@ static void import_semaphore( GLuint semaphore, GLenum type, void *handle )
+@@ -3639,11 +3544,11 @@ static void import_semaphore( GLuint semaphore, GLenum type, void
      switch (type)
      {
      case GL_HANDLE_TYPE_OPAQUE_WIN32_EXT:
--        local = d3dkmt_open_sync( 0, handle );
-+        local = d3dkmt_open_sync( 0, handle, NULL, 0 );
+-        local = d3dkmt_open_sync( 0, handle, &desc );
++        local = d3dkmt_open_sync( 0, handle, &desc, NULL, 0 );
          break;
      case GL_HANDLE_TYPE_OPAQUE_WIN32_KMT_EXT:
--        local = d3dkmt_open_sync( PtrToUlong( handle ), NULL );
-+        local = d3dkmt_open_sync( PtrToUlong( handle ), NULL, NULL, 0 );
+-        local = d3dkmt_open_sync( PtrToUlong( handle ), NULL, &desc );
++        local = d3dkmt_open_sync( PtrToUlong( handle ), NULL, &desc, NULL, 0 );
          break;
-     default: return set_gl_error( GL_INVALID_ENUM );
+     default:
+         return GL_INVALID_ENUM;
      }
 diff --git a/dlls/win32u/rawinput.c b/dlls/win32u/rawinput.c
 index f33a9b56aebcab455040b75fb7a5ae834ae9fcad..4d02f1974cc05966158f55c86af95e3c99c2bba4 100644
 --- a/dlls/win32u/rawinput.c
 +++ b/dlls/win32u/rawinput.c
-@@ -224,7 +224,7 @@ static const WCHAR device_classesW[] =
-     '\\','S','y','s','t','e','m',
-     '\\','C','u','r','r','e','n','t','C','o','n','t','r','o','l','S','e','t',
-     '\\','C','o','n','t','r','o','l',
--    '\\','D','e','v','i','c','e','C','l','a','s','s','e','s','\\',0
-+    '\\','D','e','v','i','c','e','C','l','a','s','s','e','s',0
- };
- static const WCHAR guid_devinterface_hidW[] =
- {
-@@ -242,6 +242,9 @@ static const WCHAR guid_devinterface_mouseW[] =
-     '-','b','c','8','c','-','0','0','a','0','c','9','1','4','0','5','d','d','}',0
- };
- 
-+static HKEY device_classes_key;
-+static HANDLE device_classes_changed_event;
-+
- static void enumerate_devices( DWORD type, const WCHAR *class )
- {
-     WCHAR buffer[1024];
-@@ -250,9 +253,7 @@ static void enumerate_devices( DWORD type, const WCHAR *class )
-     unsigned int i, j;
-     DWORD size;
- 
--    wcscpy( buffer, device_classesW );
--    wcscat( buffer, class );
--    if (!(class_key = reg_open_key( NULL, buffer, wcslen( buffer ) * sizeof(WCHAR) )))
-+    if (!(class_key = reg_open_key( device_classes_key, class, wcslen( class ) * sizeof(WCHAR) )))
-         return;
- 
-     for (i = 0; !NtEnumerateKey( class_key, i, KeyNodeInformation, buffer, sizeof(buffer), &size ); ++i)
-@@ -281,16 +282,37 @@ static void enumerate_devices( DWORD type, const WCHAR *class )
-     NtClose( class_key );
- }
- 
--static void rawinput_update_device_list( BOOL force )
-+static void rawinput_update_device_list(void)
- {
--    unsigned int ticks = NtGetTickCount();
--    static unsigned int last_check;
-+    static const LARGE_INTEGER zero = { 0 };
-     struct device *device, *next;
-+    OBJECT_ATTRIBUTES attr;
-+    IO_STATUS_BLOCK iosb;
-+    NTSTATUS status;
- 
-     TRACE( "\n" );
- 
--    if (ticks - last_check <= 2000 && !force) return;
--    last_check = ticks;
-+    if (device_classes_key)
-+    {
-+        if (NtWaitForSingleObject( device_classes_changed_event, FALSE, &zero ) == STATUS_TIMEOUT) return;
-+        TRACE( "key changed.\n" );
-+    }
-+    else
-+    {
-+        if (!(device_classes_key = reg_open_key( NULL, device_classesW, wcslen( device_classesW ) * sizeof(WCHAR) )))
-+        {
-+            WARN( "no key.\n" );
-+            return;
-+        }
-+        InitializeObjectAttributes( &attr, NULL, 0, NULL, NULL );
-+        NtCreateEvent( &device_classes_changed_event, EVENT_ALL_ACCESS, &attr, SynchronizationEvent, FALSE );
-+        TRACE( "opened key %p, event %p.\n", device_classes_key, device_classes_changed_event );
-+    }
-+
-+    if ((status = NtNotifyChangeKey( device_classes_key, device_classes_changed_event, NULL, NULL, &iosb,
-+                                     REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, TRUE, NULL, 0, TRUE ))
-+         && status != STATUS_PENDING)
-+        ERR( "NtNotifyChangeKey failed, status %#x.\n", status );
- 
-     LIST_FOR_EACH_ENTRY_SAFE( device, next, &devices, struct device, entry )
-     {
-@@ -313,7 +335,7 @@ static struct device *find_device_from_handle( HANDLE handle, BOOL refresh )
-         if (device->handle == handle) return device;
-     if (!refresh) return NULL;
- 
--    rawinput_update_device_list( TRUE );
-+    rawinput_update_device_list();
- 
-     LIST_FOR_EACH_ENTRY( device, &devices, struct device, entry )
-         if (device->handle == handle) return device;
-@@ -345,7 +367,7 @@ UINT WINAPI NtUserGetRawInputDeviceList( RAWINPUTDEVICELIST *device_list, UINT *
- 
-     pthread_mutex_lock( &rawinput_mutex );
- 
--    rawinput_update_device_list( FALSE );
-+    rawinput_update_device_list();
- 
-     LIST_FOR_EACH_ENTRY( device, &devices, struct device, entry )
-     {
 @@ -373,6 +395,30 @@ UINT WINAPI NtUserGetRawInputDeviceList( RAWINPUTDEVICELIST *device_list, UINT *
      return count;
  }
@@ -6246,15 +5836,6 @@ index f33a9b56aebcab455040b75fb7a5ae834ae9fcad..4d02f1974cc05966158f55c86af95e3c
  
      case RIDI_DEVICEINFO:
          if ((len = sizeof(info)) <= data_len && data)
-@@ -711,7 +798,7 @@ BOOL WINAPI NtUserRegisterRawInputDevices( const RAWINPUTDEVICE *devices, UINT d
-         return FALSE;
-     }
- 
--    rawinput_update_device_list( TRUE );
-+    rawinput_update_device_list();
- 
-     registered_devices = new_registered_devices;
-     for (i = 0; i < device_count; ++i) register_rawinput_device( devices + i );
 diff --git a/dlls/win32u/scroll.c b/dlls/win32u/scroll.c
 index e864b271225a9cc7ba9f9748673e5c31364e47d8..b6563de7d16a4e3099547d76267e79d8ec3b3cf1 100644
 --- a/dlls/win32u/scroll.c
@@ -6331,25 +5912,15 @@ diff --git a/dlls/win32u/sysparams.c b/dlls/win32u/sysparams.c
 index c57add4567466ac07bd7e00d871fc43df24e2ba4..4ede0dee34bdaaa7f237e243ad339c6bf8c680c6 100644
 --- a/dlls/win32u/sysparams.c
 +++ b/dlls/win32u/sysparams.c
-@@ -72,6 +72,7 @@ static const WCHAR state_flagsW[] = {'S','t','a','t','e','F','l','a','g','s',0};
- static const WCHAR hardware_idW[] = {'H','a','r','d','w','a','r','e','I','D',0};
- static const WCHAR device_descW[] = {'D','e','v','i','c','e','D','e','s','c',0};
- static const WCHAR driver_descW[] = {'D','r','i','v','e','r','D','e','s','c',0};
-+static const WCHAR inf_pathW[] = {'I','n','f','P','a','t','h',0};
- static const WCHAR yesW[] = {'Y','e','s',0};
- static const WCHAR noW[] = {'N','o',0};
- static const WCHAR modesW[] = {'M','o','d','e','s',0};
-@@ -165,7 +166,9 @@ static INT64 last_query_display_time;
- static UINT64 monitor_update_serial;
- static pthread_mutex_t display_lock = PTHREAD_MUTEX_INITIALIZER;
+@@ -166,5 +166,7 @@ static pthread_mutex_t display_lock = PTHREAD_MUTEX_INITIALIZER;
  
 -BOOL emulate_modeset = FALSE;
 +BOOL emulate_modeset = TRUE;
 +static BOOL emulate_modelist = TRUE;
 +static UINT limit_resolutions = 0;
  BOOL decorated_mode = TRUE;
+ BOOL use_egl = TRUE;
  UINT64 thunk_lock_callback = 0;
- 
 @@ -1143,10 +1146,10 @@ static const char* driver_vendor_to_version( UINT16 vendor )
      /* The last seven digits are the driver number. */
      switch (vendor)
@@ -6630,15 +6201,6 @@ index c57add4567466ac07bd7e00d871fc43df24e2ba4..4ede0dee34bdaaa7f237e243ad339c6b
      free_gpu_infos( &ctx->vulkan_gpus );
      free_gpu_infos( &ctx->opengl_gpus );
  }
-@@ -2374,7 +2479,7 @@ static RECT map_monitor_rect( struct monitor *monitor, RECT rect, struct ratio d
-         if (!dpi_from.num) dpi_from = dpi;
-         if (!dpi_to.num) dpi_to = dpi;
- 
--        if (type_from == MDT_RAW_DPI)
-+        if (type_from == MDT_RAW_DPI || type_from == MDT_WINE_RAW_DPI)
-         {
-             source_virt_to_raw_ratio( source, &den, &num );
-             from[0] = physical_mode.dmPosition.x + physical_mode.dmPelsWidth / 2.0;
 @@ -2888,6 +2993,8 @@ static BOOL lock_display_devices( BOOL force )
  
      init_display_driver(); /* make sure to load the driver before anything else */
@@ -6688,12 +6250,13 @@ index c57add4567466ac07bd7e00d871fc43df24e2ba4..4ede0dee34bdaaa7f237e243ad339c6b
  
      if (ret == DISP_CHANGE_SUCCESSFUL)
      {
-@@ -6081,9 +6195,21 @@ void sysparams_init(void)
-         grab_fullscreen = IS_OPTION_TRUE( buffer[0] );
+@@ -6112,8 +6112,20 @@ void sysparams_init(void)
      if (!get_config_key( hkey, appkey, "Decorated", buffer, sizeof(buffer) ))
          decorated_mode = IS_OPTION_TRUE( buffer[0] );
 +    if (!get_config_key( hkey, appkey, "EmulateModelist", buffer, sizeof(buffer) ))
 +        emulate_modelist = !IS_OPTION_TRUE( buffer[0] );
+     if (!get_config_key( hkey, appkey, "UseEGL", buffer, sizeof(buffer) ))
+         use_egl = IS_OPTION_TRUE( buffer[0] );
      if (!get_config_key( hkey, appkey, "EmulateModeset", buffer, sizeof(buffer) ))
          emulate_modeset = IS_OPTION_TRUE( buffer[0] );
  
@@ -6708,8 +6271,6 @@ index c57add4567466ac07bd7e00d871fc43df24e2ba4..4ede0dee34bdaaa7f237e243ad339c6b
 +    }
 +
  #undef IS_OPTION_TRUE
- 
-     if (app_compat_flags)
 @@ -7685,6 +7811,9 @@ ULONG_PTR WINAPI NtUserCallOneParam( ULONG_PTR arg, ULONG code )
      case NtUserCallOneParam_GetAsyncKeyboardState:
          return get_async_keyboard_state( (void *)arg );
@@ -8399,7 +7960,7 @@ index 3265d7467c8b09e8f19fdb73da5f0f66b921b12e..1ae40e17c7bffbcd9c7dd51c0a6c69ba
      device->p_vkDestroySwapchainKHR( device->host.device, swapchain->obj.host.swapchain, NULL );
      instance->p_remove_object( instance, &swapchain->obj.obj );
  
-@@ -1970,6 +3288,12 @@ static VkResult win32u_vkAcquireNextImage2KHR( VkDevice client_device, const VkA
+@@ -2005,5 +3288,11 @@ static VkResult win32u_vkAcquireNextImage2KHR( VkDevice client_device, const VkA
      acquire_info_host.fence = fence ? fence->host.fence : 0;
      res = device->p_vkAcquireNextImage2KHR( device->host.device, &acquire_info_host, image_index );
  
@@ -8409,11 +7970,9 @@ index 3265d7467c8b09e8f19fdb73da5f0f66b921b12e..1ae40e17c7bffbcd9c7dd51c0a6c69ba
 +        return VK_SUBOPTIMAL_KHR;
 +    }
 +
-     if (!res && get_surface_rect( surface->hwnd, &client_rect, get_dpi_for_window( surface->hwnd ) ) &&
+     if (!res && get_surface_rect( surface->hwnd, &client_rect, FALSE ) &&
          !extents_equals( &swapchain->extents, &client_rect ))
-     {
-@@ -1996,6 +3320,12 @@ static VkResult win32u_vkAcquireNextImageKHR( VkDevice client_device, VkSwapchai
-                                               semaphore ? semaphore->host.semaphore : 0, fence ? fence->host.fence : 0,
+@@ -2032,4 +3320,10 @@ static VkResult win32u_vkAcquireNextImageKHR( VkDevice client_device, VkSwapc
                                                image_index );
  
 +    if (!res && swapchain->fshack_dpi != surface_get_fshack_dpi( surface ))
@@ -8422,9 +7981,8 @@ index 3265d7467c8b09e8f19fdb73da5f0f66b921b12e..1ae40e17c7bffbcd9c7dd51c0a6c69ba
 +        return VK_SUBOPTIMAL_KHR;
 +    }
 +
-     if (!res && get_surface_rect( surface->hwnd, &client_rect, get_dpi_for_window( surface->hwnd ) ) &&
+     if (!res && get_surface_rect( surface->hwnd, &client_rect, FALSE ) &&
          !extents_equals( &swapchain->extents, &client_rect ))
-     {
 @@ -2007,20 +3337,218 @@ static VkResult win32u_vkAcquireNextImageKHR( VkDevice client_device, VkSwapchai
      return res;
  }
@@ -9018,15 +8576,19 @@ index 3265d7467c8b09e8f19fdb73da5f0f66b921b12e..1ae40e17c7bffbcd9c7dd51c0a6c69ba
          free( semaphore );
          return res;
      }
-@@ -2555,7 +4267,7 @@ static VkResult win32u_vkCreateSemaphore( VkDevice client_device, const VkSemaph
+@@ -2587,10 +4267,11 @@ static VkResult win32u_vkCreateSemaphore( VkDevice client_device, const VkSema
+             desc.type = FD_OPAQUE;
+             break;
+         }
+         default:
+             FIXME( "Unsupported semaphore handle type %#x\n", type );
              break;
          }
  
--        semaphore->local = d3dkmt_create_sync( fd, nt_shared ? NULL : &semaphore->global );
-+        semaphore->local = d3dkmt_create_sync( fd, nt_shared ? NULL : &semaphore->global, &semaphore->info, sizeof(semaphore->info) );
+-        semaphore->local = d3dkmt_create_sync( fd, desc, nt_shared ? NULL : &semaphore->global );
++        semaphore->local = d3dkmt_create_sync( fd, desc, nt_shared ? NULL : &semaphore->global,
++                                               &semaphore->info, sizeof(semaphore->info) );
          close( fd );
- 
-         if (!semaphore->local) goto failed;
 @@ -2564,14 +4276,21 @@ static VkResult win32u_vkCreateSemaphore( VkDevice client_device, const VkSemaph
  
      vulkan_object_init( &semaphore->obj.obj, host_semaphore );
@@ -9080,24 +8642,21 @@ index 3265d7467c8b09e8f19fdb73da5f0f66b921b12e..1ae40e17c7bffbcd9c7dd51c0a6c69ba
      D3DKMT_HANDLE local, global = 0;
      VkResult res = VK_SUCCESS;
      HANDLE shared = NULL;
-@@ -2635,7 +4360,7 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,
-     {
+@@ -2674,4 +4360,5 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,
      case VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_WIN32_KMT_BIT:
          global = PtrToUlong( handle_info->handle );
--        if (!(local = d3dkmt_open_sync( global, NULL ))) return VK_ERROR_INVALID_EXTERNAL_HANDLE;
-+        if (!(local = d3dkmt_open_sync( global, NULL, &fence_info, sizeof(fence_info) ))) return VK_ERROR_INVALID_EXTERNAL_HANDLE;
+-        if (!(local = d3dkmt_open_sync( global, NULL, &desc ))) return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++        if (!(local = d3dkmt_open_sync( global, NULL, &desc, &fence_info,
++                                        sizeof(fence_info) ))) return VK_ERROR_INVALID_EXTERNAL_HANDLE;
          break;
-     case VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_WIN32_BIT:
-     case VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_D3D12_FENCE_BIT:
-@@ -2645,7 +4370,7 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,
+@@ -2684,6 +4370,6 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,
+         else if (!(shared = handle_info->handle) || NtDuplicateObject( NtCurrentProcess(), shared, NtCurrentProcess(), &shared,
                                                                         0, 0, DUPLICATE_SAME_ATTRIBUTES | DUPLICATE_SAME_ACCESS ))
              return VK_ERROR_INVALID_EXTERNAL_HANDLE;
  
--        if (!(local = d3dkmt_open_sync( 0, shared )))
-+        if (!(local = d3dkmt_open_sync( 0, shared, &fence_info, sizeof(fence_info) )))
+-        if (!(local = d3dkmt_open_sync( 0, shared, &desc )))
++        if (!(local = d3dkmt_open_sync( 0, shared, &desc, &fence_info, sizeof(fence_info) )))
          {
-             NtClose( shared );
-             return VK_ERROR_INVALID_EXTERNAL_HANDLE;
 @@ -2656,7 +4381,15 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,
          return VK_ERROR_INVALID_EXTERNAL_HANDLE;
      }
@@ -9115,11 +8674,11 @@ index 3265d7467c8b09e8f19fdb73da5f0f66b921b12e..1ae40e17c7bffbcd9c7dd51c0a6c69ba
      {
          /* Recreate semaphore to make sure it has timeline type. */
          VkSemaphoreTypeCreateInfo type_info =
-@@ -2684,7 +4417,27 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,
+@@ -2722,5 +4417,25 @@ static VkResult win32u_vkImportSemaphoreWin32HandleKHR( VkDevice client_device,
          }
      }
  
--    res = import_semaphore_from_d3dkmt_sync( device, local, semaphore->obj.host.semaphore );
+-    res = import_semaphore_from_d3dkmt_sync( device, local, semaphore->obj.host.semaphore, desc );
 +    if (!res)
 +    {
 +        fd_info.handleType = get_host_external_semaphore_type();
@@ -9142,35 +8701,32 @@ index 3265d7467c8b09e8f19fdb73da5f0f66b921b12e..1ae40e17c7bffbcd9c7dd51c0a6c69ba
 +    }
 +
      if (res || handle_info->flags & VK_SEMAPHORE_IMPORT_TEMPORARY_BIT)
-     {
-         /* FIXME: Should we still keep the temporary handles for vkGetSemaphoreWin32HandleKHR? */
-@@ -2806,7 +4559,7 @@ static VkResult win32u_vkCreateFence( VkDevice client_device, const VkFenceCreat
+@@ -2841,10 +4559,10 @@ static VkResult win32u_vkCreateFence( VkDevice client_device, const VkFenceCre
+             desc.type = FD_OPAQUE;
+             break;
+         }
+         default:
+             FIXME( "Unsupported fence handle type %#x\n", type );
              break;
          }
  
--        fence->local = d3dkmt_create_sync( fd, nt_shared ? NULL : &fence->global );
-+        fence->local = d3dkmt_create_sync( fd, nt_shared ? NULL : &fence->global, NULL, 0 );
+-        fence->local = d3dkmt_create_sync( fd, desc, nt_shared ? NULL : &fence->global );
++        fence->local = d3dkmt_create_sync( fd, desc, nt_shared ? NULL : &fence->global, NULL, 0 );
          close( fd );
- 
-         if (!fence->local) goto failed;
-@@ -2903,7 +4656,7 @@ static VkResult win32u_vkImportFenceWin32HandleKHR( VkDevice client_device, cons
-     {
+@@ -2948,4 +4656,4 @@ static VkResult win32u_vkImportFenceWin32HandleKHR( VkDevice client_device, co
      case VK_EXTERNAL_FENCE_HANDLE_TYPE_OPAQUE_WIN32_KMT_BIT:
          global = PtrToUlong( handle_info->handle );
--        if (!(local = d3dkmt_open_sync( global, NULL ))) return VK_ERROR_INVALID_EXTERNAL_HANDLE;
-+        if (!(local = d3dkmt_open_sync( global, NULL, NULL, 0 ))) return VK_ERROR_INVALID_EXTERNAL_HANDLE;
+-        if (!(local = d3dkmt_open_sync( global, NULL, &desc ))) return VK_ERROR_INVALID_EXTERNAL_HANDLE;
++        if (!(local = d3dkmt_open_sync( global, NULL, &desc, NULL, 0 ))) return VK_ERROR_INVALID_EXTERNAL_HANDLE;
          break;
-     case VK_EXTERNAL_FENCE_HANDLE_TYPE_OPAQUE_WIN32_BIT:
-         if (handle_info->name && !(shared = open_shared_semaphore_from_name( handle_info->name )))
-@@ -2912,7 +4665,7 @@ static VkResult win32u_vkImportFenceWin32HandleKHR( VkDevice client_device, cons
+@@ -2955,6 +4665,6 @@ static VkResult win32u_vkImportFenceWin32HandleKHR( VkDevice client_device, co
+         else if (!(shared = handle_info->handle) || NtDuplicateObject( NtCurrentProcess(), shared, NtCurrentProcess(), &shared,
                                                                         0, 0, DUPLICATE_SAME_ATTRIBUTES | DUPLICATE_SAME_ACCESS ))
              return VK_ERROR_INVALID_EXTERNAL_HANDLE;
  
--        if (!(local = d3dkmt_open_sync( 0, shared )))
-+        if (!(local = d3dkmt_open_sync( 0, shared, NULL, 0 )))
+-        if (!(local = d3dkmt_open_sync( 0, shared, &desc )))
++        if (!(local = d3dkmt_open_sync( 0, shared, &desc, NULL, 0 )))
          {
-             NtClose( shared );
-             return VK_ERROR_INVALID_EXTERNAL_HANDLE;
 @@ -3023,6 +4776,7 @@ static struct vulkan_funcs vulkan_funcs =
      .p_vkGetPhysicalDeviceSurfaceFormatsKHR = win32u_vkGetPhysicalDeviceSurfaceFormatsKHR,
      .p_vkGetPhysicalDeviceWin32PresentationSupportKHR = win32u_vkGetPhysicalDeviceWin32PresentationSupportKHR,
@@ -9331,14 +8887,15 @@ index 16493b600a2fcdbc6b0fcbf4e502aabad170dc59..0adb7a21c68a0490814eae2d05a2cbcf
  extern BOOL use_default_gamma_ramp(void);
  extern BOOL get_float_gamma_ramp( float *ramp, LONG *serial );
  extern BOOL get_global_gamma_ramp( void *data );
-@@ -233,8 +239,8 @@ extern D3DKMT_HANDLE d3dkmt_create_resource( int fd, D3DKMT_HANDLE *global );
- extern D3DKMT_HANDLE d3dkmt_open_resource( D3DKMT_HANDLE global, HANDLE shared, D3DKMT_HANDLE *mutex_local, D3DKMT_HANDLE *sync_local );
+@@ -236,7 +241,9 @@ extern NTSTATUS d3dkmt_destroy_resource( D3DKMT_HANDLE local );
  extern NTSTATUS d3dkmt_destroy_resource( D3DKMT_HANDLE local );
  
--extern D3DKMT_HANDLE d3dkmt_create_sync( int fd, D3DKMT_HANDLE *global );
--extern D3DKMT_HANDLE d3dkmt_open_sync( D3DKMT_HANDLE global, HANDLE shared );
-+extern D3DKMT_HANDLE d3dkmt_create_sync( int fd, D3DKMT_HANDLE *global, const void *runtime, UINT runtime_size );
-+extern D3DKMT_HANDLE d3dkmt_open_sync( D3DKMT_HANDLE global, HANDLE shared, void *runtime, UINT runtime_size );
+-extern D3DKMT_HANDLE d3dkmt_create_sync( int fd, struct fd_desc fd_desc, D3DKMT_HANDLE *global );
+-extern D3DKMT_HANDLE d3dkmt_open_sync( D3DKMT_HANDLE global, HANDLE shared, struct fd_desc *fd_desc );
++extern D3DKMT_HANDLE d3dkmt_create_sync( int fd, struct fd_desc fd_desc, D3DKMT_HANDLE *global,
++                                         const void *runtime, UINT runtime_size );
++extern D3DKMT_HANDLE d3dkmt_open_sync( D3DKMT_HANDLE global, HANDLE shared, struct fd_desc *fd_desc,
++                                       void *runtime, UINT runtime_size );
  extern NTSTATUS d3dkmt_destroy_sync( D3DKMT_HANDLE local );
  
  extern NTSTATUS d3dkmt_swapchain_create( HWND toplevel, HWND hwnd, SIZE size, D3DKMT_HANDLE resources[3],
@@ -9438,15 +8995,14 @@ index 4f0610c2d6abac9190eb9b9f837dab60ff38dc7b..8593473dc3c62348177f147eee8bb413
  static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOOL create_layered,
                                                    struct window_rects *rects, RECT *surface_rect )
  {
-@@ -2231,6 +2269,7 @@ static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOO
+@@ -2243,5 +2243,6 @@ static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOO
      struct window_rects monitor_rects;
-     struct ratio raw_dpi;
+     struct ratio scale;
      UINT style, ex_style;
 +    DWORD layered_flags;
      RECT dummy;
      HRGN shape;
- 
-@@ -2271,7 +2310,13 @@ static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOO
+@@ -2284,7 +2284,13 @@ static struct window_surface *get_window_surface( HWND hwnd, UINT swp_flags, BOO
      if (IsRectEmpty( surface_rect )) needs_surface = FALSE;
      else if (create_layered || is_layered) needs_surface = TRUE;
  
@@ -9458,18 +9014,9 @@ index 4f0610c2d6abac9190eb9b9f837dab60ff38dc7b..8593473dc3c62348177f147eee8bb413
 +        new_surface = NULL;
 +    }
 +    else if (needs_surface)
-         create_window_surface( hwnd, create_layered, surface_rect, raw_dpi, &new_surface );
+         create_window_surface( hwnd, create_layered, surface_rect, scale, &new_surface );
      else if (new_surface && new_surface != &dummy_surface)
      {
-@@ -2379,7 +2424,7 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
-         }
-         if (new_surface) req->paint_flags |= SET_WINPOS_PAINT_SURFACE;
-         if (is_layered) req->paint_flags |= SET_WINPOS_LAYERED_WINDOW;
--        if (win->clip_clients) req->paint_flags |= SET_WINPOS_PIXEL_FORMAT;
-+        else if (win->clip_clients) req->paint_flags |= SET_WINPOS_PIXEL_FORMAT;
- 
-         if ((ret = !wine_server_call( req )))
-         {
 @@ -2760,6 +2805,11 @@ BOOL WINAPI NtUserUpdateLayeredWindow( HWND hwnd, HDC hdc_dst, const POINT *pts_
      TRACE( "window %p new_rects %s\n", hwnd, debugstr_window_rects( &new_rects ) );
  
@@ -9520,15 +9067,6 @@ index 4f0610c2d6abac9190eb9b9f837dab60ff38dc7b..8593473dc3c62348177f147eee8bb413
      switch(cmd)
      {
      case SW_HIDE:
-@@ -5308,7 +5376,7 @@ BOOL WINAPI NtUserFlashWindowEx( FLASHWINFO *info )
-         release_win_ptr( win );
- 
-         if (!info->dwFlags || info->dwFlags & FLASHW_CAPTION)
--            send_message( hwnd, WM_NCACTIVATE, wparam, 0 );
-+            send_notify_message( hwnd, WM_NCACTIVATE, wparam, 0, 0 );
- 
-         user_driver->pFlashWindowEx( info );
-         return wparam;
 @@ -5900,6 +5968,57 @@ static void map_dpi_create_struct( CREATESTRUCTW *cs, struct ratio dpi_to )
      cs->cy = rect.bottom - rect.top;
  }
@@ -9617,6 +9155,7 @@ index 4f0610c2d6abac9190eb9b9f837dab60ff38dc7b..8593473dc3c62348177f147eee8bb413
      }
  
      if (cx < 0) cx = 0;
+
 diff --git a/dlls/win32u/winstation.c b/dlls/win32u/winstation.c
 index 3c55a80c5e1b18de126c67003355ff534797e928..8c63c86234019d969f6f4142ca1d129d42c51ac1 100644
 --- a/dlls/win32u/winstation.c
@@ -48943,15 +48482,6 @@ index 884814b355792c2095cc4bf3a624ae38ce58bb0e..09ad9fffba05c8ddeb3104bde78eca5c
  
      TRACE( "win %p (%lx) %d,%d %dx%d\n",
             hwnd, event->window, event->x, event->y, event->width, event->height );
-@@ -852,6 +1101,8 @@ static BOOL X11DRV_Expose( HWND hwnd, XEvent *xev )
- 
-     if (!(data = get_win_data( hwnd ))) return FALSE;
- 
-+    clear_emulated_fullscreen_padding( data );
-+
-     rect.left   = pos.x;
-     rect.top    = pos.y;
-     rect.right  = pos.x + event->width;
 @@ -1149,6 +1400,17 @@ static void handle_net_wm_state_notify( HWND hwnd, XPropertyEvent *event )
      NtUserPostMessage( hwnd, WM_WINE_WINDOW_STATE_CHANGED, 0, 0 );
  }
@@ -49025,13 +48555,12 @@ index 114ab39b99a6527816fece156c5d710ca286cc2f..2c554248eee517e77cfd93971bfe8c73
  /***********************************************************************
   *           X11DRV_SetDeviceClipping
   */
--void X11DRV_SetDeviceClipping( PHYSDEV dev, HRGN rgn )
-+void X11DRV_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rgn )
+ void X11DRV_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rgn )
  {
      X11DRV_PDEVICE *physDev = get_x11drv_dev( dev );
  
--    physDev->region = rgn;
--    update_x11_clipping( physDev, rgn );
+-    physDev->region = monitor_rgn;
+-    update_x11_clipping( physDev, monitor_rgn );
 +    if (physDev->region) NtGdiDeleteObjectApp( physDev->region );
 +    physDev->region = clone_gdi_region( monitor_rgn );
 +    update_x11_clipping( physDev, physDev->region );
@@ -50084,7 +49613,8 @@ index d7df0a8519901736d8f910ce7155a64463bb65ed..63b36379c8181d8b8167a202e9493518
              data->pending_state.net_wm_state ^= (1 << i);
              data->net_wm_state_serial = NextRequest( data->display );
              TRACE( "window %p/%lx, requesting _NET_WM_STATE %#x serial %lu\n", data->hwnd, data->whole_window,
-@@ -1400,12 +1527,23 @@ static void window_set_net_wm_state( struct x11drv_win_data *data, UINT new_stat
+@@ -1392,5 +1392,14 @@ static void window_set_net_wm_state( struct x11drv_win_data *data, UINT new_stat
+             XSendEvent( data->display, DefaultRootWindow( data->display ), False,
                          SubstructureRedirectMask | SubstructureNotifyMask, &xev );
          }
      }
@@ -50098,7 +49628,7 @@ index d7df0a8519901736d8f910ce7155a64463bb65ed..63b36379c8181d8b8167a202e9493518
 +    XChangeProperty( data->display, data->whole_window, x11drv_atom(_NET_WM_BYPASS_COMPOSITOR), XA_CARDINAL,
 +                     32, PropModeReplace, (unsigned char *)&net_wm_bypass_compositor, 1 );
  }
- 
+@@ -1427,7 +1427,9 @@ static void window_set_config( struct x11drv_win_data *data, RECT rect, BOOL abo
  static void window_set_config( struct x11drv_win_data *data, RECT rect, BOOL above )
  {
 +    static const UINT fullscreen_mask = (1 << NET_WM_STATE_MAXIMIZED) | (1 << NET_WM_STATE_FULLSCREEN);
@@ -50151,16 +49681,15 @@ index d7df0a8519901736d8f910ce7155a64463bb65ed..63b36379c8181d8b8167a202e9493518
      {
          changes.stack_mode = Above;
          mask |= CWStackMode;
-@@ -1468,6 +1632,9 @@ static void window_set_config( struct x11drv_win_data *data, RECT rect, BOOL abo
-     TRACE( "window %p/%lx, requesting config %s mask %#x above %u, serial %lu\n", data->hwnd, data->whole_window,
+@@ -1491,5 +1491,8 @@ static void window_set_config( struct x11drv_win_data *data, RECT rect, BOOL abo
             wine_dbgstr_rect(new_rect), mask, above, data->configure_serial );
      XReconfigureWMWindow( data->display, data->whole_window, data->vis.screen, mask, &changes );
 +    if (mask & (CWWidth | CWHeight)) clear_emulated_fullscreen_padding( data );
 +
 +    if (net_wm_state != -1) window_set_net_wm_state( data, net_wm_state );
- }
  
- /***********************************************************************
+     if (mask & (CWWidth | CWHeight)) window_clear_padding( data );
+ }
 @@ -1498,7 +1665,17 @@ static void update_net_wm_states( struct x11drv_win_data *data )
          new_state |= (1 << NET_WM_STATE_MAXIMIZED);
  
@@ -50596,27 +50125,6 @@ index d7df0a8519901736d8f910ce7155a64463bb65ed..63b36379c8181d8b8167a202e9493518
          /* create the cursor clipping window */
          attr.override_redirect = TRUE;
          attr.event_mask = StructureNotifyMask | FocusChangeMask;
-@@ -3036,6 +3421,7 @@ void X11DRV_GetDC( HDC hdc, HWND hwnd, HWND top, const RECT *win_rect,
- {
-     struct x11drv_escape_set_drawable escape;
-     struct x11drv_win_data *data;
-+    int emulated_mode_offset;
- 
-     escape.code = X11DRV_SET_DRAWABLE;
-     escape.mode = IncludeInferiors;
-@@ -3050,6 +3436,12 @@ void X11DRV_GetDC( HDC hdc, HWND hwnd, HWND top, const RECT *win_rect,
-     {
-         escape.drawable = data->whole_window;
-         escape.visual = data->vis;
-+
-+        if ((emulated_mode_offset = data->rects.window.left - data->rects.visible.left) > 0)
-+            OffsetRect( &escape.dc_rect, emulated_mode_offset, 0 );
-+        if ((emulated_mode_offset = data->rects.window.top - data->rects.visible.top) > 0)
-+            OffsetRect( &escape.dc_rect, 0, emulated_mode_offset );
-+
-         /* special case: when repainting the root window, clip out top-level windows */
-         if (top == hwnd && data->whole_window == root_window) escape.mode = ClipByChildren;
-         release_win_data( data );
 @@ -3247,6 +3639,22 @@ BOOL X11DRV_GetWindowStyleMasks( HWND hwnd, UINT style, UINT ex_style, UINT *sty
      return TRUE;
  }
@@ -50774,15 +50282,6 @@ diff --git a/dlls/winex11.drv/x11drv.h b/dlls/winex11.drv/x11drv.h
 index 22462df6051aee8f0bfc58ad85c9fb9b0c8f8c91..e93e8d829b8837e6d1247acbf7600d7a9bc8e8b4 100644
 --- a/dlls/winex11.drv/x11drv.h
 +++ b/dlls/winex11.drv/x11drv.h
-@@ -195,7 +195,7 @@ extern HBRUSH X11DRV_SelectBrush( PHYSDEV dev, HBRUSH hbrush, const struct brush
- extern HPEN X11DRV_SelectPen( PHYSDEV dev, HPEN hpen, const struct brush_pattern *pattern );
- extern COLORREF X11DRV_SetDCBrushColor( PHYSDEV dev, COLORREF crColor );
- extern COLORREF X11DRV_SetDCPenColor( PHYSDEV dev, COLORREF crColor );
--extern void X11DRV_SetDeviceClipping( PHYSDEV dev, HRGN rgn );
-+extern void X11DRV_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rgn );
- extern UINT X11DRV_SetDeviceGammaRamp( PHYSDEV dev, LPVOID ramp );
- extern COLORREF X11DRV_SetPixel( PHYSDEV dev, INT x, INT y, COLORREF color );
- extern BOOL X11DRV_StretchBlt( PHYSDEV dst_dev, struct bitblt_coords *dst,
 @@ -216,7 +216,6 @@ extern BOOL X11DRV_SetIMECompositionRect( HWND hwnd, RECT rect );
  extern void X11DRV_DestroyCursorIcon( HCURSOR handle );
  extern void X11DRV_SetCursor( HWND hwnd, HCURSOR handle );
@@ -50937,7 +50436,8 @@ index 22462df6051aee8f0bfc58ad85c9fb9b0c8f8c91..e93e8d829b8837e6d1247acbf7600d7a
  extern void window_wm_hints_notify( struct x11drv_win_data *data, unsigned long serial, const XWMHints *hints );
  extern void window_mwm_hints_notify( struct x11drv_win_data *data, unsigned long serial, const MwmHints *hints );
  extern void window_wm_normal_hints_notify( struct x11drv_win_data *data, unsigned long serial, const XSizeHints *hints );
-@@ -737,10 +762,12 @@ extern void net_active_window_notify( unsigned long serial, Window window, Time
+@@ -736,12 +761,14 @@ extern void net_active_window_notify( unsigned long serial, Window window, Time
+ extern void net_active_window_notify( unsigned long serial, Window window, Time time );
  extern void net_active_window_init( struct x11drv_thread_data *data );
  extern void net_supported_init( struct x11drv_thread_data *data );
  extern BOOL is_net_supported( Atom atom );
@@ -50945,6 +50445,7 @@ index 22462df6051aee8f0bfc58ad85c9fb9b0c8f8c91..e93e8d829b8837e6d1247acbf7600d7a
  
  extern Window init_clip_window(void);
  extern void window_set_user_time( struct x11drv_win_data *data, Time time, BOOL init );
+ extern void window_clear_padding( struct x11drv_win_data *data );
  extern UINT get_window_net_wm_state( Display *display, Window window );
 +extern void get_window_monitors( Display *display, Window window, long *indices );
  extern void make_window_embedded( struct x11drv_win_data *data );
@@ -50973,15 +50474,6 @@ index 22462df6051aee8f0bfc58ad85c9fb9b0c8f8c91..e93e8d829b8837e6d1247acbf7600d7a
  
  /* Use a distinct type for the settings id, to avoid mixups other types of ids */
  typedef struct { ULONG_PTR id; } x11drv_settings_id;
-@@ -950,7 +982,7 @@ static inline BOOL is_window_rect_mapped( const RECT *rect )
- 
- static inline BOOL lp_to_dp( HDC hdc, POINT *points, INT count )
- {
--    return NtGdiTransformPoints( hdc, points, points, count, NtGdiLPtoDP );
-+    return NtGdiTransformPoints( hdc, points, points, count, NtGdiLPtoDPRaw );
- }
- 
- static inline UINT get_palette_entries( HPALETTE palette, UINT start, UINT count, PALETTEENTRY *entries )
 @@ -958,6 +990,17 @@ static inline UINT get_palette_entries( HPALETTE palette, UINT start, UINT count
      return NtGdiDoPalette( palette, start, count, entries, NtGdiGetPaletteEntries, TRUE );
  }
@@ -51012,10 +50504,10 @@ index b14d4d1af6a14769ae4f8dccfc49f3085e4aea6c..cbf1a0dfea933abd64931c0a0fb6582d
  #include "wine/server.h"
  #include "wine/debug.h"
  #include "wine/list.h"
-@@ -68,6 +69,7 @@ BOOL usexvidmode = TRUE;
+@@ -67,6 +67,7 @@ BOOL usexvidmode = TRUE;
+ BOOL usexvidmode = TRUE;
  BOOL usexrandr = TRUE;
  BOOL usexcomposite = TRUE;
- BOOL use_egl = TRUE;
 +BOOL use_xfixes = FALSE;
  BOOL use_take_focus = TRUE;
  BOOL use_primary_selection = FALSE;
@@ -51527,19 +51019,17 @@ index dd3f596cac336f64d6d76a98f176e5e42c35794b..5adbdc958ccff9bcea27d79c421b5c66
  /***********************************************************************
   *           xrenderdrv_SetDeviceClipping
   */
--static void xrenderdrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn )
-+static void xrenderdrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rgn )
+ static void xrenderdrv_SetDeviceClipping( PHYSDEV dev, HRGN rgn, HRGN monitor_rgn )
  {
      struct xrender_physdev *physdev = get_xrender_dev( dev );
  
--    physdev->region = rgn;
+-    physdev->region = monitor_rgn;
 +    if (physdev->region) NtGdiDeleteObjectApp( physdev->region );
 +    physdev->region = clone_gdi_region( monitor_rgn );
      physdev->update_clip = TRUE;
  
      dev = GET_NEXT_PHYSDEV( dev, pSetDeviceClipping );
--    dev->funcs->pSetDeviceClipping( dev, rgn );
-+    dev->funcs->pSetDeviceClipping( dev, rgn, monitor_rgn );
+     dev->funcs->pSetDeviceClipping( dev, rgn, monitor_rgn );
  }
  
  

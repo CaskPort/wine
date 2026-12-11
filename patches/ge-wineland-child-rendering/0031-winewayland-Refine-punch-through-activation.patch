@@ -697,9 +697,9 @@ diff --git a/server/window.c b/server/window.c
 index 4106894cd4145e3819e682ba14e87db2b79a13b2..b4f0627bc7b35b84e89632f7a7e5eeb30686b7e4 100644
 --- a/server/window.c
 +++ b/server/window.c
-@@ -471,8 +471,7 @@ static int set_parent_window( struct window *win, struct window *parent )
-         }
-         SHARED_WRITE_END;
+@@ -542,7 +542,6 @@ static int set_parent_window( struct window *win, struct window *parent )
+         if (is_desktop_window( parent )) set_window_monitor_dpi( win );
+         else sync_parent_monitor_dpi( win );
  
 -        if (window_has_punch_through_content( win ))
 -            update_clip_client_flags( win );

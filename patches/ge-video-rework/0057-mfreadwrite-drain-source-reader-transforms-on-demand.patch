@@ -107,30 +107,6 @@ index f7fdea70..eee5bbe9 100644
                  if ((ptr = list_head(&reader->streams[i].transforms)))
                  {
                      struct transform_entry *entry = LIST_ENTRY(ptr, struct transform_entry, entry);
-@@ -1148,7 +1164,7 @@ HRESULT update_media_type(IMFMediaType *dst_type, IMFMediaType *src_type, BOOL a
- }
- 
- static HRESULT source_reader_pull_transform_samples(struct source_reader *reader, struct media_stream *stream,
--        struct transform_entry *entry);
-+        struct transform_entry *entry, BOOL draining);
- static inline BOOL source_reader_is_nonfatal_transform_status(HRESULT hr)
- {
-     return hr == MF_E_TRANSFORM_NEED_MORE_INPUT || hr == MF_E_END_OF_STREAM;
-@@ -1207,12 +1223,12 @@ static HRESULT source_reader_push_transform_samples(struct source_reader *reader
- 
-     do
-     {
--        if (FAILED(hr = source_reader_pull_transform_samples(reader, stream, entry))
-+        if (FAILED(hr = source_reader_pull_transform_samples(reader, stream, entry, FALSE))
-                 && !source_reader_is_nonfatal_transform_status(hr))
-             return hr;
-         if (SUCCEEDED(hr = IMFTransform_ProcessInput(entry->transform, 0, sample, 0)))
-         {
--            hr = source_reader_pull_transform_samples(reader, stream, entry);
-+            hr = source_reader_pull_transform_samples(reader, stream, entry, FALSE);
-             return hr == MF_E_TRANSFORM_NEED_MORE_INPUT ? S_OK : hr;
-         }
-     }
 @@ -1221,6 +1237,36 @@ static HRESULT source_reader_push_transform_samples(struct source_reader *reader
      return hr;
  }
@@ -168,15 +144,6 @@ index f7fdea70..eee5bbe9 100644
  /* update the transform output type while keeping subtype which matches the desired type */
  static HRESULT set_matching_transform_output_type(IMFTransform *transform, IMFMediaType *old_output_type)
  {
-@@ -1328,7 +1374,7 @@ static void transform_entry_initialize_attributes(struct source_reader *reader,
- }
- 
- static HRESULT source_reader_pull_transform_samples(struct source_reader *reader, struct media_stream *stream,
--        struct transform_entry *entry)
-+        struct transform_entry *entry, BOOL draining)
- {
-     MFT_OUTPUT_STREAM_INFO stream_info = {0};
-     struct transform_entry *next = NULL;
 @@ -1349,6 +1395,9 @@ static HRESULT source_reader_pull_transform_samples(struct source_reader *reader
          return hr;
      stream_info.cbSize = max(stream_info.cbSize, entry->min_buffer_size);
@@ -224,7 +191,7 @@ index f7fdea70..eee5bbe9 100644
                  && (!source_reader_stream_is_audio(stream) || !stream->unthrottled_audio_output))
              break;
      }
-@@ -1407,25 +1477,154 @@ static HRESULT source_reader_pull_transform_samples(struct source_reader *reader
+@@ -1430,23 +1444,154 @@ static HRESULT source_reader_pull_transform_samples(struct source_reader *reader
      return hr;
  }
  
@@ -301,18 +268,17 @@ index f7fdea70..eee5bbe9 100644
  
 -    if ((ptr = list_next(&stream->transforms, &entry->entry)))
 -        next = LIST_ENTRY(ptr, struct transform_entry, entry);
+
 +    stream->flags &= ~(STREAM_FLAG_SAMPLE_REQUESTED | STREAM_FLAG_EOS_REPORTED);
 +    stream->state = STREAM_STATE_DRAINING;
 +    stream->draining_transform = NULL;
 +    source_reader_clear_drain_sample(stream);
- 
--    if (FAILED(hr = IMFTransform_ProcessMessage(entry->transform, MFT_MESSAGE_COMMAND_DRAIN, 0)))
--        WARN("Failed to drain transform %p, hr %#lx\n", entry->transform, hr);
 -    /* MF_E_SAMPLEALLOCATOR_EMPTY can occur here if many samples are drained
 -     * from a transform, but it's not an issue if a later call succeeds. */
--    if (FAILED(hr = source_reader_pull_transform_samples(reader, stream, entry))
+-    if (FAILED(hr = source_reader_pull_transform_samples(reader, stream, entry, TRUE))
 -            && !source_reader_is_nonfatal_transform_status(hr))
 -        WARN("Failed to pull pending samples, hr %#lx.\n", hr);
+
 +    if (!(ptr = list_head(&stream->transforms)))
 +        return source_reader_finish_stream_drain(reader, stream);
 +
@@ -375,7 +341,6 @@ index f7fdea70..eee5bbe9 100644
 +                }
 +                continue;
 +            }
- 
 -    return next ? source_reader_drain_transform_samples(reader, stream, next) : S_OK;
 +            hr = source_reader_finish_stream_drain(reader, stream);
 +            break;
@@ -392,21 +357,33 @@ index f7fdea70..eee5bbe9 100644
  }
  
  static HRESULT source_reader_flush_transform_samples(struct source_reader *reader, struct media_stream *stream,
-@@ -1561,22 +1760,10 @@ static HRESULT source_reader_media_stream_state_handler(struct source_reader *re
+@@ -1580,33 +1727,9 @@ static HRESULT source_reader_media_stream_state_handler(struct source_reader *reader
              switch (event_type)
              {
                  case MEEndOfStream:
 -                    stream->state = STREAM_STATE_EOS;
 -                    stream->flags &= ~(STREAM_FLAG_SAMPLE_REQUESTED | STREAM_FLAG_EOS_REPORTED);
 -
+-                    /* The request which triggered MEEndOfStream is now dangling. If transforms are present,
+-                     * complete the dangling request by draining a sample. Subsequent samples will be drained
+-                     * in the sample read handler. If draining errors out here (the error is never NEED_INPUT),
+-                     * we rely on the app continuing after the error response if it makes sense to do so. For
+-                     * example, after a sample allocation failure, requests will succeed once the app has
+-                     * released enough samples. Failure should be very rare. */
 -                    if ((ptr = list_head(&stream->transforms)))
 -                    {
 -                        struct transform_entry *entry = LIST_ENTRY(ptr, struct transform_entry, entry);
 -                        if (FAILED(hr = source_reader_drain_transform_samples(reader, stream, entry)))
+-                        {
 -                            WARN("Failed to drain pending samples, hr %#lx.\n", hr);
+-                            if (stream->requests)
+-                                source_reader_queue_response(reader, stream, hr, 0, 0, NULL);
+-                        }
+-                        /* Wake the synchronous reader loop to break on EOS in case nothing was drained. */
+-                        if (!reader->async_callback)
+-                            WakeAllConditionVariable(&reader->sample_event);
 -                    }
--
--                    while (stream->requests)
+-                    else while (stream->requests)
 -                        source_reader_queue_response(reader, stream, S_OK, MF_SOURCE_READERF_ENDOFSTREAM, 0, NULL);
 -
 +                    hr = source_reader_end_stream(reader, stream);
@@ -416,7 +393,17 @@ index f7fdea70..eee5bbe9 100644
 +                    source_reader_cancel_stream_drain(stream, STREAM_STATE_READY);
                      stream->flags &= ~(STREAM_FLAG_SAMPLE_REQUESTED | STREAM_FLAG_EOS_REPORTED | STREAM_FLAG_STOPPED);
                      source_reader_reset_stream_timing(stream);
- 
+@@ -2187,9 +2355,9 @@ static BOOL source_reader_get_read_result(struct source_reader *reader,
+     if (!(response = media_stream_pop_response(reader, stream)) && stream->state == STREAM_STATE_EOS
+             && (ptr = list_head(&stream->transforms)))
+     {
+         struct transform_entry *entry = LIST_ENTRY(ptr, struct transform_entry, entry);
+
+         /* Try to drain a sample at EOS if transforms are present. Draining one at a time prevents
+          * exhaustion of the allocator in some cases. This call never returns NEED_INPUT. */
+-        hr = source_reader_drain_transform_samples(reader, stream, entry);
++        hr = source_reader_begin_stream_drain(reader, stream);
+     }
 @@ -1590,7 +1777,7 @@ static HRESULT source_reader_media_stream_state_handler(struct source_reader *re
                      }
                      break;
@@ -466,28 +453,6 @@ index f7fdea70..eee5bbe9 100644
              continue;
          if (stream->flags & STREAM_FLAG_EOS_REPORTED)
              continue;
-@@ -2150,7 +2336,6 @@ static BOOL source_reader_get_read_result(struct source_reader *reader, struct m
- {
-     struct stream_response *response = NULL;
-     BOOL request_sample = FALSE;
--    struct list *ptr;
- 
-     while ((response = media_stream_pop_response(reader, stream)))
-     {
-@@ -2162,13 +2347,6 @@ static BOOL source_reader_get_read_result(struct source_reader *reader, struct m
-         if (*sample)
-         {
-             IMFSample_AddRef(*sample);
--            if (stream->state == STREAM_STATE_EOS && (ptr = list_head(&stream->transforms)))
--            {
--                struct transform_entry *entry = LIST_ENTRY(ptr, struct transform_entry, entry);
--                /* Try to drain another sample in case the decoder emits many while draining.
--                 * Draining one at a time prevents exhaustion of the allocator in some cases. */
--                source_reader_drain_transform_samples(reader, stream, entry);
--            }
-         }
-         if (*sample)
-         {
 @@ -2305,9 +2483,6 @@ static HRESULT source_reader_get_next_selected_stream(struct source_reader *read
  
  static HRESULT source_reader_request_selected_stream_samples(struct source_reader *reader)

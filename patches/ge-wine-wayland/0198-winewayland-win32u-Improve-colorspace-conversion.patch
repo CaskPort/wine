@@ -20,13 +20,12 @@ diff --git a/dlls/win32u/vulkan.c b/dlls/win32u/vulkan.c
 index ecc1524..acb5530 100644
 --- a/dlls/win32u/vulkan.c
 +++ b/dlls/win32u/vulkan.c
-@@ -3626,6 +3626,8 @@ static VkResult win32u_vkCreateSwapchainKHR( VkDevice client_device, const VkSwa
+@@ -3663,5 +3663,7 @@ static VkResult win32u_vkCreateSwapchainKHR( VkDevice client_device, const VkSwa
      VkSwapchainCreateInfoKHR create_info_host = *create_info;
      VkSurfaceCapabilitiesKHR capabilities;
      VkSwapchainKHR host_swapchain;
 +    uint32_t format_count = 0;
 +    VkSurfaceFormatKHR *formats;
-     struct ratio raw_dpi;
      RECT client_rect;
      VkResult res;
 @@ -3645,6 +3647,7 @@ static VkResult win32u_vkCreateSwapchainKHR( VkDevice client_device, const VkSwa
