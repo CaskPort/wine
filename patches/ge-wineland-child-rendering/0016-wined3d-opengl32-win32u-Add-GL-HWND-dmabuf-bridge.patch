@@ -4069,9 +4069,9 @@ index 8f105f55923..8352bb298f2 100644
      list_init( &win->children );
      list_init( &win->unlinked );
 @@ -1292,12 +1298,29 @@ static void hwnd_dmabuf_frame_info_from_window( struct window *host, struct wind
-     info->style = win->style;
-     info->ex_style = win->ex_style;
-     info->dpi = get_window_dpi( win ).num;
+     info->style = win->shared->info.style.ws;
+     info->ex_style = win->shared->info.style.ex;
+     info->dpi = get_window_dpi( win );
 +    info->opened = win->dmabuf_producer_count != 0;
  }
  

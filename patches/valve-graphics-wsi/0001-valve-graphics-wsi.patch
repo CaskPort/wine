@@ -5474,7 +5474,7 @@ index de1a484178916421df136891cbaf5c402a647645..13c0841356ae62618afb6e82e6cea510
 +            if (input->mi.dwFlags & MOUSEEVENTF_ABSOLUTE && flags & SEND_HWMSG_NO_RAW)
 +            {
 +                RECT r = { input->mi.dx, input->mi.dy, input->mi.dx, input->mi.dy };
-+                struct ratio dpi = get_thread_dpi();
++                UINT dpi = get_thread_dpi();
 +
 +                r = map_rect_raw_to_virt( r, dpi );
 +                r = map_rect_virt_to_raw( r, dpi );
@@ -6236,12 +6236,12 @@ index c57add4567466ac07bd7e00d871fc43df24e2ba4..4ede0dee34bdaaa7f237e243ad339c6b
      LIST_FOR_EACH_ENTRY(monitor, &monitors, struct monitor, entry)
      {
          RECT intersect, monitor_rect;
-+        struct ratio raw_dpi, x, y;
-+        UINT density;
++        struct ratio scale_x, scale_y;
++        UINT raw, density;
  
          if (!is_monitor_active( monitor ) || monitor->is_clone) continue;
-+        raw_dpi = monitor_get_dpi( monitor, MDT_RAW_DPI, &x, &y );
-+        density = (UINT64)raw_dpi.num * raw_dpi.num / raw_dpi.den / raw_dpi.den / 96 / 96;
++        raw = monitor_get_dpi( monitor, &scale_x, &scale_y );
++        density = (UINT64)raw * raw / 96 / 96;
  
          monitor_rect = monitor_get_rect( monitor, dpi, type );
          if (intersect_rect( &intersect, &monitor_rect, &rect ))

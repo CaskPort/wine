@@ -1762,9 +1762,9 @@ index 1f092f6d478..3dfae38a704 100644
      win->window_rect = win->visible_rect = win->surface_rect = win->client_rect = empty_rect;
      list_init( &win->children );
 @@ -1312,7 +1312,8 @@ static void hwnd_dmabuf_frame_info_from_window( struct window *host, struct wind
-     info->style = win->style;
-     info->ex_style = win->ex_style;
-     info->dpi = get_window_dpi( win ).num;
+     info->style = win->shared->info.style.ws;
+     info->ex_style = win->shared->info.style.ex;
+     info->dpi = get_window_dpi( win );
 -    info->opened = win->dmabuf_producer_count != 0;
 +    if (win->dmabuf_producer_count) info->opened |= HWND_DMABUF_FRAME_OPENED;
 +    if (win->gdi_overlay_producer_count) info->opened |= HWND_DMABUF_FRAME_GDI_OVERLAY;

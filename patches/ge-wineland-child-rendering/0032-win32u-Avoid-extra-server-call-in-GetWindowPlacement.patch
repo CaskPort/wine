@@ -122,7 +122,7 @@ index b4f0627bc7b..e069fc9db0e 100644
      reply->window  = win->window_rect;
      reply->client  = win->client_rect;
      reply->visible  = win->visible_rect;
-+    reply->style   = win->style;
++    reply->style   = win->shared->info.style.ws;
  
      switch (req->relative)
      {

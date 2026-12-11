@@ -5775,9 +5775,9 @@ index 1415c96de1f..8f105f55923 100644
 +    hwnd_dmabuf_host_client_origin( host, &host_x, &host_y );
 +    offset_rect( &info->window, -host_x, -host_y );
 +    offset_rect( &info->client, -host_x, -host_y );
-+    info->style = win->style;
-+    info->ex_style = win->ex_style;
-+    info->dpi = get_window_dpi( win ).num;
++    info->style = win->shared->info.style.ws;
++    info->ex_style = win->shared->info.style.ex;
++    info->dpi = get_window_dpi( win );
 +}
 +
 +/* A window is a composited dmabuf child when it owns a frame socket. */
