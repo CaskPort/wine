@@ -405,7 +405,7 @@ jobs:
         run: |
           set -euo pipefail
           cd /tmp/wr
-          FLAGS="--prefix=$RUNNER_TEMP/weston-iso -Dbackend-drm=false -Dbackend-x11=false -Dbackend-wayland=false -Dbackend-vnc=false -Dbackend-pipewire=false -Dbackend-rdp=false -Dxwayland=false -Dshell-desktop=false -Dshell-fullscreen=false -Dshell-ivi=false -Dshell-kiosk=true -Dremoting=false -Dpipewire=false -Dsimple-clients= -Ddemo-clients=false -Dscreenshare=false -Dcolor-management-lcms=false -Dsystemd=false -Drenderer-gl=false -Dbackend-drm-screencast-vaapi=false"
+          FLAGS="--prefix=$RUNNER_TEMP/weston-iso -Dbackend-drm=false -Dbackend-x11=false -Dbackend-wayland=false -Dbackend-vnc=false -Dbackend-pipewire=false -Dbackend-rdp=false -Dxwayland=false -Dshell-desktop=false -Dshell-fullscreen=false -Dshell-ivi=false -Dshell-kiosk=true -Dremoting=false -Dpipewire=false -Dsimple-clients= -Ddemo-clients=false -Dscreenshare=false -Dcolor-management-lcms=false -Dsystemd=false -Drenderer-gl=false -Dbackend-drm-screencast-vaapi=false -Dbackend-default=headless"
           # NOTE: meson setup needs an explicit source dir (cwd has no meson.build).
           for _ in 1 2 3 4 5 6; do
             if meson setup $FLAGS build "$WESTON_SRC" 2>setup-err.log; then break; fi
