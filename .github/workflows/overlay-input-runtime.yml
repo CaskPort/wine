@@ -436,11 +436,31 @@ jobs:
           ls /tmp/wr/build/tests/ | sed -n '1,40p'
           echo "=== .so files anywhere in build tree ==="
           find /tmp/wr/build -name "*.so" | sed -n '1,40p'
-          echo "=== exe_plugin_test target definition (tests/meson.build:80-115) ==="
-          sed -n '80,115p' "$WESTON_SRC/tests/meson.build"
-          echo "=== any weston-test-ish file in build tree ==="
-          find /tmp/wr/build -name "*weston-test*" | sed -n '1,20p'
-          echo "=== END diagnostics (smoke skipped until weston-test.so exists) ==="
+          echo "=== load test-plugin.so (contains weston-test.c module) ==="
+          TESTSO="/tmp/wr/build/tests/test-plugin.so"
+          test -f "$TESTSO"
+          MODDIR="$(dirname "$TESTSO")"
+          SOCK="wl-smoke-test"
+          LIBDIR="/tmp/wr/build/libweston"
+          export LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          BACKENDSO="/tmp/wr/build/libweston/backend-headless/headless-backend.so"
+          KIOSKSO="/tmp/wr/build/kiosk-shell/kiosk-shell.so"
+          test -f "$BACKENDSO" && test -f "$KIOSKSO"
+          "$RUNNER_TEMP/weston-iso/bin/weston" \
+            --backend="$BACKENDSO" \
+            --shell="$KIOSKSO" \
+            --socket="$SOCK" --idle-time=0 \
+            --modules="$TESTSO" \
+            --log="$RUNNER_TEMP/weston-smoke.log" &
+          WPID=$!
+          sleep 5
+          echo "=== wayland-info globals (seats + weston_test) ==="
+          WAYLAND_DISPLAY="$SOCK" wayland-info 2>&1 | grep -B2 -A8 "wl_seat\|weston_test" | sed -n '1,60p' || true
+          echo "=== weston log tail ==="
+          sed -n '1,60p' "$RUNNER_TEMP/weston-smoke.log" || true
+          kill "$WPID" 2>/dev/null || true
+          sleep 2
+          cp "$RUNNER_TEMP/weston-smoke.log" /tmp/wr-artifacts/weston-smoke.log || true
           wayland-scanner client-header \
             "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr-artifacts/weston-test-client.h
           cp "$WESTON_SRC/protocol/weston-test.xml" /tmp/wr-artifacts/
