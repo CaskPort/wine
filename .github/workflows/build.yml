@@ -45,6 +45,13 @@ concurrency:
 
 jobs:
   wow64:
+    # This exact draft-only archive diagnostic must not fall back to a Wine build.
+    if: >-
+      ${{ !(github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+      github.repository == 'CaskPort/wine' && github.event.pull_request.number == 47 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'dot/wow64-alpha-diagnostic' &&
+      github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft) }}
     name: WOW64 build (i386,x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
