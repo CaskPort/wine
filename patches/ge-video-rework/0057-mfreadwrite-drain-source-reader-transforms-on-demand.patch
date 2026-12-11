@@ -148,7 +148,7 @@ index f7fdea70..eee5bbe9 100644
          return hr;
      stream_info.cbSize = max(stream_info.cbSize, entry->min_buffer_size);
  
-+    if (draining && !stream->requests)
++    if (drain && !stream->requests)
 +        return S_OK;
 +
      do
@@ -158,7 +158,7 @@ index f7fdea70..eee5bbe9 100644
  
              if (FAILED(hr))
                  source_reader_queue_response(reader, stream, hr, MF_SOURCE_READERF_ERROR, 0, NULL);
-+            else if (next && draining)
++            else if (next && drain)
 +            {
 +                BOOL accepted;
 +
@@ -185,9 +185,9 @@ index f7fdea70..eee5bbe9 100644
              IMFCollection_Release(out_buffer.pEvents);
  
 -        if (!reader->async_callback && stream->responses && !stream->requests
-+        if (draining && !stream->requests)
++        if (drain && !stream->requests)
 +            break;
-+        if (!draining && !reader->async_callback && stream->responses && !stream->requests
++        if (!drain && !reader->async_callback && stream->responses && !stream->requests
                  && (!source_reader_stream_is_audio(stream) || !stream->unthrottled_audio_output))
              break;
      }
