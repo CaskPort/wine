@@ -106,9 +106,14 @@ static void now3(uint32_t *hi, uint32_t *lo, uint32_t *nsec)
     *nsec = (uint32_t)ts.tv_nsec;
 }
 
-static void flush_sync(void)
+static int flush_sync(void)
 {
-    wl_display_roundtrip(g_display);
+    if (wl_display_roundtrip(g_display) < 0)
+    {
+        fprintf(stderr, "INJECT FATAL: roundtrip failed (compositor dead?)\n");
+        return 1;
+    }
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -131,8 +136,11 @@ int main(int argc, char **argv)
     }
     reg = wl_display_get_registry(g_display);
     wl_registry_add_listener(reg, &registry_listener, NULL);
-    wl_display_roundtrip(g_display);
-    wl_display_roundtrip(g_display);
+    if (wl_display_roundtrip(g_display) < 0 || wl_display_roundtrip(g_display) < 0)
+    {
+        fprintf(stderr, "INJECT FATAL: initial roundtrip failed\n");
+        return 1;
+    }
     if (!g_test)
     {
         fprintf(stderr, "INJECT weston_test global not advertised (seats seen: %d)\n", g_seat_count);
@@ -150,7 +158,7 @@ int main(int argc, char **argv)
             now3(&hi, &lo, &nsec);
             weston_test_move_pointer(g_test, hi, lo, nsec, x, y);
             printf("INJECT move %d %d\n", x, y);
-            flush_sync();
+            if (flush_sync()) return 1;
             i += 3;
         }
         else if (strcmp(argv[i], "click") == 0)
@@ -160,12 +168,12 @@ int main(int argc, char **argv)
             if (btn != BTN_LEFT) i++;
             now3(&hi, &lo, &nsec);
             weston_test_send_button(g_test, hi, lo, nsec, btn, 1);
-            flush_sync();
+            if (flush_sync()) return 1;
             usleep(120 * 1000);
             now3(&hi, &lo, &nsec);
             weston_test_send_button(g_test, hi, lo, nsec, btn, 0);
             printf("INJECT click btn=%d\n", btn);
-            flush_sync();
+            if (flush_sync()) return 1;
             i += 1;
         }
         else if (strcmp(argv[i], "key") == 0 && i + 1 < argc)
@@ -173,12 +181,12 @@ int main(int argc, char **argv)
             int code = atoi(argv[i + 1]);
             now3(&hi, &lo, &nsec);
             weston_test_send_key(g_test, hi, lo, nsec, code, 1);
-            flush_sync();
+            if (flush_sync()) return 1;
             usleep(150 * 1000);
             now3(&hi, &lo, &nsec);
             weston_test_send_key(g_test, hi, lo, nsec, code, 0);
             printf("INJECT key code=%d\n", code);
-            flush_sync();
+            if (flush_sync()) return 1;
             i += 2;
         }
         else if ((strcmp(argv[i], "keydown") == 0 || strcmp(argv[i], "keyup") == 0) && i + 1 < argc)
@@ -188,7 +196,7 @@ int main(int argc, char **argv)
             now3(&hi, &lo, &nsec);
             weston_test_send_key(g_test, hi, lo, nsec, code, press ? 1 : 0);
             printf("INJECT %s code=%d\n", press ? "keydown" : "keyup", code);
-            flush_sync();
+            if (flush_sync()) return 1;
             i += 2;
         }
         else if (strcmp(argv[i], "sleep") == 0 && i + 1 < argc)
@@ -203,7 +211,11 @@ int main(int argc, char **argv)
         }
         fflush(stdout);
     }
-    wl_display_roundtrip(g_display);
+    if (wl_display_roundtrip(g_display) < 0)
+    {
+        fprintf(stderr, "INJECT FATAL: final roundtrip failed\n");
+        return 1;
+    }
     printf("INJECT done seats=%d\n", g_seat_count);
     return 0;
 }

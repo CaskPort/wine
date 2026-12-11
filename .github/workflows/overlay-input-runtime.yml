@@ -491,15 +491,17 @@ jobs:
             -I scripts/tests $(pkg-config --cflags --libs wayland-client)
           echo "=== injector built ==="
           SOCK="wl-inj-test"
+          # NOTE: no --width/--height here: weston 13 headless segfaults
+          # with them (run 48874492739). Headless default size is used.
           "$RUNNER_TEMP/weston-iso/bin/weston" \
             --backend=headless-backend.so \
             --shell=kiosk-shell.so \
-            --width=640 --height=480 \
             --socket="$SOCK" --idle-time=0 \
             --modules=test-plugin.so \
             --log="$RUNNER_TEMP/weston-inj.log" &
           WPID=$!
           sleep 5
+          if ! kill -0 "$WPID" 2>/dev/null; then echo "FATAL: weston died during startup"; fi
           echo "=== drive: move + click + key_30(A) with protocol trace ==="
           WAYLAND_DEBUG=1 WAYLAND_DISPLAY="$SOCK" /tmp/wr/wayland_seat_inject \
             move 320 240 sleep 300 click sleep 300 key 30 \
