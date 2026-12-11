@@ -44,7 +44,170 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  rtsp58_route:
+    name: Route Wine #58 diagnostic
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+      github.repository == 'CaskPort/wine' && github.event.pull_request.number == 58 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'test/rtsp-live-mediaengine' &&
+      github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      reuse: ${{ steps.inputs.outputs.reuse }}
+      checkout_sha: ${{ steps.inputs.outputs.checkout_sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Confirm the sealed candidate has identical Wine build inputs
+        id: inputs
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          reuse=false
+          if [[ "$GITHUB_HEAD_REF" == test/rtsp-live-mediaengine && "$GITHUB_BASE_REF" == develop &&
+                "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+                "$PR_BASE" == 6d6f6787686aecefc574c47967e1da9051d456a7 &&
+                "$(git rev-parse HEAD:patches)" == 857c3d3bf07df01619495a976549bccccdcd12e3 ]]; then
+            parents=$(git cat-file commit HEAD | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
+            # Match the entire archived merge tree, including modes and IDs.
+            # Only these three explicitly diagnostic files may differ.
+            fingerprint=$(python3 - <<'PY'
+          import hashlib
+          import subprocess
+          exclude = {
+              b".github/workflows/build.yml",
+              b"scripts/ci/wow64-rtsp-runtime/run.sh",
+              b"scripts/ci/wow64-rtsp-runtime/replay-sealed.sh",
+          }
+          data = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD"])
+          result = hashlib.sha256()
+          for row in data.split(b"\0"):
+              if row and row.split(b"\t", 1)[1] not in exclude:
+                  result.update(row + b"\0")
+          print(result.hexdigest())
+          PY
+            )
+            # The workflow itself was excluded above because it houses this
+            # route. Separately pin its original header and complete WOW64 body.
+            recipe=$(python3 - <<'PY_RECIPE'
+          from hashlib import sha256
+          from pathlib import Path
+          body = Path(".github/workflows/build.yml").read_bytes()
+          label = b"    name: WOW64 build (i386,x86_64)\n"
+          assert body.count(label) == 1
+          print(sha256(body.split(b"jobs:\n", 1)[0] + label + body.split(label, 1)[1]).hexdigest())
+          PY_RECIPE
+            )
+            if [[ "$parents" == "$PR_BASE"$'\n'"$PR_HEAD" &&
+                  "$recipe" == ff1c647d83dd7066ee52ccbd34bfe7709b1bcae8e4e0faca28bc53fb0933425d &&
+                  "$fingerprint" == a062543643e8174824e3ff5808254cdeb50ab7475811935e09131129c5fae019 ]]; then
+              reuse=true
+            fi
+          fi
+          printf 'reuse=%s\ncheckout_sha=%s\n' "$reuse" "$GITHUB_SHA" >>"$GITHUB_OUTPUT"
+          printf 'Wine #58 sealed reuse input match: %s\n' "$reuse" >>"$GITHUB_STEP_SUMMARY"
+
+  rtsp58_replay:
+    name: RTSP replay from sealed Wine #58 candidate
+    needs: rtsp58_route
+    if: needs.rtsp58_route.outputs.reuse == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify the exact archived build and boot evidence
+        id: seal
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUTED_SHA: ${{ needs.rtsp58_route.outputs.checkout_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$ROUTED_SHA" && "$ROUTED_SHA" == "$GITHUB_SHA" ]]
+          evidence="$RUNNER_TEMP/rtsp58-evidence"
+          mkdir -m 700 "$evidence"
+          rc=0
+          raw=$(mktemp "$RUNNER_TEMP/rtsp58-seal.XXXXXX")
+          trap 'rm -f -- "$raw"' EXIT
+          bash scripts/ci/wow64-rtsp-runtime/replay-sealed.sh "$RUNNER_TEMP/rtsp58-replay" >"$raw" 2>&1 || rc=$?
+          awk '/^RTSP_(ARCHIVE_SEAL|HOST_UNVERIFIED):? / && length <= 180 && ++n <= 4' \
+            "$raw" >"$evidence/seal.log"
+          cat "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+      - name: Run the bounded synthetic Media Engine probe without rebuilding Wine
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          work="$RUNNER_TEMP/rtsp58-replay"
+          evidence="$RUNNER_TEMP/rtsp58-evidence"
+          trap 'rm -rf -- "$work"' EXIT
+          unverified() {
+            printf 'RTSP_HOST_UNVERIFIED: %s\n' "$1" | tee -a "$evidence/result.log" "$GITHUB_STEP_SUMMARY" >&2
+            exit 2
+          }
+          mkdir "$work/install"
+          tar --extract --zstd --no-same-owner --no-same-permissions \
+            --file "$work/wine-wow64.tar.zst" --directory "$work/install" ||
+            unverified 'sealed Wine payload could not be extracted'
+          timeout --kill-after=5s 85s sudo apt-get -o Acquire::Retries=1 update \
+            >"$work/apt-update.log" 2>&1 ||
+            unverified 'host package lists unavailable'
+          timeout --kill-after=5s 120s sudo apt-get -o Acquire::Retries=1 \
+            -o DPkg::Lock::Timeout=10 install -y --no-install-recommends \
+            gcc-mingw-w64-x86-64 pkg-config xvfb xauth ffmpeg libgstrtspserver-1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly \
+            libxkbregistry0 libgnutls30t64 libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 \
+            libxcursor1 libxrender1 libxinerama1 libgl1 >"$work/apt-install.log" 2>&1 ||
+            unverified 'host fixture dependencies unavailable'
+          rc=0
+          timeout --kill-after=5s 4m bash scripts/ci/wow64-rtsp-runtime/run.sh "$work/install" \
+            >"$work/probe.raw" 2>&1 || rc=$?
+          awk '/^RTSP_(FIXTURE( mode=|_FAIL|_UNVERIFIED)|HOST_(PASS|FAIL|UNVERIFIED):)/ &&
+               length <= 180 && ++n <= 8' "$work/probe.raw" >"$evidence/result.log"
+          cat "$evidence/result.log" >>"$GITHUB_STEP_SUMMARY"
+          case "$rc" in
+            0) grep -Fxq 'RTSP_HOST_PASS: verified finite control and active live decoded frames' \
+                 "$evidence/result.log" || unverified 'success witness is missing';;
+            1) grep -q '^RTSP_HOST_FAIL:' "$evidence/result.log" || unverified 'negative witness is missing';;
+            *) unverified 'no conclusive synthetic playback verdict';;
+          esac
+          exit "$rc"
+
+      - name: Preserve only filtered RTSP and seal evidence
+        if: always() && (steps.seal.outcome == 'success' || steps.seal.outcome == 'failure')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rtsp58-sealed-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rtsp58-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+
   wow64:
+    needs: rtsp58_route
+    if: >-
+      always() && !cancelled() &&
+      (needs.rtsp58_route.result == 'skipped' ||
+       (needs.rtsp58_route.result == 'success' && needs.rtsp58_route.outputs.reuse == 'false'))
     name: WOW64 build (i386,x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
