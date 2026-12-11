@@ -384,12 +384,14 @@ jobs:
         run: |
           set -euo pipefail
           C="$WESTON_SRC/tests/weston-test.c"
-          echo "=== get_seat / seat handling ==="
-          grep -n -B2 -A25 "get_seat" "$C" | sed -n '1,80p'
-          echo "=== device_add / device_release ==="
-          grep -n -B5 -A40 "test_device_add\|test_device_release" "$C" | sed -n '1,120p'
-          echo "=== move_pointer / send_button / send_key impl ==="
-          grep -n -B3 -A30 "test_move_pointer\|test_send_button\|test_send_key\|test_activate_surface" "$C" | sed -n '1,150p'
+          echo "=== C handler function list ==="
+          grep -nE "^(static )?(void|int|uint32_t|bool|struct weston_seat)" "$C" || true
+          echo "=== device_add mentions ==="
+          grep -n "device_add\|device_release\|seat_init\|add_seat\|seat_create" "$C" || true
+          echo "=== module init / seat setup ==="
+          grep -n -B3 -A45 "wet_module_init\|module_init" "$C" | sed -n '1,100p' || true
+          echo "=== notify_button / notify_key call sites ==="
+          grep -n -B8 -A12 "notify_button\|notify_key\|notify_motion" "$C" | sed -n '1,120p' || true
 
       - name: Headless backend seat creation
         shell: bash
