@@ -498,13 +498,16 @@ jobs:
           grep -n "tsd\|wl_client\|assert" "$WESTON_SRC/tests/weston-test.c" | sed -n '1,30p'
           sed -n '595,650p' "$WESTON_SRC/tests/weston-test.c"
           echo "=== who sets test_data? (tsd NULL suspect) ==="
-          grep -n "set_test_data\|get_test_data\|test_data" "$WESTON_SRC/tests/weston-test.c" | head -20
-          grep -rn "set_test_data" "$WESTON_SRC/libweston/" | head -10
+          grep -n "set_test_data\|get_test_data\|test_data" "$WESTON_SRC/tests/weston-test.c" | head -20 || true
+          grep -rn "set_test_data" "$WESTON_SRC/libweston/" | head -10 || true
           echo "=== destroy_test full ==="
           sed -n '300,340p' "$WESTON_SRC/tests/weston-test.c"
           echo "=== get/set_test_data impl (libweston) ==="
-          grep -rn "test_data" "$WESTON_SRC/libweston/compositor.c" | head
-          grep -rn "set_test_data" "$WESTON_SRC/tests/" "$WESTON_SRC/compositor/" 2>/dev/null | head
+          grep -rn "test_data" "$WESTON_SRC/libweston/compositor.c" | head || true
+          grep -rn "set_test_data" "$WESTON_SRC/tests/" "$WESTON_SRC/compositor/" 2>/dev/null | head || true
+          echo "=== get_test_data body (lazy alloc?) ==="
+          grep -rn -A10 "get_test_data(struct weston_compositor" "$WESTON_SRC/libweston/" | head -25 || true
+          grep -rn "testsuite_data_create\|test_data =" "$WESTON_SRC/tests/" "$WESTON_SRC/libweston/" | head || true
           echo "=== wet_module_init tail (test_data setup?) ==="
           sed -n '740,830p' "$WESTON_SRC/tests/weston-test.c"
           SOCK="wl-inj-test"
