@@ -44,204 +44,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  rtsp58_route:
-    name: Route Wine #58 diagnostic
-    if: >-
-      github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
-      github.repository == 'CaskPort/wine' && github.event.pull_request.number == 58 &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'test/rtsp-live-mediaengine' &&
-      github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft &&
-      github.run_attempt == 1
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions:
-      contents: read
-    outputs:
-      checkout_sha: ${{ steps.inputs.outputs.checkout_sha }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Confirm the sealed candidate has identical Wine build inputs
-        id: inputs
-        shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          unverified() {
-          printf 'RTSP_STALL_UNVERIFIED phase=route reason=source-checkout-or-recipe\n' | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 2
-          }
-          [[ "$GITHUB_HEAD_REF" == test/rtsp-live-mediaengine && "$GITHUB_BASE_REF" == develop &&
-                "$PR_HEAD" =~ ^[a-f0-9]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-                "$PR_BASE" == 6d6f6787686aecefc574c47967e1da9051d456a7 &&
-                "$(git rev-parse HEAD:patches)" == 857c3d3bf07df01619495a976549bccccdcd12e3 &&
-                "$(git rev-parse HEAD:scripts/ci/wow64-rtsp-runtime)" == 5208c7c68978a854ae6b93a6d756d0f5ecd235da &&
-                "$(git cat-file commit "$PR_HEAD" | awk 'NF == 0 {exit} $1 == "parent" {print $2}')" == 269f9e491195a36bb1b454c9ad50fc543259c982 ]] ||
-            unverified
-          parents=$(git cat-file commit HEAD | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
-          # Match the entire archived merge tree, including modes and IDs.
-          # Only exact listed diagnostic paths, separately pinned, may differ.
-          fingerprint=$(python3 - <<'PY'
-          import hashlib
-          import subprocess
-          exclude = {
-              b".github/workflows/build.yml",
-              b"scripts/ci/wow64-rtsp-runtime/run.sh",
-              b"scripts/ci/wow64-rtsp-runtime/replay-sealed.sh",
-              b"scripts/ci/wow64-rtsp-runtime/probe.c",
-              b"scripts/ci/wow64-rtsp-runtime/stall/guest_protocol.py",
-              b"scripts/ci/wow64-rtsp-runtime/stall/host_stall.py",
-              b"scripts/ci/wow64-rtsp-runtime/stall/hosted_guest.py",
-              b"scripts/ci/wow64-rtsp-runtime/stall/stall_oracle.py",
-              b"scripts/ci/wow64-rtsp-runtime/stall/run-hosted.sh",
-              b"scripts/ci/wow64-rtsp-runtime/stall/project-result.py",
-          }
-          data = subprocess.check_output(["git", "ls-tree", "-r", "-z", "HEAD"])
-          result = hashlib.sha256()
-          for row in data.split(b"\0"):
-              if row and row.split(b"\t", 1)[1] not in exclude:
-                  result.update(row + b"\0")
-          print(result.hexdigest())
-          PY
-          )
-          # The workflow itself was excluded above because it houses this
-          # route. Separately pin its original header and complete WOW64 body.
-          recipe=$(python3 - <<'PY_RECIPE'
-          from hashlib import sha256
-          from pathlib import Path
-          body = Path(".github/workflows/build.yml").read_bytes()
-          label = b"    name: WOW64 build (i386,x86_64)\n"
-          assert body.count(label) == 1
-          print(sha256(body.split(b"jobs:\n", 1)[0] + label + body.split(label, 1)[1]).hexdigest())
-          PY_RECIPE
-          )
-          [[ "$parents" == "$PR_BASE"$'\n'"$PR_HEAD" &&
-               "$recipe" == ff1c647d83dd7066ee52ccbd34bfe7709b1bcae8e4e0faca28bc53fb0933425d &&
-               "$fingerprint" == 0b48df916e6dd125f8d4c6784258100d00e27e4a894bada1d1405ea5bc489ad6 ]] || unverified
-          printf 'checkout_sha=%s\n' "$GITHUB_SHA" >>"$GITHUB_OUTPUT"
-          printf 'Wine #58 sealed stall inputs verified.\n' >>"$GITHUB_STEP_SUMMARY"
-
-  rtsp58_replay:
-    name: RTSP stall from sealed Wine #58 candidate
-    needs: rtsp58_route
-    if: needs.rtsp58_route.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Verify the exact archived build and boot evidence
-        id: seal
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ROUTED_SHA: ${{ needs.rtsp58_route.outputs.checkout_sha }}
-        run: |
-          set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == "$ROUTED_SHA" && "$ROUTED_SHA" == "$GITHUB_SHA" ]]
-          evidence="$RUNNER_TEMP/rtsp58-evidence"
-          mkdir -m 700 "$evidence"
-          rc=0
-          raw=$(mktemp "$RUNNER_TEMP/rtsp58-seal.XXXXXX")
-          trap 'rm -f -- "$raw"' EXIT
-          bash scripts/ci/wow64-rtsp-runtime/replay-sealed.sh "$RUNNER_TEMP/rtsp58-replay" >"$raw" 2>&1 || rc=$?
-          awk '/^RTSP_(ARCHIVE_SEAL|HOST_UNVERIFIED):? / && length <= 180 && ++n <= 4' \
-            "$raw" >"$evidence/seal.log"
-          cat "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
-          exit "$rc"
-
-      - name: Verify one Media Engine stall and recovery, without rebuilding Wine
-        id: stall
-        shell: bash
-        timeout-minutes: 9
-        run: |
-          set -euo pipefail
-          unset GH_TOKEN GITHUB_TOKEN
-          work="$RUNNER_TEMP/rtsp58-replay"
-          evidence="$RUNNER_TEMP/rtsp58-evidence"
-          trap 'rm -rf -- "$work"' EXIT
-          unverified() {
-            printf 'RTSP_STALL_UNVERIFIED phase=%s reason=%s\n' "$1" "$2" |
-              tee -a "$evidence/stall.log" "$GITHUB_STEP_SUMMARY"
-            exit 2
-          }
-          mkdir "$work/install"
-          tar --extract --zstd --no-same-owner --no-same-permissions \
-            --file "$work/wine-wow64.tar.zst" --directory "$work/install" ||
-            unverified archive extraction
-          timeout --kill-after=5s 75s sudo apt-get -o Acquire::Retries=1 update \
-            >"$work/apt-update.raw" 2>&1 || unverified dependencies apt-update
-          packages=(
-            gcc-mingw-w64-x86-64 xvfb xauth ffmpeg python3-gi python3-gst-1.0
-            gir1.2-gstreamer-1.0 gir1.2-gst-rtsp-server-1.0 iproute2 util-linux
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly
-            libxkbregistry0 libgnutls30t64 libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2
-            libxcursor1 libxrender1 libxinerama1 libgl1
-          )
-          timeout --kill-after=5s 115s sudo apt-get -o Acquire::Retries=1 \
-            -o DPkg::Lock::Timeout=10 install -y --no-install-recommends "${packages[@]}" \
-            >"$work/apt-install.raw" 2>&1 || unverified dependencies apt-install
-          dpkg-query -W -f='${binary:Package} ${Version}\n' "${packages[@]}" |
-            awk 'NF == 2 && $1 ~ /^[a-z0-9.:-]+$/ && $2 ~ /^[A-Za-z0-9.+:~_-]+$/ {print}' \
-            >"$evidence/noble-packages.txt"
-          [[ $(wc -l <"$evidence/noble-packages.txt") == "${#packages[@]}" ]] ||
-            unverified dependencies version-manifest
-          rc=0
-          timeout --kill-after=5s 200s bash scripts/ci/wow64-rtsp-runtime/stall/run-hosted.sh \
-            "$work" >"$work/stall.raw" 2>&1 || rc=$?
-          # No compiler/Wine/GStreamer output or full JSON leaves runner temp.
-          awk '
-            /^RTSP_STALL_HEADER_SHA256 [0-9a-f]+$/ ||
-            /^RTSP_STALL_ISOLATION mode=(leaky|no-resume|none) loopback-only=yes non-root=yes credential-empty=yes$/ ||
-            /^RTSP_STALL_CASE mode=(leaky|no-resume|none) result=(UNVERIFIED:no-proven-rtp-(hold|resume)|STALL_AND_RECOVERY_OBSERVED) hold_ms=[0-9]+ rtp_min=[0-9]+ rtp_max=[0-9]+ rtp_end=[0-9]+ guest_frames=[0-9]+$/ ||
-            /^RTSP_STALL_UNVERIFIED phase=[a-z0-9-]+ reason=[a-z0-9-]+$/ ||
-            /^RTSP_STALL_PASS same-flow=yes decoded-after-rtp=yes$/ {
-              if (length <= 180 && ++n <= 10) print
-            }' "$work/stall.raw" >"$evidence/stall.log"
-          cat "$evidence/stall.log" >>"$GITHUB_STEP_SUMMARY"
-          if (( rc != 0 )) ||
-             [[ $(grep -c '^RTSP_STALL_ISOLATION mode=' "$evidence/stall.log") != 3 ||
-                $(grep -c '^RTSP_STALL_CASE mode=' "$evidence/stall.log") != 3 ]] ||
-             ! grep -Fxq 'RTSP_STALL_PASS same-flow=yes decoded-after-rtp=yes' "$evidence/stall.log"; then
-            unverified experiment no-valid-terminal-witness
-          fi
-
-      - name: Preserve only filtered RTSP stall and seal evidence
-        if: always() && (steps.seal.outcome == 'success' || steps.seal.outcome == 'failure')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: rtsp58-sealed-stall-evidence-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/rtsp58-evidence/seal.log
-            ${{ runner.temp }}/rtsp58-evidence/stall.log
-            ${{ runner.temp }}/rtsp58-evidence/noble-packages.txt
-          retention-days: 7
-          if-no-files-found: error
-
   wow64:
-    needs: rtsp58_route
-    # This one-off diagnostic event cannot fall back to a build, even on rerun.
-    if: >-
-      always() && !cancelled() && needs.rtsp58_route.result == 'skipped' &&
-      !(github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
-        github.repository == 'CaskPort/wine' && github.event.pull_request.number == 58 &&
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.head.ref == 'test/rtsp-live-mediaengine' &&
-        github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft)
     name: WOW64 build (i386,x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    outputs:
+      candidate_id: ${{ steps.wow64-candidate.outputs.artifact-id }}
+      boot_archive_sha256: ${{ steps.wow64-boot.outputs.archive_sha256 }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -392,6 +201,10 @@ jobs:
             cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS" || exit $?
             bash scripts/ci/smoke-wow64-boot.sh "$DOWNLOADED" "$LOGS"
           } 2>&1 | tee "$LOGS/boot-step.log"
+          # This output is emitted only after both PE checks returned success.
+          mapfile -t tested <"$LOGS/tested-SHA256SUMS"
+          [[ ${#tested[@]} == 1 && ${tested[0]} =~ ^([a-f0-9]{64})\ \ wine-wow64\.tar\.zst$ ]]
+          printf 'archive_sha256=%s\n' "${BASH_REMATCH[1]}" >>"$GITHUB_OUTPUT"
 
       - name: Upload WOW64 boot evidence
         if: ${{ always() && (steps.wow64-boot.outcome == 'success' || steps.wow64-boot.outcome == 'failure') }}
@@ -400,94 +213,6 @@ jobs:
           name: wow64-boot-log-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/wow64-boot-log/
           retention-days: 7
-
-      - name: Verify synthetic RTSP live playback from this build (draft only)
-        if: >-
-          success() && github.event_name == 'pull_request' &&
-          github.repository == 'CaskPort/wine' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          github.event.pull_request.head.ref == 'test/rtsp-live-mediaengine' &&
-          github.event.pull_request.base.ref == 'develop' &&
-          github.event.pull_request.draft && github.run_attempt == 1
-        shell: bash
-        timeout-minutes: 8
-        env:
-          ORIGINAL: ${{ runner.temp }}/wow64-candidate
-          DOWNLOADED: ${{ runner.temp }}/wow64-downloaded
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          EXPECT_PATCH_TREE: '857c3d3bf07df01619495a976549bccccdcd12e3'
-          EXPECT_HARNESS_TREE: 'b6bef97ef4c6b0fa6cefb11df40f190447170283'
-        run: |
-          set -euo pipefail
-          unverified() {
-            printf 'RTSP_HOST_UNVERIFIED: %s\n' "$1" | tee -a "$GITHUB_STEP_SUMMARY" >&2
-            exit 2
-          }
-          unset GH_TOKEN GITHUB_TOKEN
-          if [[ "$GITHUB_HEAD_REF" != test/rtsp-live-mediaengine || "$GITHUB_BASE_REF" != develop ||
-                "$PR_BASE" != 6d6f6787686aecefc574c47967e1da9051d456a7 ||
-                ! "$PR_HEAD" =~ ^[a-f0-9]{40}$ || "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
-            unverified 'unexpected draft checkout'
-          fi
-          # Raw header still names both parents with actions/checkout depth 1.
-          parents=$(git cat-file commit HEAD | awk 'NF == 0 {exit} $1 == "parent" {print $2}')
-          [[ "$parents" == "$PR_BASE"$'\n'"$PR_HEAD" ]] ||
-            unverified 'PR merge does not materialize the requested exact head'
-          d=scripts/ci/wow64-rtsp-runtime
-          [[ "$(git rev-parse HEAD:patches)" == "$EXPECT_PATCH_TREE" &&
-             "$(git rev-parse HEAD:"$d")" == "$EXPECT_HARNESS_TREE" ]] &&
-            git diff --quiet HEAD -- "$d" ||
-            unverified 'reviewed patch or harness contents differ'
-
-          work=$(mktemp -d "$RUNNER_TEMP/wine57-rtsp-ci.XXXXXX")
-          trap 'rm -rf -- "$work"' EXIT
-          for file in SHA256SUMS BUILD-INFO.txt; do
-            cmp -s -- "$ORIGINAL/$file" "$DOWNLOADED/$file" ||
-              unverified 'downloaded seal metadata differs'
-          done
-          meta="$DOWNLOADED/BUILD-INFO.txt"
-          grep -Fxq "repository=$GITHUB_REPOSITORY" "$meta" &&
-            grep -Fxq "source_sha=$GITHUB_SHA" "$meta" &&
-            grep -Fxq "run_id=$GITHUB_RUN_ID" "$meta" &&
-            grep -Fxq "run_attempt=$GITHUB_RUN_ATTEMPT" "$meta" &&
-            grep -Fxq "patch_tree_sha=$EXPECT_PATCH_TREE" "$meta" ||
-            unverified 'artifact failed same-run provenance'
-          mapfile -t sums <"$DOWNLOADED/SHA256SUMS"
-          [[ ${#sums[@]} == 1 && ${sums[0]} =~ ^[[:xdigit:]]{64}\ \ wine-wow64\.tar\.zst$ ]] ||
-            unverified 'malformed exact archive checksum manifest'
-          (
-            cd "$DOWNLOADED"
-            sha256sum --check --strict SHA256SUMS
-          ) || unverified 'sealed Wine archive checksum mismatch'
-          printf 'RTSP tested archive: %s\n' "${sums[0]}" >> "$GITHUB_STEP_SUMMARY"
-          mkdir "$work/install"
-          tar --extract --zstd --no-same-owner --no-same-permissions \
-            --file "$DOWNLOADED/wine-wow64.tar.zst" --directory "$work/install" ||
-            unverified 'sealed Wine archive could not be extracted'
-
-          # Existing build already supplies GCC, MinGW and pkg-config.
-          # Use its package lists and only install the fixture dependencies.
-          timeout --kill-after=5s 130s sudo apt-get -o Acquire::Retries=1 \
-            -o DPkg::Lock::Timeout=10 install -y --no-install-recommends \
-            xvfb xauth ffmpeg libgstrtspserver-1.0-dev \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly \
-            >"$work/fixture-deps.log" 2>&1 ||
-            unverified 'hosted fixture dependencies could not be installed'
-          rc=0
-          timeout --kill-after=5s 4m bash "$d/run.sh" "$work/install" >"$work/fixture.log" 2>&1 || rc=$?
-          result=$(awk '/^RTSP_(FIXTURE( mode=|_FAIL|_UNVERIFIED)|HOST_(PASS|FAIL|UNVERIFIED):)/ && length <= 180 && ++n <= 8' \
-            "$work/fixture.log")
-          if [[ -n "$result" ]]; then
-            printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-          case "$rc" in
-            0) grep -Fxq 'RTSP_HOST_PASS: verified finite control and active live decoded frames' \
-                 "$work/fixture.log" || unverified 'success marker did not reach log';;
-            1) grep -q '^RTSP_HOST_FAIL:' "$work/fixture.log" || unverified 'no valid negative witness';;
-            *) unverified 'fixture, loader, or decoded-frame witness unavailable';;
-          esac
-          exit "$rc"
 
       - name: Compiler cache stats
         if: always()
@@ -500,3 +225,148 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-wow64-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+
+  rtsp-runtime:
+    name: Synthetic RTSP startup and stall (opt-in)
+    needs: wow64
+    if: >-
+      needs.wow64.result == 'success' && github.event_name == 'pull_request' &&
+      github.repository == 'CaskPort/wine' && github.run_attempt == 1 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft &&
+      startsWith(github.event.pull_request.head.ref, 'test/rtsp-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Require the completed same-run boot seal
+        shell: bash
+        env:
+          CANDIDATE_ID: ${{ needs.wow64.outputs.candidate_id }}
+          BOOT_SHA: ${{ needs.wow64.outputs.boot_archive_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_ID" =~ ^[1-9][0-9]*$ && "$BOOT_SHA" =~ ^[a-f0-9]{64}$ ]] || {
+            echo 'RTSP_RUNTIME_UNVERIFIED phase=boot reason=missing-test-seal' >>"$GITHUB_STEP_SUMMARY"
+            exit 2
+          }
+
+      - name: Download the exact candidate of this run only
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.wow64.outputs.candidate_id }}
+          path: ${{ runner.temp }}/wow64-rtsp-artifact
+          merge-multiple: true
+
+      - name: Verify provenance and prepare the synthetic fixtures
+        id: prepare
+        shell: bash
+        timeout-minutes: 5
+        env:
+          BOOT_SHA: ${{ needs.wow64.outputs.boot_archive_sha256 }}
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          evidence="$RUNNER_TEMP/rtsp-runtime-evidence"
+          mkdir -m 700 "$evidence"
+          work=$(mktemp -d "$RUNNER_TEMP/rtsp-runtime.XXXXXX")
+          printf 'work=%s\n' "$work" >>"$GITHUB_OUTPUT"
+          unverified() {
+            printf 'RTSP_RUNTIME_UNVERIFIED phase=dependencies reason=%s\n' "$1" |
+              tee -a "$evidence/seal.log" "$GITHUB_STEP_SUMMARY"
+            exit 2
+          }
+          rc=0
+          bash scripts/ci/wow64-rtsp-runtime/verify-same-run.sh "$RUNNER_TEMP/wow64-rtsp-artifact" \
+            "$work" "$BOOT_SHA" >"$work/seal.raw" 2>&1 || rc=$?
+          awk '/^RTSP_RUNTIME_(SEAL source=[0-9a-f]+ sha256=[0-9a-f]+|UNVERIFIED phase=[a-z-]+ reason=[a-z-]+)$/ &&
+               length <= 180 && ++n <= 3' "$work/seal.raw" | tee "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
+          (( rc == 0 )) && grep -Fxq "RTSP_RUNTIME_SEAL source=$GITHUB_SHA sha256=$BOOT_SHA" "$evidence/seal.log" ||
+            exit 2
+          . /etc/os-release
+          [[ "${ID:-}:${VERSION_ID:-}" == ubuntu:24.04 ]] || unverified runner-release
+          packages=(
+            gcc-mingw-w64-x86-64 pkg-config xvfb xauth ffmpeg python3-gi python3-gst-1.0
+            gir1.2-gstreamer-1.0 gir1.2-gst-rtsp-server-1.0 libgstrtspserver-1.0-dev iproute2 util-linux
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly
+            libxkbregistry0 libgnutls30t64 libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2
+            libxcursor1 libxrender1 libxinerama1 libgl1
+          )
+          timeout --kill-after=5s 75s sudo apt-get -o Acquire::Retries=1 update \
+            >"$work/apt-update.raw" 2>&1 || unverified apt-update
+          timeout --kill-after=5s 115s sudo apt-get -o Acquire::Retries=1 \
+            -o DPkg::Lock::Timeout=10 install -y --no-install-recommends "${packages[@]}" \
+            >"$work/apt-install.raw" 2>&1 || unverified apt-install
+          dpkg-query -W -f='${binary:Package} ${Version}\n' "${packages[@]}" |
+            awk 'NF == 2 && $1 ~ /^[a-z0-9.:-]+$/ && $2 ~ /^[A-Za-z0-9.+:~_-]+$/ {print}' \
+            >"$evidence/noble-packages.txt"
+          [[ $(wc -l <"$evidence/noble-packages.txt") == "${#packages[@]}" ]] ||
+            unverified version-manifest
+
+      - name: Verify finite and live startup independently
+        shell: bash
+        timeout-minutes: 5
+        env:
+          WORK: ${{ steps.prepare.outputs.work }}
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          rc=0
+          timeout --kill-after=5s 255s bash scripts/ci/wow64-rtsp-runtime/stall/run-hosted.sh "$WORK" startup \
+            >"$WORK/startup-step.raw" 2>&1 || rc=$?
+          awk '/^RTSP_(FIXTURE( mode=|_FAIL|_UNVERIFIED)|HOST_(PASS|FAIL|UNVERIFIED):|RUNTIME_ISOLATION mode=startup |STALL_UNVERIFIED phase=)/ &&
+               length <= 180 && ++n <= 10' "$WORK/startup-step.raw" |
+            tee "$RUNNER_TEMP/rtsp-runtime-evidence/startup.log" >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+      - name: Verify same-flow stall and recovery independently
+        if: always() && !cancelled() && steps.prepare.outcome == 'success'
+        shell: bash
+        timeout-minutes: 4
+        env:
+          WORK: ${{ steps.prepare.outputs.work }}
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          rc=0
+          timeout --kill-after=5s 200s bash scripts/ci/wow64-rtsp-runtime/stall/run-hosted.sh "$WORK" stall \
+            >"$WORK/stall-step.raw" 2>&1 || rc=$?
+          awk '
+            /^RTSP_STALL_HEADER_SHA256 [0-9a-f]+$/ ||
+            /^RTSP_STALL_ISOLATION mode=(leaky|no-resume|none) loopback-only=yes non-root=yes credential-empty=yes$/ ||
+            /^RTSP_STALL_CASE mode=(leaky|no-resume|none) result=(UNVERIFIED:no-proven-rtp-(hold|resume)|STALL_AND_RECOVERY_OBSERVED) hold_ms=[0-9]+ rtp_min=[0-9]+ rtp_max=[0-9]+ rtp_end=[0-9]+ guest_frames=[0-9]+$/ ||
+            /^RTSP_STALL_UNVERIFIED phase=[a-z0-9-]+ reason=[a-z0-9-]+$/ ||
+            /^RTSP_STALL_PASS same-flow=yes decoded-after-rtp=yes$/ {
+              if (length <= 180 && ++n <= 10) print
+            }' "$WORK/stall-step.raw" |
+            tee "$RUNNER_TEMP/rtsp-runtime-evidence/stall.log" >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+      - name: Preserve only sealed and filtered fixture evidence
+        if: always() && (steps.prepare.outcome == 'success' || steps.prepare.outcome == 'failure')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rtsp-runtime-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/rtsp-runtime-evidence/seal.log
+            ${{ runner.temp }}/rtsp-runtime-evidence/noble-packages.txt
+            ${{ runner.temp }}/rtsp-runtime-evidence/startup.log
+            ${{ runner.temp }}/rtsp-runtime-evidence/stall.log
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Remove private extracted fixture and raw logs
+        if: always() && steps.prepare.outputs.work != ''
+        shell: bash
+        env:
+          WORK: ${{ steps.prepare.outputs.work }}
+        run: |
+          set -euo pipefail
+          [[ "$WORK" == "$RUNNER_TEMP"/rtsp-runtime.* && "$WORK" == "$(realpath -- "$WORK")" ]]
+          rm -rf -- "$WORK"
