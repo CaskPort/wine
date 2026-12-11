@@ -10,6 +10,7 @@
 #include <initguid.h>
 #include "mfmediaengine.h"
 #include <dxgiformat.h>
+#include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,6 +70,79 @@ static HRESULT WINAPI event_notify(IMFMediaEngineNotify *iface, DWORD event, DWO
 /* Wine headers historically expect a non-const vtable pointer. */
 static IMFMediaEngineNotifyVtbl notify_vtbl = {query, addref, release, event_notify};
 
+/* The stall fixture is opt-in and accepts only our one local TCP mount. */
+static BOOL stall_guest_url(const char *uri)
+{
+    static const char prefix[] = "rtspt://127.0.0.1:";
+    const char *p;
+    unsigned port = 0, digits = 0;
+
+    if (strncmp(uri, prefix, sizeof(prefix) - 1)) return FALSE;
+    p = uri + sizeof(prefix) - 1;
+    if (*p < '1' || *p > '9') return FALSE;
+    while (*p >= '0' && *p <= '9')
+    {
+        if (++digits > 5) return FALSE;
+        port = port * 10 + *p++ - '0';
+    }
+    return port <= 65535 && !strcmp(p, "/live");
+}
+
+static void stall_guest_poll(IMFMediaEngine *engine, struct notify *n, ULONGLONG start)
+{
+    unsigned seq = 0;
+    ULONGLONG ms;
+    LONGLONG pts;
+    HRESULT hr;
+
+    if (puts("RTSP_GUEST_READY v=1 instance=1 play=1 live=1 startup_waiting=0") == EOF
+            || fflush(stdout)) return;
+    for (;;)
+    {
+        if (GetTickCount64() - start >= 55000)
+        {
+            puts("RTSP_GUEST_ERROR stage=deadline");
+            break;
+        }
+        if (InterlockedCompareExchange(&n->failed, 0, 0))
+        {
+            puts("RTSP_GUEST_ERROR stage=media");
+            break;
+        }
+        pts = INT64_MIN;
+        hr = IMFMediaEngine_OnVideoStreamTick(engine, &pts);
+        ms = GetTickCount64() - start;
+        if (InterlockedCompareExchange(&n->failed, 0, 0))
+        {
+            puts("RTSP_GUEST_ERROR stage=media");
+            break;
+        }
+        if (ms >= 55000 || ++seq > 700)
+        {
+            puts("RTSP_GUEST_ERROR stage=deadline");
+            break;
+        }
+        if (hr == S_OK && pts != INT64_MIN)
+        {
+            if (printf("RTSP_GUEST_TICK seq=%u ms=%" PRIu64 " status=sample pts=%" PRId64 "\n",
+                       seq, (uint64_t)ms, (int64_t)pts) < 0) return;
+        }
+        else if (hr == S_FALSE)
+        {
+            if (printf("RTSP_GUEST_TICK seq=%u ms=%" PRIu64 " status=empty pts=none\n",
+                       seq, (uint64_t)ms) < 0) return;
+        }
+        else
+        {
+            puts("RTSP_GUEST_ERROR stage=poll");
+            break;
+        }
+        if (fflush(stdout)) return;
+        Sleep(80);
+    }
+    fflush(stdout);
+}
+
 int main(int argc, char **argv)
 {
     struct notify *n = NULL;
@@ -79,9 +153,9 @@ int main(int argc, char **argv)
     WCHAR wide[MAX_PATH * 2];
     BSTR url = NULL;
     LONGLONG pts, previous = 0;
-    ULONGLONG start;
+    ULONGLONG start, guest_started = 0;
     unsigned samples = 0;
-    BOOL live, co_started = FALSE, mf_started = FALSE;
+    BOOL live, stall = FALSE, guest_entered = FALSE, co_started = FALSE, mf_started = FALSE;
     DWORD flags = 0;
     LONG waiting;
     double duration;
@@ -89,13 +163,17 @@ int main(int argc, char **argv)
     const char *stage = "arguments";
     int ret = 2;
 
-    if (argc != 3 || (strcmp(argv[1], "live") && strcmp(argv[1], "finite"))) goto done;
-    live = !strcmp(argv[1], "live");
+    if (argc != 3) goto done;
+    stall = !strcmp(argv[1], "stall-live");
+    if (!stall && strcmp(argv[1], "live") && strcmp(argv[1], "finite")) goto done;
+    if (stall && !stall_guest_url(argv[2])) goto done;
+    live = stall || !strcmp(argv[1], "live");
     if (live && strncmp(argv[2], "rtsp://127.0.0.1:", 17)
              && strncmp(argv[2], "rtspt://127.0.0.1:", 18)
              && strncmp(argv[2], "rtspu://127.0.0.1:", 18)) goto done;
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, argv[2], -1, wide, sizeof(wide) / sizeof(*wide)))
         goto done;
+    if (stall) guest_started = GetTickCount64();
     stage = "setup";
     if (!(url = SysAllocString(wide)) || !(n = calloc(1, sizeof(*n)))) goto done;
     if (!(n->ready = CreateEventW(NULL, TRUE, FALSE, NULL)))
@@ -135,6 +213,18 @@ int main(int argc, char **argv)
     InterlockedExchange(&n->in_play, 0);
     if (FAILED(hr)) goto done;
     waiting = InterlockedCompareExchange(&n->startup_waiting, 0, 0);
+
+    if (stall)
+    {
+        guest_entered = TRUE;
+        if (!(flags & MFMEDIASOURCE_IS_LIVE) || waiting != 0)
+            puts("RTSP_GUEST_ERROR stage=startup");
+        else
+            stall_guest_poll(engine, n, guest_started);
+        /* Only the independent host can certify a controlled recovery. */
+        fflush(stdout);
+        goto done;
+    }
 
     /* The frame sink returns decoded sample PTS on S_OK. S_FALSE,
        repeated PTS, the initial event and elapsed wall time never count. */
@@ -176,6 +266,12 @@ done:
     SysFreeString(url);
     if (mf_started) MFShutdown();
     if (co_started) CoUninitialize();
-    if (ret) fprintf(stderr, "RTSP_FIXTURE_%s stage=%s hr=%#lx\n", ret == 1 ? "FAIL" : "UNVERIFIED", stage, (long)hr);
+    if (stall && !guest_entered)
+    {
+        printf("RTSP_GUEST_ERROR stage=%s\n", stage);
+        fflush(stdout);
+    }
+    else if (!stall && ret)
+        fprintf(stderr, "RTSP_FIXTURE_%s stage=%s hr=%#lx\n", ret == 1 ? "FAIL" : "UNVERIFIED", stage, (long)hr);
     return ret;
 }
