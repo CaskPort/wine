@@ -31,11 +31,13 @@ on:
       - "scripts/tests/input_observer.c"
       - "scripts/tests/overlay_owner_fixture.c"
       - "scripts/tests/run-overlay-input-runtime.sh"
+      - "scripts/tests/seat_drive.c"
+      - "scripts/tests/wayland_seat_inject.c"
       - ".github/workflows/overlay-input-runtime.yml"
   workflow_dispatch:
     inputs:
       job:
-        description: 'Jobs to run (all = X11 + Wayland probe; recon = temporary weston-test recon only)'
+        description: 'Jobs to run (all = X11 + Wayland probe; seatdrive = temporary seat-drive bring-up only)'
         required: false
         default: 'all'
 
@@ -549,4 +551,205 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: weston-test-recon
+          path: /tmp/wr-artifacts/
+
+  # TEMPORARY bring-up for t_5f76d60f (deleted once the real harness lands).
+  # v1: build weston 13.0.0 minimal-hosted, dump remaining seat-drive API
+  # ground truth, compile scripts/tests/seat_drive.c, boot headless weston
+  # with the module, drive the FIFO, prove seat events flow. No Wine build
+  # yet — keeps the cycle fast; Wine integration follows a green smoke.
+  wayland-seatdrive-bringup:
+    name: seat-drive bring-up (compile + headless smoke)
+    if: github.event_name == 'workflow_dispatch' && inputs.job == 'seatdrive'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Fetch weston 13.0.0 source (fallbacks)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/wr /tmp/wr-artifacts && cd /tmp/wr
+          if curl -fsSL --retry 3 --max-time 120 \
+              https://wayland.freedesktop.org/releases/weston-13.0.0.tar.xz \
+              -o weston.tar.xz; then
+            echo "SOURCE_VIA=freedesktop-releases" | tee /tmp/wr/source-via.txt
+            tar -xf weston.tar.xz
+          else
+            echo "SOURCE_VIA=gitlab-archive" | tee /tmp/wr/source-via.txt
+            curl -fsSL --retry 3 --max-time 180 \
+              https://gitlab.freedesktop.org/wayland/weston/-/archive/13.0.0/weston-13.0.0.tar.gz \
+              -o weston.tar.gz
+            tar -xf weston.tar.gz
+          fi
+          SRC="$(echo /tmp/wr/weston-*/ | tr ' ' '\n' | sed -n '1p')"
+          echo "WESTON_SRC=$SRC" >> "$GITHUB_ENV"
+          ls -d /tmp/wr/weston-*/ | sed -n '1,5p'
+
+      - name: Install build deps via build-dep
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources || true
+          # apt mirrors flake (404 churn) — retry update+build-dep 3x
+          OK=0
+          for TRY in 1 2 3; do
+            if sudo apt-get update && sudo apt-get build-dep -y weston; then OK=1; break; fi
+            sleep 15
+          done
+          [ "$OK" = 1 ] || { echo "FATAL: build-dep failed 3x"; exit 1; }
+          sudo apt-get install -y --no-install-recommends \
+            meson ninja-build wayland-utils libwayland-dev
+
+      - name: Configure + build weston (headless/kiosk)
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          cd /tmp/wr
+          FLAGS="--prefix=$RUNNER_TEMP/weston-iso -Dbackend-drm=false -Dbackend-x11=false -Dbackend-wayland=false -Dbackend-vnc=false -Dbackend-pipewire=false -Dbackend-rdp=false -Dxwayland=false -Dshell-desktop=false -Dshell-fullscreen=false -Dshell-ivi=false -Dshell-kiosk=true -Dremoting=false -Dpipewire=false -Dsimple-clients= -Ddemo-clients=false -Dscreenshare=false -Dcolor-management-lcms=false -Dsystemd=false -Drenderer-gl=false -Dbackend-drm-screencast-vaapi=false -Dbackend-default=headless"
+          # NOTE: meson setup needs an explicit source dir (cwd has no meson.build).
+          for _ in 1 2 3 4 5 6; do
+            if meson setup $FLAGS build "$WESTON_SRC" 2>setup-err.log; then break; fi
+            BAD="$(grep -oE "Option [A-Za-z0-9_.-]+ does not exist" setup-err.log | sed -n '1p' | awk '{print $2}')"
+            if [ -z "$BAD" ]; then cat setup-err.log; exit 1; fi
+            echo "pruning unknown option: $BAD"
+            # shellcheck disable=SC2001
+            FLAGS="$(echo "$FLAGS" | sed "s/-D$BAD=[^ ]*//")"
+            rm -rf build
+          done
+          ninja -C build 2>&1 | tail -5
+          ninja -C build install 2>&1 | tail -2
+
+      - name: Checkout seat-drive source (sparse)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          sparse-checkout: |
+            scripts/tests/seat_drive.c
+          sparse-checkout-cone-mode: false
+
+      - name: Dump seat-drive API ground truth (pre-compile)
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          OUT=/tmp/wr-artifacts/seat-drive-api-v2.txt
+          {
+          echo "=== A. weston-test.c includes (1-80) ==="
+          sed -n '1,80p' "$WESTON_SRC/tests/weston-test.c"
+          echo "=== B. struct/get_seat/test_seat_init (150-260) ==="
+          sed -n '150,260p' "$WESTON_SRC/tests/weston-test.c"
+          echo "=== C. module init tail: loop acquisition (844,880) ==="
+          sed -n '844,880p' "$WESTON_SRC/tests/weston-test.c"
+          echo "=== D. handle_compositor_destroy + test_seat_release ==="
+          grep -n -A15 "handle_compositor_destroy(struct\|test_seat_release(struct" "$WESTON_SRC/tests/weston-test.c" | sed -n '1,60p' || true
+          echo "=== E. weston_coord helpers + MOTION enum ==="
+          grep -n -B2 -A6 "struct weston_coord \|weston_coord_global_sub\|WESTON_POINTER_MOTION_REL\|weston_coord(" "$WESTON_SRC/include/libweston/libweston.h" | sed -n '1,80p' || true
+          echo "=== F. weston_view.surface field ==="
+          grep -n -A12 "struct weston_view {" "$WESTON_SRC/include/libweston/libweston.h" | sed -n '1,20p' || true
+          echo "=== G. wl_display field of struct weston_compositor ==="
+          grep -n -B2 -A4 "struct weston_compositor {" "$WESTON_SRC/include/libweston/libweston.h" | sed -n '1,30p' || true
+          grep -n "wl_display" "$WESTON_SRC/include/libweston/libweston.h" | sed -n '1,15p' || true
+          echo "=== H. notify_* WL_EXPORT check ==="
+          grep -n -B2 "^notify_motion\|^notify_button\|^notify_key\|^notify_motion_absolute\|^notify_pointer_frame\|^notify_keyboard_focus" "$WESTON_SRC/libweston/input.c" | sed -n '1,40p' || true
+          echo "=== I. notify_* decls with includes (backend.h head) ==="
+          sed -n '1,60p' "$WESTON_SRC/libweston/backend.h"
+          echo "=== J. decl locations: get_pointer/get_keyboard/release/add_destroy ==="
+          grep -rn "weston_seat_get_pointer\|weston_seat_get_keyboard\|weston_seat_release_pointer\|weston_seat_release_keyboard\|weston_compositor_add_destroy_listener_once" "$WESTON_SRC/include/" "$WESTON_SRC/libweston/*.h" | sed -n '1,20p' || true
+          echo "=== K. exact test-plugin compile -I flags ==="
+          ninja -C /tmp/wr/build -t commands 2>/dev/null | grep "weston-test.c.o" | sed -n '1p' | tr ' ' '\n' | grep "^-I" | sed -n '1,20p' || true
+          echo "=== L. installed header layout ==="
+          find "$RUNNER_TEMP/weston-iso/include" -name "*.h" | sed -n '1,40p' || true
+          echo "=== M. notify_* exported from built libweston ==="
+          nm -D /tmp/wr/build/libweston/libweston-13.so.0.0.0 2>/dev/null | grep -E " notify_(motion|button|key|motion_absolute|pointer_frame|keyboard_focus)" || echo "MISSING-EXPORTS"
+          } | tee "$OUT"
+
+      - name: Compile seat-drive.so
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu:/tmp/wr/build/libweston${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          echo "=== compile (object first: catches all API errors) ==="
+          cc -c -o /tmp/wr/seat-drive.o scripts/tests/seat_drive.c \
+            -I"$WESTON_SRC/include" -I"$WESTON_SRC" \
+            $(pkg-config --cflags wayland-server) \
+            -Wall 2>&1 | tee /tmp/wr-artifacts/seat-drive-compile.log || true
+          # NOTE: no `| head` under pipefail; sed gate instead.
+          if [ ! -s /tmp/wr/seat-drive.o ]; then
+            echo "COMPILE-FAILED (see log above + api-v2 dump)"
+            exit 1
+          fi
+          echo "=== link (mirror test-plugin.so: undefined symbols forbidden) ==="
+          cc -shared -fPIC -o /tmp/wr/seat-drive.so /tmp/wr/seat-drive.o \
+            -Wl,--no-undefined \
+            /tmp/wr/build/libweston/libweston-13.so.0.0.0 \
+            /usr/lib/x86_64-linux-gnu/libwayland-server.so \
+            -Wl,-rpath,/tmp/wr/build/libweston 2>&1 | tee -a /tmp/wr-artifacts/seat-drive-compile.log
+          ls -l /tmp/wr/seat-drive.so
+          echo "=== undefined symbols in seat-drive.so (want: none outside glibc/libweston) ==="
+          nm -D /tmp/wr/seat-drive.so | grep " U " | sed -n '1,30p' || true
+
+      - name: Headless smoke (module load + FIFO drive + seat caps)
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR
+          XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/wl-seatdrv-XXXXXX")"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu:/tmp/wr/build/libweston${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          WESTONMODDIR="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu/weston"
+          cp /tmp/wr/seat-drive.so "$WESTONMODDIR/"
+          FIFO="$XDG_RUNTIME_DIR/seatdrv.fifo"
+          mkfifo "$FIFO"
+          export SEAT_DRIVE_FIFO="$FIFO"
+          SOCK="wl-seatdrv"
+          "$RUNNER_TEMP/weston-iso/bin/weston" \
+            --backend=headless-backend.so \
+            --shell=kiosk-shell.so \
+            --socket="$SOCK" --idle-time=0 \
+            --modules=seat-drive.so \
+            --log="$RUNNER_TEMP/weston-seatdrv.log" &
+          WPID=$!
+          sleep 5
+          if ! kill -0 "$WPID" 2>/dev/null; then
+            echo "FATAL: weston died on startup (module load failed?)"
+            sed -n '1,80p' "$RUNNER_TEMP/weston-seatdrv.log" || true
+            exit 1
+          fi
+          echo "=== weston alive, SEATDRIVE load line ==="
+          grep -E "SEATDRIVE" "$RUNNER_TEMP/weston-seatdrv.log" | sed -n '1,10p' || echo "NO-SEATDRIVE-LINES-YET"
+          echo "=== wl_seat globals (want: seat-drive with pointer+keyboard) ==="
+          WAYLAND_DISPLAY="$SOCK" wayland-info 2>&1 | grep -B2 -A8 "wl_seat" | sed -n '1,60p' || true
+          echo "=== drive: ABS move + click + key ==="
+          echo "move ABS 100 100" > "$FIFO"
+          sleep 1
+          echo "button 272 1" > "$FIFO"
+          sleep 1
+          echo "button 272 0" > "$FIFO"
+          sleep 1
+          echo "key 30 1" > "$FIFO"
+          sleep 1
+          echo "key 30 0" > "$FIFO"
+          sleep 1
+          echo "quit" > "$FIFO"
+          sleep 1
+          echo "=== SEATDRIVE lines after drive ==="
+          grep -E "SEATDRIVE" "$RUNNER_TEMP/weston-seatdrv.log" | sed -n '1,30p' || echo "NO-SEATDRIVE-LINES"
+          echo "=== weston still alive (want: yes) ==="
+          kill -0 "$WPID" 2>/dev/null && echo "ALIVE" || echo "DEAD"
+          echo "=== weston log errors (want: none) ==="
+          grep -iE "error|fail|segfault|assert" "$RUNNER_TEMP/weston-seatdrv.log" | sed -n '1,20p' || echo "LOG-CLEAN"
+          kill "$WPID" 2>/dev/null || true
+          sleep 2
+          cp "$RUNNER_TEMP/weston-seatdrv.log" /tmp/wr-artifacts/ || true
+          cp /tmp/wr/seat-drive-compile.log /tmp/wr-artifacts/ 2>/dev/null || true
+
+      - name: Upload bring-up evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seatdrive-bringup
           path: /tmp/wr-artifacts/
