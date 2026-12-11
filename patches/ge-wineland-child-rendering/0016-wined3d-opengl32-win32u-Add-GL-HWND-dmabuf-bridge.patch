@@ -1661,7 +1661,7 @@ index a00891c2fb6..1cb4ac2cef3 100644
 +        return FALSE;
 +    }
 +
-+    fd = d3dkmt_object_get_fd( local );
++    fd = get_d3dkmt_unix_fd( local );
 +    d3dkmt_destroy_resource( local );
 +    if (fd < 0)
 +    {

@@ -8691,7 +8691,7 @@ index 3265d7467c8b09e8f19fdb73da5f0f66b921b12e..1ae40e17c7bffbcd9c7dd51c0a6c69ba
 +        memset( &semaphore->info, 0, sizeof(semaphore->info) );
 +    }
 +
-+    if ((fd_info.fd = d3dkmt_object_get_fd( local )) < 0) res = VK_ERROR_INVALID_EXTERNAL_HANDLE;
++    if ((fd_info.fd = get_d3dkmt_unix_fd( local )) < 0) res = VK_ERROR_INVALID_EXTERNAL_HANDLE;
 +    if (!res && handle_info->handleType == VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_D3D12_FENCE_BIT)
      {
          /* Recreate semaphore to make sure it has timeline type. */
