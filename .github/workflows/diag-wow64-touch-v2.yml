@@ -1,0 +1,285 @@
+name: WOW64 touch v2 on Wine 12.0-rc1 (diagnostic only)
+
+'on':
+  pull_request:
+    types: [opened]
+    branches: [develop]
+    paths: ['.github/workflows/diag-wow64-touch-v2.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diag-wow64-touch-b9984e11
+  cancel-in-progress: false
+
+jobs:
+  diagnostic:
+    if: >-
+      github.repository == 'CaskPort/wine' && github.repository_id == '1389904798' &&
+      github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'dot/diag-wow64-touch-v2-b9984e11' &&
+      github.event.pull_request.base.sha == '6d6f6787686aecefc574c47967e1da9051d456a7' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 145
+    env:
+      BASE: '6d6f6787686aecefc574c47967e1da9051d456a7'
+      WINE_HEAD: '6412bf8f4074ee229683e0c9d69ae3b42361cbda'
+      CANDIDATE_TREE: '145c1da3733280911fd4f90643a991860976f6c1'
+      PATCH_TREE_SHA: 'c4dcd99d49b4695d47eb33338618fbe22d1091c7'
+      SERIES_SHA256: '637a980f91ed4286f5089f8bec3ca0fafd4ed44987202db731c2fa8b96df7cb3'
+      DIAG_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: diagnostic
+          fetch-depth: 2
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Verify diagnostic scope and reviewed patch
+        working-directory: diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git show -s --format=%P HEAD)" == "$BASE $DIAG_HEAD" ]]
+          [[ "$(git rev-parse 'HEAD^{tree}')" == "$(git rev-parse "$DIAG_HEAD^{tree}")" ]]
+          printf 'ARCHIVE=%s/candidate\nBOOT=%s/boot\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >>"$GITHUB_ENV"
+          git diff --name-status --no-renames "$BASE" HEAD >"$RUNNER_TEMP/changed"
+          diff -u "$RUNNER_TEMP/changed" - <<'ALLOW'
+          A	.github/diagnostics/wow64-touch-v2/wine59-wow64-touch-v2.patch
+          A	.github/workflows/diag-wow64-touch-v2.yml
+          ALLOW
+          sha256sum --strict -c - <<'PATCH'
+          b9984e11cdd6ddabb3bdcc98ce1698691f95dc105241caa1eac6ffbba66c1ea0  .github/diagnostics/wow64-touch-v2/wine59-wow64-touch-v2.patch
+          PATCH
+
+      - name: Get the pinned Wine source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: wine
+          ref: ${{ env.WINE_HEAD }}
+          persist-credentials: false
+
+      - name: Verify the exact staged source tree and cumulative patch application
+        working-directory: wine
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$WINE_HEAD" ]]
+          git apply --index --whitespace=error-all ../diagnostic/.github/diagnostics/wow64-touch-v2/wine59-wow64-touch-v2.patch
+          [[ "$(git write-tree)" == "$CANDIDATE_TREE" ]]
+          [[ "$(git rev-parse "$CANDIDATE_TREE:patches")" == "$PATCH_TREE_SHA" ]]
+          printf '%s  patches/series.conf\n' "$SERIES_SHA256" | sha256sum --strict -c -
+          git diff --exit-code
+          git diff --cached --check
+          bash scripts/lint-series.sh
+          LC_ALL=C bash scripts/apply-patches.sh --check --backend git-apply
+
+      - name: Get the pinned native Wayland fixtures from PR 62
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d01350f7b48d31714b70fc6e5b5815e71bcf8dd6
+          path: fixtures
+          sparse-checkout: .github/diagnostics/archive59-touch
+          persist-credentials: false
+
+      - name: Check the original observer, driver and negative controls
+        working-directory: fixtures/.github/diagnostics/archive59-touch
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum --strict -c - <<'FIXTURES'
+          afabe344aea40fd604bb420a7eaf33e8da29285c2b98ecc59029a334e6642636  touch-observer.c
+          482958e579310d5724e3f37afbc7e5291bb0c4d20e61cd4ae563dbd3e1401f1b  verify_touch.py
+          777c2bc9032c8c08f5c920a8bad351172265b9c350ee80d26571bf48cd9510aa  drive.py
+          3dbe459d7e5683b66733fb15706ea54b9e8f31815ab4c67e1540aa26f93f864a  touch-seat.c
+          FIXTURES
+          python3 verify_touch.py --self-test
+
+      - name: Get Weston 13.0.0 (same source for compositor and private module)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: wayland-mirror/weston
+          ref: 712cdc56ab7eab5f11f4934e04904a6d01a07733
+          path: weston-src
+          persist-credentials: false
+
+      - name: Compile only diagnostic fixtures and isolated headless Weston
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          [[ "$ID:$VERSION_ID" == ubuntu:24.04 ]]
+          [[ "$(git -C weston-src rev-parse HEAD)" == 712cdc56ab7eab5f11f4934e04904a6d01a07733 ]]
+          [[ "$(git -C weston-src rev-parse HEAD:libweston/input.c)" == c72c24beef2114e1dbfbd38712214e291c424a55 ]]
+          src="$PWD/weston-src"
+          fix="$PWD/fixtures/.github/diagnostics/archive59-touch"
+          prefix="$RUNNER_TEMP/weston-iso"
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -y --no-install-recommends build-dep weston
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 \
+            zstd wayland-utils libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 \
+            libxrender1 libxinerama1 libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 \
+            libxkbregistry0 meson ninja-build libwayland-dev
+          cd "$fix"
+          for arch in i686 x86_64; do
+            bits=64; if [[ "$arch" == i686 ]]; then bits=32; fi
+            "$arch-w64-mingw32-gcc" -std=c11 -O2 -Wall -Wextra -Werror touch-observer.c -o "observer$bits.exe" -luser32
+            "$arch-w64-mingw32-objdump" -f "observer$bits.exe"
+          done
+          cd "$RUNNER_TEMP"
+          meson setup build "$src" --prefix="$prefix" --libdir=lib/x86_64-linux-gnu --wrap-mode=nodownload \
+            -Dbackend-drm=false -Dbackend-x11=false -Dbackend-wayland=false -Dbackend-vnc=false \
+            -Dbackend-pipewire=false -Dbackend-rdp=false -Dxwayland=false -Dshell-desktop=false \
+            -Dshell-fullscreen=false -Dshell-ivi=false -Dshell-kiosk=true -Dremoting=false \
+            -Dpipewire=false -Dsimple-clients= -Ddemo-clients=false -Dscreenshare=false \
+            -Dcolor-management-lcms=false -Dsystemd=false -Drenderer-gl=false \
+            -Dbackend-drm-screencast-vaapi=false -Dbackend-default=headless
+          ninja -C build install | tail -5
+          read -ra flags <<<"$(pkg-config --cflags wayland-server pixman-1)"
+          cc -shared -fPIC -Wall -Werror -I"$src/include" -I"$src" \
+            "${flags[@]}" "$fix/touch-seat.c" \
+            -Wl,--no-undefined "$prefix/lib/x86_64-linux-gnu/libweston-13.so" -lwayland-server \
+            -Wl,-rpath,"$prefix/lib/x86_64-linux-gnu" -o "$prefix/lib/x86_64-linux-gnu/weston/touch-seat.so"
+
+      - name: Install build dependencies
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Apply the series and build Wine once without shared caches
+        working-directory: wine
+        shell: bash
+        timeout-minutes: 110
+        run: |
+          set -euo pipefail
+          LC_ALL=C bash scripts/apply-patches.sh --all
+          ./tools/make_requests
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC=gcc x86_64_CC=x86_64-w64-mingw32-gcc i386_CC=i686-w64-mingw32-gcc
+          make -j"$(nproc)"
+          test -s dlls/winewayland.drv/winewayland.so
+          make -j"$(nproc)" install DESTDIR="$RUNNER_TEMP/stage"
+          bash scripts/ci/package-wow64.sh "$RUNNER_TEMP/stage/usr" "$ARCHIVE"
+          cat "$ARCHIVE/BUILD-INFO.txt"
+          printf 'source_base=%s\ncandidate_tree=%s\ndiag_head=%s\ndiag_merge=%s\n' \
+            "$WINE_HEAD" "$CANDIDATE_TREE" "$DIAG_HEAD" "$GITHUB_SHA"
+          cat "$ARCHIVE/SHA256SUMS"
+
+      - name: Boot the freshly packaged PE32 and PE64 candidate
+        id: boot
+        working-directory: wine
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          bash scripts/ci/smoke-wow64-boot.sh "$ARCHIVE" "$BOOT"
+          cmp "$BOOT/tested-SHA256SUMS" "$ARCHIVE/SHA256SUMS"
+          cat "$BOOT/tested-SHA256SUMS"
+          (cd "$ARCHIVE" && sha256sum --strict -c "$BOOT/tested-SHA256SUMS")
+          mkdir "$RUNNER_TEMP/install"
+          tar --extract --zstd --no-same-owner --no-same-permissions \
+            --file "$ARCHIVE/wine-wow64.tar.zst" --directory "$RUNNER_TEMP/install"
+          cd "$RUNNER_TEMP/install"
+          sha256sum bin/wine bin/wineserver lib/wine/x86_64-unix/winewayland.so \
+            lib/wine/x86_64-windows/wow64win.dll lib/wine/i386-windows/user32.dll \
+            lib/wine/x86_64-windows/user32.dll | tee "$BOOT/installed.sha256"
+
+      - name: Check PE64 and PE32 GetTouchInputInfo ABI without a seat
+        working-directory: wine
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          unset DISPLAY XAUTHORITY WAYLAND_DISPLAY WAYLAND_SOCKET GH_TOKEN GITHUB_TOKEN
+          cat "$BOOT/tested-SHA256SUMS"
+          (cd "$RUNNER_TEMP/install" && sha256sum --strict -c "$BOOT/installed.sha256")
+          bash scripts/ci/smoke-wow64-touch.sh "$RUNNER_TEMP/install"
+
+      - name: Check Weston ID 7 separately on PE64 and PE32
+        if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        working-directory: fixtures/.github/diagnostics/archive59-touch
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          unset DISPLAY XAUTHORITY WAYLAND_DISPLAY WAYLAND_SOCKET WINEDLLPATH WINEARCH GH_TOKEN GITHUB_TOKEN
+          cat "$BOOT/tested-SHA256SUMS"
+          (cd "$ARCHIVE" && sha256sum --strict -c "$BOOT/tested-SHA256SUMS")
+          (cd "$RUNNER_TEMP/install" && sha256sum --strict -c "$BOOT/installed.sha256")
+          python3 - <<'PY'
+          import os, tempfile
+          from pathlib import Path
+          from drive import run
+          rt = Path(os.environ["RUNNER_TEMP"])
+          evidence = rt / "touch-v2-evidence"
+          evidence.mkdir()
+          failed = []
+          for bits in (64, 32):
+              with tempfile.TemporaryDirectory(dir=rt, prefix="t7-") as d:
+                  try:
+                      run(bits, 7, Path(d), evidence, rt/"install", rt/"weston-iso")
+                  except Exception as exc:
+                      print(f"PE{bits} ID7 FAILED {type(exc).__name__} {exc}")
+                      failed.append(bits)
+                  else:
+                      print(f"PE{bits} ID7 native trace and client matched")
+          if failed:
+              raise SystemExit(f"Native touch not verified for {failed}")
+          PY
