@@ -12,7 +12,7 @@ kwin_wayland --virtual --width 1280 --height 720 --no-lockscreen --socket "$WAYL
 for i in {1..100}; do test ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" || break; sleep .1; done
 test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
 dbus-update-activation-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORM HOME
-/usr/libexec/xdg-desktop-portal -v > /tmp/portal.log 2>&1 &
+/usr/libexec/xdg-desktop-portal --replace -v > /tmp/portal.log 2>&1 &
 sleep 5
 /usr/local/bin/snapshot check || { tail -50 /tmp/portal.log; exit 1; }
 busctl --user list | grep org.freedesktop.impl.portal.desktop.kde
