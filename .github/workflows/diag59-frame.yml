@@ -22,11 +22,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 4
+          fetch-depth: 5
           persist-credentials: false
       - name: Verify immutable diagnostic base
         run: |
-          test "$(git rev-parse HEAD^^^)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+          test "$(git rev-parse HEAD^^^^)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+          test "$(git rev-parse HEAD^)" = 4ee3f9581517a1ceef7ba9df9cab33395a5e5e6b
+          test "$(git rev-parse HEAD^^{tree})" = 9b68c4e309c2a21b61087060eec2e8db6274cf01
+          git diff --exit-code HEAD^ HEAD -- . ':(exclude).github/workflows/diag59-frame.yml'
+          git rev-parse HEAD HEAD^{tree} HEAD:.github/diagnostics/frame
           test "$(git hash-object dlls/win32u/bitblt.c)" = c6021dde98fbb3711936749f415218415b269a1c
 
       - name: Run PR tool fixture tests
@@ -130,7 +134,124 @@ jobs:
           }
           test -s dlls/winewayland.drv/winewayland.so
 
+      - name: Package WOW64 candidate (M1a, not a release)
+        shell: bash
+        env:
+          STAGE: ${{ runner.temp }}/wow64-install
+          OUTPUT: ${{ runner.temp }}/wow64-candidate
+        run: |
+          set -euo pipefail
+          mkdir -p "$STAGE"
+          make -j"$(nproc)" install DESTDIR="$STAGE"
+          export PATCH_TREE_SHA="$(git rev-parse HEAD:patches)"
+          export SERIES_SHA256="$(sha256sum patches/series.conf | cut -d ' ' -f 1)"
+          bash scripts/ci/package-wow64.sh "$STAGE/usr" "$OUTPUT"
+          test "$STAGE" = "$RUNNER_TEMP/wow64-install"
+          rm -rf -- "$STAGE"
 
-      - name: Synthetic PE32 desktop and ordinary DC checks
-        timeout-minutes: 12
-        run: bash .github/diagnostics/frame/run.sh
+
+      - name: Smoke the packaged Wine under Weston and Xvfb, outside the build directory
+        shell: bash
+        timeout-minutes: 14
+        env:
+          ARCHIVE: ${{ runner.temp }}/wow64-candidate
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d "$RUNNER_TEMP/portable.XXXXXX")
+          mkdir -p "$root/runtime" "$root/test/.github/diagnostics"
+          cp -a .github/diagnostics/frame "$root/test/.github/diagnostics/"
+          {
+            echo "reviewed_commit=$(git rev-parse HEAD^)"
+            echo "reviewed_tree=$(git rev-parse HEAD^^{tree})"
+            echo "packaging_commit=$(git rev-parse HEAD)"
+            echo "packaging_tree=$(git rev-parse HEAD^{tree})"
+            echo "fixture_tree=$(git rev-parse HEAD:.github/diagnostics/frame)"
+            sha256sum .github/diagnostics/frame/0001-desktop-frame.patch
+            sha256sum dlls/win32u/bitblt.c dlls/win32u/cp_frame.h
+            echo "run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } | tee "$ARCHIVE/PROVENANCE.txt"
+          cd "$ARCHIVE"
+          cat SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+          tar --extract --zstd --no-same-owner --no-same-permissions \
+            --file wine-wow64.tar.zst --directory "$root/runtime"
+          unset WINEARCH WINEDLLPATH WINEPREFIX
+          export WINELOADER="$root/runtime/bin/wine" WINESERVER="$root/runtime/bin/wineserver"
+          test -x "$WINELOADER" && test -x "$WINESERVER"
+          cd "$root/test"
+          {
+            uname -m
+            getconf GNU_LIBC_VERSION
+            "$WINELOADER" --version
+            for elf in "$WINELOADER" "$WINESERVER" "$root"/runtime/lib/wine/x86_64-unix/*.so; do
+              echo "== $(basename "$elf")"
+              readelf -d "$elf" | grep 'NEEDED' || true
+              readelf -V "$elf" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1 || true
+            done
+          } > "$ARCHIVE/HOST-ABI.txt"
+          head -3 "$ARCHIVE/HOST-ABI.txt"
+          grep -E '^GLIBC_' "$ARCHIVE/HOST-ABI.txt" | sort -Vu | tail -1
+          # Only change executable locations in the temporary harness copy.
+          sed -e 's|server="$PWD/server/wineserver"|server="$WINESERVER"|' \
+              -e 's|timeout 120 ./wine wineboot|timeout 120 "$WINELOADER" wineboot|' \
+              -e 's|"$PWD/wine"|"$WINELOADER"|' .github/diagnostics/frame/run.sh > packaged.sh
+          grep -F 'server="$WINESERVER"' packaged.sh
+          test "$(grep -c 'WINELOADER' packaged.sh)" = 2
+          export TMPDIR="$root/test"
+          bash packaged.sh | tee "$ARCHIVE/PE32-synthetic.log"
+          cd "$ARCHIVE"
+          [[ "$root" == "$RUNNER_TEMP"/portable.* ]]
+          rm -rf -- "$root"
+          cd "$ARCHIVE"
+          sha256sum --check --strict SHA256SUMS
+          echo 'Synthetic PE32 passed on extracted archive. See same-run PE32/64 boot result.' \
+            >> PROVENANCE.txt
+
+      - name: Upload isolated diagnostic after packaged PE32 tests
+        id: wow64-candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: diag59-portable-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Record the outer artifact digest
+        run: |
+          echo "artifact-id=${{ steps.wow64-candidate.outputs.artifact-id }}"
+          echo "artifact-digest=${{ steps.wow64-candidate.outputs.artifact-digest }}"
+
+      - name: Download the exact candidate from this workflow
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.wow64-candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/wow64-downloaded
+          # A one-element artifact-ids list still follows the multiple-artifact path.
+          merge-multiple: true
+
+      - name: Smoke PE32 and PE64 in fresh prefixes (M1b, boot only)
+        id: wow64-boot
+        shell: bash
+        timeout-minutes: 8
+        env:
+          ORIGINAL: ${{ runner.temp }}/wow64-candidate
+          DOWNLOADED: ${{ runner.temp }}/wow64-downloaded
+          LOGS: ${{ runner.temp }}/wow64-boot-log
+        run: |
+          set -euo pipefail
+          mkdir -p -- "$LOGS"
+          {
+            cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS" || exit $?
+            cmp -- "$ORIGINAL/wine-wow64.tar.zst" "$DOWNLOADED/wine-wow64.tar.zst" || exit $?
+            bash scripts/ci/smoke-wow64-boot.sh "$DOWNLOADED" "$LOGS"
+          } 2>&1 | tee "$LOGS/boot-step.log"
+
+      - name: Upload WOW64 boot evidence
+        if: ${{ always() && (steps.wow64-boot.outcome == 'success' || steps.wow64-boot.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wow64-boot-log-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-boot-log/
+          retention-days: 7
+
