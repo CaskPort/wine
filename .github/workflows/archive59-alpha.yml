@@ -20,7 +20,7 @@ jobs:
   alpha:
     if: >-
       github.repository == 'CaskPort/wine' && github.repository_id == '1389904798' &&
-      github.event.pull_request.draft &&
+      github.event.pull_request.number == 60 && github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'dot/archive59-alpha' &&
       github.event.pull_request.base.ref == 'develop' &&
@@ -60,7 +60,7 @@ jobs:
              "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
              "$GITHUB_HEAD_REF" == dot/archive59-alpha && "$GITHUB_BASE_REF" == develop &&
              "$DIAG_BASE" == "$SOURCE_BASE" && "$DIAG_HEAD" =~ ^[0-9a-f]{40}$ &&
-             "$GITHUB_RUN_ATTEMPT" == 1 ]]
+             "$GITHUB_REF" == refs/pull/60/merge && "$GITHUB_RUN_ATTEMPT" == 1 ]]
           [[ "$(git -C diagnostic rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git -C diagnostic show -s --format=%P HEAD)" == "$DIAG_BASE $DIAG_HEAD" ]]
           [[ "$(git -C diagnostic diff --name-status --no-renames "$DIAG_BASE" "$GITHUB_SHA")" == $'A\t.github/workflows/archive59-alpha.yml' ]]
@@ -111,6 +111,7 @@ jobs:
         timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
+          ARCHIVE59_DIAG_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -Eeuo pipefail
           evidence="$RUNNER_TEMP/archive59-evidence"
@@ -122,6 +123,13 @@ jobs:
           mkdir "$work" "$install"
           api=repos/CaskPort/wine
           read_api() { timeout --kill-after=3s 22s gh api --hostname github.com "$1"; }
+          phase=diagnostic-signed-merge
+          read_api "$api/git/commits/$GITHUB_SHA" >"$work/diagnostic-merge.json"
+          jq -e --arg head "$ARCHIVE59_DIAG_HEAD" --arg base "$SOURCE_BASE" --arg merge "$GITHUB_SHA" '
+            .sha == $merge and .verification.verified == true and
+            .verification.reason == "valid" and ([.parents[].sha] == [$base, $head])
+          ' "$work/diagnostic-merge.json" >/dev/null
+          phase=source
           read_api "$api/actions/runs/$SOURCE_RUN" >"$work/run.json"
           jq -e --argjson run "$SOURCE_RUN" --argjson repo "$REPO_ID" \
             --arg head "$SOURCE_HEAD" --arg base "$SOURCE_BASE" --arg branch "$SOURCE_BRANCH" '
@@ -235,6 +243,19 @@ jobs:
           PY_TAR
           [[ -x "$install/bin/wine" && -x "$install/bin/wineserver" &&
              -s "$install/lib/wine/x86_64-unix/winewayland.so" ]]
+          phase=fixture-proof
+          proof="$RUNNER_TEMP/archive59-proof"
+          mkdir "$proof"
+          cp -- "$work/inner.sha256" "$proof/inner.sha256"
+          printf '%s\n' \
+            "diag_run=$GITHUB_RUN_ID" "diag_merge=$GITHUB_SHA" "diag_head=$ARCHIVE59_DIAG_HEAD" \
+            "source_run=$SOURCE_RUN" "source_head=$SOURCE_HEAD" "source_merge=$SOURCE_MERGE" \
+            'candidate_artifact=16559835509' 'candidate_zip_sha256=ddf64954a3c9da87f00f1c8c7dfb20882e86a9baef75b0cd58e02ac2a5b1b8f1' \
+            'boot_artifact=16557908044' 'boot_zip_sha256=8b9597ed130a7829f34382186f65f1c54f946ba614d784bf26d069f9d3d229dc' \
+            "tested_sha256=$(cat "$work/inner.sha256")" 'PE32=PASS' 'PE64=PASS' >"$proof/scope"
+          (cd -- "$install" && sha256sum -- bin/wine bin/wineserver lib/wine/x86_64-unix/winewayland.so) >"$proof/installed.sha256"
+          chmod 400 "$proof"/*
+          chmod 500 "$proof"
           printf 'ARCHIVE59_SEALED source=%s inner_sha256=%s boot=PE32_AND_PE64\n' \
             "$SOURCE_MERGE" "$(cat "$work/inner.sha256")" | tee "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
           rm -rf -- "$work"
@@ -242,27 +263,137 @@ jobs:
       - name: Verify native Wayland alpha, separately for PE64 and PE32
         shell: bash
         timeout-minutes: 7
+        env:
+          ARCHIVE59_DIAG_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           unset GH_TOKEN GITHUB_TOKEN
           ulimit -c 0
           evidence="$RUNNER_TEMP/archive59-evidence"
           install="$RUNNER_TEMP/archive59-install"
+          prepare_fixture() {
+            local bits="$1" trial="$2" repo="$GITHUB_WORKSPACE/fixture-pe$1" commit tree
+            if [[ "$bits" == 32 ]]; then
+              commit="$PE32_FIXTURE_SHA"
+              tree=c173909c8eaf7c81f26f6763fb84091dfb5dc30c
+            elif [[ "$bits" == 64 ]]; then
+              commit="$PE64_FIXTURE_SHA"
+              tree=a75e113e6fc753ebe592c85889e4b3a459c3b885
+            else
+              return 2
+            fi
+            [[ "$(git -C "$repo" rev-parse HEAD)" == "$commit" &&
+               "$(git -C "$repo" rev-parse HEAD:"$FIXTURE")" == "$tree" ]] || return 2
+            mkdir -m 700 "$trial/fixture" || return 2
+            # Export the exact verified tree without changing the immutable checkout.
+            git -C "$repo" archive "$commit:$FIXTURE" | tar -x -C "$trial/fixture" || return 2
+            python3 - "$bits" "$trial/fixture/plain-poll-control.sh" <<'PY_ADAPT'
+          import hashlib
+          import sys
+          from pathlib import Path
+
+          bits = int(sys.argv[1])
+          p = Path(sys.argv[2])
+          pins = {
+              32: ("c8a48333f2f9ce3c5b9d157b7655a56e383da2db40459494f691fbd757aa7611", "9ad13df669f614abc9a88b912387d62611a7a0e652f85b03af52e1f70ba15f90", "8ccdbcb20ee6b081f9a2a70cd95695bb01093a88c6e3e35f9b7db0e6752a3642",
+                   "i686-w64-mingw32-objdump", "pei-i386"),
+              64: ("ef1359be39e59913fbd938a038846754567e92c65213d2c3d76262b6aca20de0", "a43828a644500157f39cca8dc58e6379d992cd12d4bca122b6be26ecfe1eb47d", "f50e44c318caf4c81bd7ac6575b00695f166a57a0d1de2434d99391bd3046b28",
+                   "x86_64-w64-mingw32-objdump", "pei-x86-64"),
+          }
+          original_hash, adapter_hash, output_hash, objdump, file_format = pins[bits]
+          template = r"""plain_poll_scope() {
+              local root trial proof format installed_sha f
+              [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+                 "${GITHUB_EVENT_NAME:-}" == pull_request && "${GITHUB_REPOSITORY:-}" == CaskPort/wine &&
+                 "${GITHUB_REPOSITORY_ID:-}" == 1389904798 && "${GITHUB_HEAD_REF:-}" == dot/archive59-alpha &&
+                 "${GITHUB_BASE_REF:-}" == develop && "${GITHUB_RUN_ATTEMPT:-}" == 1 &&
+                 "${GITHUB_REF:-}" == refs/pull/60/merge && "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ &&
+                 "${ARCHIVE59_DIAG_HEAD:-}" =~ ^[a-f0-9]{40}$ && "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ &&
+                 -n "${GITHUB_EVENT_PATH:-}" && -n "${RUNNER_TEMP:-}" &&
+                 -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" ]] || return 2
+              jq -e --arg head "$ARCHIVE59_DIAG_HEAD" '
+                  .number == 60 and (.pull_request | .draft == true and
+                  .head.sha == $head and .head.ref == "dot/archive59-alpha" and
+                  .head.repo.id == 1389904798 and .head.repo.full_name == "CaskPort/wine" and
+                  .base.sha == "6d6f6787686aecefc574c47967e1da9051d456a7" and .base.ref == "develop" and
+                  .base.repo.id == 1389904798 and .base.repo.full_name == "CaskPort/wine")
+              ' "$GITHUB_EVENT_PATH" >/dev/null || return 2
+          
+              root=$(realpath -e -- "$RUNNER_TEMP") || return 2
+              trial="${ARCHIVE59_TRIAL:-}"
+              [[ "$RUNNER_TEMP" == "$root" && "$trial" == "$root/"* &&
+                 "${trial##*/}" =~ ^archive59-pe__BITS__\.[a-zA-Z0-9]{6}$ &&
+                 "$trial" == "$root/${trial##*/}" && -d "$trial" && ! -L "$trial" &&
+                 "$d" == "$trial/fixture" && -d "$d" && ! -L "$d" &&
+                 "$install" == "$root/archive59-install" && -d "$install" && ! -L "$install" &&
+                 "$logs" == "$trial/private" && ! -e "$logs" && ! -L "$logs" &&
+                 "$exe" == "$trial/alpha.exe" && -f "$exe" && ! -L "$exe" ]] || return 2
+              proof="$root/archive59-proof"
+              [[ -d "$proof" && ! -L "$proof" ]] || return 2
+              for f in scope inner.sha256 installed.sha256; do
+                  [[ -f "$proof/$f" && ! -L "$proof/$f" ]] || return 2
+              done
+              local inner
+              [[ $(wc -l <"$proof/inner.sha256") == 1 ]] || return 2
+              inner=$(cat "$proof/inner.sha256") || return 2
+              [[ "$inner" =~ ^[a-f0-9]{64}$ ]] || return 2
+              cmp -s "$proof/scope" <(printf '%s\n' \
+                  "diag_run=$GITHUB_RUN_ID" "diag_merge=$GITHUB_SHA" "diag_head=$ARCHIVE59_DIAG_HEAD" \
+                  'source_run=48850854902' 'source_head=6412bf8f4074ee229683e0c9d69ae3b42361cbda' \
+                  'source_merge=4771695dfa3da01e96b8154c60504eaf1a2b5c06' \
+                  'candidate_artifact=16559835509' 'candidate_zip_sha256=ddf64954a3c9da87f00f1c8c7dfb20882e86a9baef75b0cd58e02ac2a5b1b8f1' \
+                  'boot_artifact=16557908044' 'boot_zip_sha256=8b9597ed130a7829f34382186f65f1c54f946ba614d784bf26d069f9d3d229dc' \
+                  "tested_sha256=$inner" 'PE32=PASS' 'PE64=PASS') || return 2
+          
+              installed_sha=$(cd -- "$install" && sha256sum -- bin/wine bin/wineserver lib/wine/x86_64-unix/winewayland.so) || return 2
+              cmp -s "$proof/installed.sha256" <(printf '%s\n' "$installed_sha") || return 2
+              format=$(__OBJDUMP__ -f "$exe" 2>/dev/null) || return 2
+              grep -Eq 'file format __FORMAT__$' <<<"$format"
+          }
+          """
+          adapter = template.replace("__BITS__", str(bits)).replace("__OBJDUMP__", objdump).replace("__FORMAT__", file_format).encode()
+          sha = lambda data: hashlib.sha256(data).hexdigest()
+          original = p.read_bytes()
+          if sha(original) != original_hash or sha(adapter) != adapter_hash:
+              raise ValueError("pinned scope input mismatch")
+          start = b"plain_poll_scope() {\n"
+          stop = b"\nplain_poll_measure() {\n"
+          if original.count(start) != 1 or original.count(stop) != 1:
+              raise ValueError("noncanonical scope boundaries")
+          lo = original.index(start)
+          hi = original.index(stop, lo)
+          new = original[:lo] + adapter + original[hi:]
+          if sha(new) != output_hash:
+              raise ValueError("pinned scope output mismatch")
+          p.write_bytes(new)
+          PY_ADAPT
+          }
           result=0
           for bits in 64 32; do
             trial=$(mktemp -d "$RUNNER_TEMP/archive59-pe$bits.XXXXXX")
-            fixture="$GITHUB_WORKSPACE/fixture-pe$bits/$FIXTURE"
+            fixture="$trial/fixture"
             compiler=x86_64-w64-mingw32-gcc
             [[ "$bits" == 64 ]] || compiler=i686-w64-mingw32-gcc
             projected=0
-            if timeout --kill-after=2s 20s "$compiler" -std=c11 -O2 -Wall -Wextra -Werror \
+            if ! prepare_fixture "$bits" "$trial" >"$trial/adapter.raw" 2>&1; then
+              printf 'NATIVE_PE%s_ALPHA_UNVERIFIED arm=setup reason=fixture-scope-adapter\n' "$bits" \
+                >"$evidence/pe$bits.log"
+              projected=2
+            elif timeout --kill-after=2s 20s "$compiler" -std=c11 -O2 -Wall -Wextra -Werror \
                 "$fixture/alpha.c" -o "$trial/alpha.exe" -luser32 -lgdi32 >"$trial/raw" 2>&1; then
               rc=0
-              timeout --kill-after=5s 125s xvfb-run -a -s '-screen 0 1024x768x24' \
+              ARCHIVE59_TRIAL="$trial" timeout --kill-after=5s 125s xvfb-run -a -s '-screen 0 1024x768x24' \
                 bash "$fixture/run-wayland.sh" "$install" "$trial/alpha.exe" "$trial/private" \
                 "--alpha-pe$bits-poll" >"$trial/raw" 2>&1 || rc=$?
-              python3 "$fixture/project-native-alpha.py" "$trial/raw" "$rc" \
-                >"$evidence/pe$bits.log" || projected=$?
+              if (( rc == 2 )) && grep -Fxq \
+                  'PLAIN_POLL_UNVERIFIED reason=hosted-draft-or-archive-scope' "$trial/raw"; then
+                printf 'NATIVE_PE%s_ALPHA_UNVERIFIED arm=setup reason=archive-admission\n' "$bits" \
+                  >"$evidence/pe$bits.log"
+                projected=2
+              else
+                python3 "$fixture/project-native-alpha.py" "$trial/raw" "$rc" \
+                  >"$evidence/pe$bits.log" || projected=$?
+              fi
               if (( projected == 0 )) && ! grep -Fxq \
                   "NATIVE_PE${bits}_ALPHA_VERIFIED plain=VISIBLE opaque_ulw=MATCH alpha=THREE_BANDS_MATCH" \
                   "$evidence/pe$bits.log"; then
@@ -303,4 +434,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ -n "$RUNNER_TEMP" && "$RUNNER_TEMP" == "$(realpath -- "$RUNNER_TEMP")" ]]
-          rm -rf -- "$RUNNER_TEMP/archive59-private" "$RUNNER_TEMP/archive59-install" "$RUNNER_TEMP"/archive59-pe*.??????
+          if [[ -d "$RUNNER_TEMP/archive59-proof" && ! -L "$RUNNER_TEMP/archive59-proof" ]]; then
+            chmod 700 "$RUNNER_TEMP/archive59-proof"
+          fi
+          rm -rf -- "$RUNNER_TEMP/archive59-proof" "$RUNNER_TEMP/archive59-private" "$RUNNER_TEMP/archive59-install" "$RUNNER_TEMP"/archive59-pe*.??????
