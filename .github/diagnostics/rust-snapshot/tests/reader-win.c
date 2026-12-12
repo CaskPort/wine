@@ -43,7 +43,9 @@ int main(void)
             if (color!=0xffffff) {
                 if (color!=0xff0000 && color!=0xff00 && color!=0x112233) return 7;
                 for (int i=1;i<w*h;i++) if ((image[i]&0xffffff)!=color) return 8;
-                printf("frame %06lx pid %lu\n",color,GetCurrentProcessId());
+                char line[100];
+                sprintf(line,"frame %06lx pid %lu",color,GetCurrentProcessId());
+                puts(line);
                 fflush(stdout);
                 seen++;
             }

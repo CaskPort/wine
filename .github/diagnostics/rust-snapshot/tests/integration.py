@@ -50,6 +50,7 @@ class Terminal:
                 pass
             except OSError as exc:
                 if exc.errno!=errno.EIO:raise
+            self.log=re.sub(r"\x1b\[[?0-9;]*[a-zA-Z]", "",self.log.replace("\x1b[1C"," "))
             if text in self.log:
                 return
             if self.process.poll() is not None:
