@@ -14,6 +14,7 @@ test ! -S /tmp/.X11-unix/X89
 test ! -e /run/user
 test ! -e /tmp/cp-outside
 test ! -e /proc/1/root/tmp/cp-outside
+test ! -S /var/run/docker.sock
 python3 -c '
 import socket,os
 for address in ("\0/tmp/.X11-unix/X89","\0cp-sibling-test","/tmp/cp-outside"):
@@ -21,6 +22,7 @@ for address in ("\0/tmp/.X11-unix/X89","\0cp-sibling-test","/tmp/cp-outside"):
         if not s.connect_ex(address): raise SystemExit(70)
 assert not any(k in os.environ for k in ("DBUS_SESSION_BUS_ADDRESS","WAYLAND_DISPLAY","CP_FRAME_ONCE"))
 '
+cat >/tmp/client.exe
 mkdir -m700 /tmp/home /tmp/xdg
 Xvfb :77 -screen 0 1280x720x24 -nolisten tcp -noreset &
 xpid=$!
@@ -38,58 +40,49 @@ pub fn run(args: &[String]) -> Result<()> {
         "invalid runtime"
     );
     let exe = Exe::open(Path::new(&args[1]))?;
-    let fd = exe.file.as_raw_fd();
-    let mut cmd = Command::new("/usr/bin/bwrap");
+
+    let mut cmd = Command::new("/usr/bin/docker");
+    ensure!(
+        !runtime.as_os_str().as_encoded_bytes().contains(&b','),
+        "invalid runtime path"
+    );
+    ensure!(
+        runtime.join("bin/wineserver").is_file(),
+        "missing wineserver"
+    );
     cmd.env_clear()
-        .stdin(Stdio::null())
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", "/nonexistent")
+        .stdin(Stdio::from(exe.file))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .args([
-            "--die-with-parent",
-            "--new-session",
-            "--unshare-user",
-            "--unshare-pid",
-            "--unshare-net",
-            "--unshare-ipc",
-            "--unshare-uts",
-            "--cap-drop",
-            "ALL",
-            "--proc",
-            "/proc",
-            "--dev",
-            "/dev",
+            "--host",
+            "unix:///var/run/docker.sock",
+            "run",
+            "--pull=never",
+            "--rm",
+            "-i",
+            "--network=none",
+            "--ipc=private",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--pids-limit=512",
             "--tmpfs",
-            "/tmp",
-            "--dir",
-            "/run",
-            "--dir",
-            "/etc",
-            "--dir",
-            "/home",
-        ]);
-    for dir in [
-        "/usr/bin",
-        "/usr/lib",
-        "/usr/share/X11",
-        "/usr/share/fonts",
-        "/etc/fonts",
-        "/etc/alternatives",
-    ] {
-        cmd.args(["--ro-bind", dir, dir]);
-    }
-    for dir in ["bin", "lib", "lib64"] {
-        cmd.args(["--symlink", &format!("usr/{dir}"), &format!("/{dir}")]);
-    }
-    cmd.args(["--ro-bind", "/usr/lib64", "/usr/lib64", "--ro-bind"])
-        .arg(runtime)
-        .arg("/runtime")
-        .args([
-            "--ro-bind-data",
-            &fd.to_string(),
-            "/tmp/client.exe",
-            "--chdir",
-            "/tmp",
-        ]);
+            "/tmp:rw,exec,nosuid,nodev,size=2g,mode=1777",
+            "--user",
+        ])
+        .arg(format!("{}:{}", unsafe { libc::getuid() }, unsafe {
+            libc::getgid()
+        }))
+        .arg("--mount")
+        .arg(format!(
+            "type=bind,src={},dst=/runtime,readonly",
+            runtime
+                .to_str()
+                .ok_or_else(|| anyhow::anyhow!("UTF8 runtime required"))?
+        ));
     for (k, v) in [
         ("PATH", "/usr/bin"),
         ("HOME", "/tmp/home"),
@@ -103,18 +96,10 @@ pub fn run(args: &[String]) -> Result<()> {
         ("WINEDEBUG", "-all"),
         ("WINEDLLOVERRIDES", "mscoree,mshtml="),
     ] {
-        cmd.args(["--setenv", k, v]);
+        cmd.arg("--env").arg(format!("{k}={v}"));
     }
-    cmd.args(["--", "/bin/sh", "-c", START, "isolated"])
+    cmd.args(["caskport-isolated:59", "/bin/sh", "-c", START, "isolated"])
         .args(&args[2..]);
-    unsafe {
-        cmd.pre_exec(move || {
-            if libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
     let out = cmd.output()?;
     ensure!(
         out.status.success(),

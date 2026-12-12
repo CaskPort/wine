@@ -17,7 +17,7 @@ for i in {1..100}; do
 done
 test -S "$dir/$WAYLAND_DISPLAY"
 "$WINELOADER" wineboot -u
-"$WINESERVER" -w
+for i in {1..200}; do test ! -f "$WINEPREFIX/system.reg" || break; sleep .1; done
 test -f "$WINEPREFIX/system.reg"
 i686-w64-mingw32-gcc -Wall -Werror -Wl,--file-alignment,4096 tests/reader-win.c -o "$dir/screen.exe" -luser32 -lgdi32
 i686-w64-mingw32-gcc -Wall -Werror -Wl,--file-alignment,4096 -DDESKTOP tests/reader-win.c -o "$dir/desktop.exe" -luser32 -lgdi32

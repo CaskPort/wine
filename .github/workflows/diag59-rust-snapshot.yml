@@ -49,15 +49,16 @@ jobs:
       - name: Test Rust entry point with two actual PE32 desktop reads
         working-directory: .github/diagnostics/rust-snapshot
         run: |
-          bash tests/hosted.sh "$RUNNER_TEMP/runtime" "$PWD/target/release/caskport-wine-snapshot"
+          timeout 180 bash -x tests/hosted.sh "$RUNNER_TEMP/runtime" "$PWD/target/release/caskport-wine-snapshot"
       - name: Private X11 desktop and host boundary
         if: always()
         working-directory: .github/diagnostics/rust-snapshot
         run: |
           set -eu
+          docker build -t caskport-isolated:59 - < tests/Dockerfile
           Xvfb :89 -screen 0 1280x720x24 -nolisten tcp -noreset &
           host=$!
           trap 'kill "$host"' EXIT
           i686-w64-mingw32-gcc -Wall -Werror tests/x11.c -o "$RUNNER_TEMP/x.exe" -luser32 -lgdi32
           sleep 1
-          python3 tests/outside.py "$RUNNER_TEMP/runtime" "$RUNNER_TEMP/x.exe"
+          timeout 150 python3 tests/outside.py "$RUNNER_TEMP/runtime" "$RUNNER_TEMP/x.exe"
