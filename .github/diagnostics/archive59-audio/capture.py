@@ -54,12 +54,16 @@ def capture(bits, root, work, trace):
             if item['sink'] != sink or item.get('corked', True) or item.get('mute', True):
                 continue
             pid = item.get('properties', {}).get('application.process.id', '')
+            if 'active_stream_observed' not in trace:
+                trace.append('active_stream_observed')
             if not re.fullmatch('[1-9][0-9]*', str(pid)):
                 continue
             try:
                 maps = Path(f"/proc/{pid}/maps").read_text()
             except (FileNotFoundError, ProcessLookupError):
                 continue
+            if 'stream_pid_readable' not in trace:
+                trace.append('stream_pid_readable')
             if any(row.endswith(' ' + str(driver.resolve())) for row in maps.splitlines()):
                 return True
         return False
@@ -82,7 +86,13 @@ def capture(bits, root, work, trace):
             trace.append("phase=prefix")
             sp.run([wine/'bin/wine','reg','add',r'HKCU\Software\Wine\Drivers','/v','Audio',
                     '/d','pulse','/f'], cwd=work, env=env, stdout=logs, stderr=logs, timeout=95, check=True)
-            sp.run([wine/'bin/wineserver','-w'], env=env, stdout=logs, stderr=logs, timeout=45,check=True)
+            # A fresh GUI prefix can keep explorer/services alive. Read the driver
+            # value back; waiting for all processes to exit is a teardown check.
+            trace.append('phase=audio-registry')
+            key = sp.check_output([wine/'bin/wine','reg','query',r'HKCU\Software\Wine\Drivers',
+                                   '/v','Audio'],cwd=work,env=env,stderr=logs,timeout=20)
+            require(re.search(rb'(?i)\bAudio\s+REG_SZ\s+pulse\s*$',key), 'audio registry readback')
+
             signal = stimulus().tobytes()
             (work/'stimulus.pcm').write_bytes(signal)
             trace.append('input_sha256=' + hashlib.sha256(signal).hexdigest())
@@ -102,6 +112,7 @@ def capture(bits, root, work, trace):
                     trace.append("route=active-stream-on-gate+sealed-winepulse.so")
                     witnessed=True
                 time.sleep(0.075)
+            trace.append('phase=player-exit')
             out = app.communicate(timeout=2)[0].strip()
             trace.append(f"player_exit={app.returncode}")
             require(app.returncode == 0, 'waveOut failed')
@@ -143,6 +154,10 @@ def main():
             ok = False
             # Only controlled numeric output and local failure names, never captured bytes.
             msg = str(exc) if type(exc) is ValueError else type(exc).__name__
+            if isinstance(exc, sp.CalledProcessError):
+                trace.append(f'child_exit={exc.returncode}')
+            if isinstance(exc, sp.TimeoutExpired):
+                trace.append(f'timeout_seconds={exc.timeout}')
             trace.append('reason=' + msg[:240].replace('\n',' '))
             verdict = f'PE{bits}_WAVEOUT_NOT_VERIFIED'
         text = '\n'.join(trace+[verdict]) + '\n'
