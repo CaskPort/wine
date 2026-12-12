@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 8
       - name: Verify scope and test lifecycle
         run: |
           git diff --exit-code 3f0e0fbf237d8435f503f3687a1e70d8e4dafb0a HEAD -- . ':(exclude).github/diagnostics/repeat' ':(exclude).github/workflows/diag59-repeat.yml'
