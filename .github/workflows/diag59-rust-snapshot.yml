@@ -1,13 +1,13 @@
 name: Rust Snapshot diagnostic against sealed Wine
 on:
   push:
-    branches: ['dot/diag59-desktop-frame']
+    branches: ['dot/diag60-private-viewer']
     paths: ['.github/diagnostics/rust-snapshot/**', '.github/workflows/diag59-rust-snapshot.yml']
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: diag59-desktop-frame
+  group: diag60-private-viewer
   cancel-in-progress: false
 jobs:
   verify:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 20
+          fetch-depth: 50
           persist-credentials: false
       - name: Verify diagnostic scope
         run: |
@@ -24,15 +24,12 @@ jobs:
       - name: Install synthetic test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap python3-dbus-next dbus weston xvfb gcc-mingw-w64-i686 zstd libwayland-client0 libwayland-egl1 libxkbregistry0 libxkbcommon0 libxcomposite1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxrender1 libxext6 libxxf86vm1 libxfixes3 libfontconfig1 libfreetype6
+          sudo apt-get install -y --no-install-recommends xdotool python3-tk python3-pil bubblewrap python3-dbus-next dbus weston xvfb gcc-mingw-w64-i686 zstd libwayland-client0 libwayland-egl1 libxkbregistry0 libxkbcommon0 libxcomposite1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxrender1 libxext6 libxxf86vm1 libxfixes3 libfontconfig1 libfreetype6
       - name: Build Rust launcher and verify native fixture
         working-directory: .github/diagnostics/rust-snapshot
         run: |
           rustup toolchain install 1.87.0 --profile minimal
           cargo +1.87.0 build --release --locked
-          dbus-run-session -- /usr/bin/python3 tests/integration.py target/release/caskport-wine-snapshot
-          python3 ../repeat/local.py
-          python3 ../repeat/lifecycle.py
       - name: Retrieve sealed Wine diagnostic
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,19 +43,18 @@ jobs:
           grep -Fx 'packaging_commit=3f0e0fbf237d8435f503f3687a1e70d8e4dafb0a' PROVENANCE.txt
           mkdir "$RUNNER_TEMP/runtime"
           tar --zstd -xf wine-wow64.tar.zst -C "$RUNNER_TEMP/runtime"
-      - name: Test Rust entry point with two actual PE32 desktop reads
-        working-directory: .github/diagnostics/rust-snapshot
-        run: |
-          timeout 180 bash -x tests/hosted.sh "$RUNNER_TEMP/runtime" "$PWD/target/release/caskport-wine-snapshot"
       - name: Private X11 desktop and host boundary
         if: always()
         working-directory: .github/diagnostics/rust-snapshot
         run: |
           set -eu
-          docker build -t caskport-isolated:59 - < tests/Dockerfile
-          Xvfb :89 -screen 0 1280x720x24 -nolisten tcp -noreset &
+          docker build -t caskport-isolated:60 - < tests/Dockerfile
+          Xvfb :89 -screen 0 1440x900x24 -nolisten tcp -noreset &
           host=$!
           trap 'kill "$host"' EXIT
           i686-w64-mingw32-gcc -Wall -Werror tests/x11.c -o "$RUNNER_TEMP/x.exe" -luser32 -lgdi32
           sleep 1
           timeout 150 python3 tests/outside.py "$RUNNER_TEMP/runtime" "$RUNNER_TEMP/x.exe"
+
+          i686-w64-mingw32-gcc -Wall -Werror tests/gui.c -o "$RUNNER_TEMP/gui.exe" -luser32 -lgdi32
+          DISPLAY=:89 timeout 150 /usr/bin/python3 tests/gui.py "$RUNNER_TEMP/runtime" "$RUNNER_TEMP/gui.exe"

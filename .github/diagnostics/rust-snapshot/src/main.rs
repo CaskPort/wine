@@ -227,9 +227,10 @@ async fn main() -> Result<()> {
         Some("launch") => launch(&args[1..], 0).await,
         Some("snapshot") => launch(&args[1..], 1).await,
         Some("compat") => launch(&args[1..], 3).await,
-        Some("isolated") => isolated::run(&args[1..]),
+        Some("isolated") => isolated::run(&args[1..], false),
+        Some("desktop") => isolated::run(&args[1..], true),
         _ => {
-            println!("CaskPort Wine Snapshot\n  install-identity\n  check\n  enroll EXE\n  launch RUNTIME PREFIX EXE [ARGS]\n  snapshot RUNTIME PREFIX EXE WIDTH HEIGHT [ARGS]\n  compat RUNTIME PREFIX EXE WIDTH HEIGHT [ARGS]");
+            println!("CaskPort Wine Snapshot (default OFF)\n  desktop RUNTIME EXE [ARGS]\n  isolated RUNTIME EXE [ARGS] (headless)\n  install-identity\n  check\n  enroll EXE\n  launch RUNTIME PREFIX EXE [ARGS]\n  snapshot RUNTIME PREFIX EXE WIDTH HEIGHT [ARGS]\n  compat RUNTIME PREFIX EXE WIDTH HEIGHT [ARGS]");
             Ok(())
         }
     }

@@ -21,7 +21,7 @@ for address in ("\0/tmp/.X11-unix/X89","\0cp-sibling-test","/tmp/cp-outside"):
         if not s.connect_ex(address): raise SystemExit(70)
 assert not any(k in os.environ for k in ("DBUS_SESSION_BUS_ADDRESS","WAYLAND_DISPLAY","CP_FRAME_ONCE"))
 '
-cat >/tmp/client.exe
+if [ "$1" = headless ]; then cat >/tmp/client.exe; shift; else gui=1; fi
 mkdir -m1777 /tmp/.X11-unix
 mkdir -m700 /tmp/home /tmp/xdg
 Xvfb :77 -screen 0 1280x720x24 -nolisten tcp -noreset 2>/tmp/xlog &
@@ -29,10 +29,11 @@ xpid=$!
 trap 'kill "$xpid" 2>/dev/null || true' EXIT
 for i in $(seq 1 100); do test ! -S /tmp/.X11-unix/X77 || break; sleep .1; done
 test -S /tmp/.X11-unix/X77
+if [ "${gui:-}" = 1 ]; then exec python3 -I -c "$@"; fi
 /runtime/bin/wine wineboot -u
 /runtime/bin/wine /tmp/client.exe "$@"
 "#;
-pub fn run(args: &[String]) -> Result<()> {
+pub fn run(args: &[String], gui: bool) -> Result<()> {
     ensure!(args.len() >= 2, "isolated RUNTIME EXE [ARGS]");
     let runtime = Path::new(&args[0]).canonicalize()?;
     ensure!(
@@ -53,7 +54,7 @@ pub fn run(args: &[String]) -> Result<()> {
     cmd.env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", "/nonexistent")
-        .stdin(Stdio::from(exe.file))
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .args([
@@ -98,8 +99,34 @@ pub fn run(args: &[String]) -> Result<()> {
     ] {
         cmd.arg("--env").arg(format!("{k}={v}"));
     }
-    cmd.args(["caskport-isolated:59", "/bin/sh", "-c", START, "isolated"])
-        .args(&args[2..]);
+    cmd.args(["caskport-isolated:60", "/bin/sh", "-c", START, "isolated"])
+        ;
+    if gui {
+        cmd.arg(include_str!("display.py")).arg(exe.file.metadata()?.len().to_string())
+            .args(&args[2..]).stderr(Stdio::null());
+        let mut viewer = Command::new("/usr/bin/python3")
+            .args(["-I", "-S", "-c", include_str!("view.py")])
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+        let result = (|| -> Result<()> {
+            let mut container = cmd.stdout(viewer.stdin.take().unwrap()).spawn()?;
+            let mut input = container.stdin.take().unwrap();
+            let mut events = viewer.stdout.take().unwrap();
+            std::thread::spawn(move || {
+                if std::io::copy(&mut {exe.file}, &mut input).is_ok() {
+                    let _ = std::io::copy(&mut events, &mut input);
+                }
+            });
+            let status = container.wait()?;
+            ensure!(status.success(), "isolated desktop exited {status}");
+            Ok(())
+        })();
+        drop(cmd);
+        let status = viewer.wait()?;
+        result?;
+        ensure!(status.success(), "viewer exited {status}");
+        return Ok(());
+    }
+    cmd.arg("headless").args(&args[2..]).stdin(Stdio::from(exe.file));
     let out = cmd.output()?;
     ensure!(
         out.status.success(),
