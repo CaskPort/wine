@@ -8,14 +8,16 @@ export XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-50
 export QT_QPA_PLATFORM=wayland LIBGL_ALWAYS_SOFTWARE=1
 mkdir -m700 "$XDG_RUNTIME_DIR"
 /usr/local/bin/snapshot install-identity
-kwin_wayland --virtual --width 1280 --height 720 --no-lockscreen --socket "$WAYLAND_DISPLAY" &
+Xvfb :91 -screen 0 1440x900x24 -nolisten tcp -noreset &
+sleep 1
+DISPLAY=:91 KWIN_COMPOSE=O2 kwin_wayland --x11 --width 1280 --height 720 --no-lockscreen --socket "$WAYLAND_DISPLAY" &
 for i in {1..100}; do test ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" || break; sleep .1; done
 test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
 dbus-update-activation-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORM HOME
 /usr/libexec/xdg-desktop-portal --replace -v > /tmp/portal.log 2>&1 &
 sleep 5
 /usr/local/bin/snapshot check || { tail -50 /tmp/portal.log; exit 1; }
-busctl --user list | grep org.freedesktop.impl.portal.desktop.kde
+busctl --user list | grep -E "org.kde.KWin|org.freedesktop.impl.portal.desktop.kde"
 # Capture test stops at the consent request. No approval or user files.
 dbus-monitor --session "type='method_call',interface='org.freedesktop.impl.portal.Screenshot',member='Screenshot'" > /tmp/consent &
 monitor=$!
@@ -41,7 +43,10 @@ for op,args,question,answer in [('enroll',['demo.exe'],b'YES',b'YES'),('snapshot
                 if 'io.github.CaskPort.WineSnapshotRust' in pathlib.Path('/tmp/consent').read_text(): break
                 time.sleep(.1)
             time.sleep(3)
-            assert os.waitpid(pid,os.WNOHANG)==(0,0), 'request terminated before cancellation'
+            if os.waitpid(pid,os.WNOHANG)!=(0,0):
+                print(os.read(fd,4096))
+                print(pathlib.Path("/tmp/consent").read_text())
+                raise RuntimeError("early termination")
             os.kill(pid,signal.SIGINT)
         os.waitpid(pid,0)
     finally:
