@@ -1,0 +1,320 @@
+name: Wine 12.0-rc1 archived native touch (diagnostic only)
+
+# One-off #59 experiment. No Wine build, no publication, no default-branch changes.
+'on':
+  pull_request:
+    types: [opened, synchronize]
+    branches: [develop]
+    paths:
+      - '.github/workflows/archive59-touch.yml'
+      - '.github/diagnostics/archive59-touch/**'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: diagnostic-touch-59-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  touch:
+    if: >-
+      github.repository == 'CaskPort/wine' && github.repository_id == '1389904798' &&
+      github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'dot/archive59-touch' &&
+      github.event.pull_request.base.ref == 'develop' &&
+      github.event.pull_request.base.sha == '6d6f6787686aecefc574c47967e1da9051d456a7' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      SOURCE_RUN: '48850854902'
+      SOURCE_JOB: '150215555131'
+      SOURCE_HEAD: '6412bf8f4074ee229683e0c9d69ae3b42361cbda'
+      SOURCE_BASE: '6d6f6787686aecefc574c47967e1da9051d456a7'
+      SOURCE_MERGE: '4771695dfa3da01e96b8154c60504eaf1a2b5c06'
+      SOURCE_BRANCH: 'sync/20261212-9375e13e1e0'
+      REPO_ID: '1389904798'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: diagnostic
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Admit exactly the diagnostic-only PR merge
+        id: scope
+        shell: bash
+        env:
+          DIAG_HEAD: ${{ github.event.pull_request.head.sha }}
+          DIAG_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/archive59-evidence"
+          trap 'printf "ARCHIVE59_UNVERIFIED phase=scope\n" | tee -a "$GITHUB_STEP_SUMMARY" >"$RUNNER_TEMP/archive59-evidence/seal.log"' ERR
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
+             "$GITHUB_HEAD_REF" == dot/archive59-touch && "$GITHUB_BASE_REF" == develop &&
+             "$DIAG_BASE" == "$SOURCE_BASE" && "$DIAG_HEAD" =~ ^[0-9a-f]{40}$ &&
+             "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$(git -C diagnostic rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git -C diagnostic show -s --format=%P HEAD)" == "$DIAG_BASE $DIAG_HEAD" ]]
+          export LC_ALL=C
+          cat >"$RUNNER_TEMP/allowed" <<'FILES'
+          A	.github/diagnostics/archive59-touch/drive.py
+          A	.github/diagnostics/archive59-touch/touch-observer.c
+          A	.github/diagnostics/archive59-touch/touch-seat.c
+          A	.github/diagnostics/archive59-touch/verify_touch.py
+          A	.github/workflows/archive59-touch.yml
+          FILES
+          for target in "$GITHUB_SHA" "$DIAG_HEAD"; do
+            git -C diagnostic diff --name-status --no-renames "$DIAG_BASE" "$target" | sort | diff -u "$RUNNER_TEMP/allowed" -
+            for f in $(cut -f2 "$RUNNER_TEMP/allowed"); do
+              [[ "$(git -C diagnostic ls-tree "$target" -- "$f" | cut -d' ' -f1)" == 100644 ]]
+            done
+          done
+          cd diagnostic/.github/diagnostics/archive59-touch
+          sha256sum --strict -c - <<'FIXTURES'
+          7072cc01233e3c5dc19f95ea2229b5c4e06ed6ba6fbf098ccbe381c0e13bb616  touch-observer.c
+          482958e579310d5724e3f37afbc7e5291bb0c4d20e61cd4ae563dbd3e1401f1b  verify_touch.py
+          392965c688e1785aa38456ec3ae6d56849ae07e0e16465232a3d719fa4687d66  drive.py
+          3dbe459d7e5683b66733fb15706ea54b9e8f31815ab4c67e1540aa26f93f864a  touch-seat.c
+          FIXTURES
+          python3 verify_touch.py --self-test
+
+      - name: Get Weston 13.0.0 (same source for compositor and private module)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: wayland-mirror/weston
+          ref: 712cdc56ab7eab5f11f4934e04904a6d01a07733
+          path: weston-src
+          persist-credentials: false
+
+      - name: Compile only diagnostic fixtures and isolated headless Weston
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          [[ "$ID:$VERSION_ID" == ubuntu:24.04 ]]
+          [[ "$(git -C weston-src rev-parse HEAD)" == 712cdc56ab7eab5f11f4934e04904a6d01a07733 ]]
+          [[ "$(git -C weston-src rev-parse HEAD:libweston/input.c)" == c72c24beef2114e1dbfbd38712214e291c424a55 ]]
+          src="$PWD/weston-src"
+          fix="$PWD/diagnostic/.github/diagnostics/archive59-touch"
+          prefix="$RUNNER_TEMP/weston-iso"
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -y --no-install-recommends build-dep weston
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 \
+            zstd wayland-utils libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 \
+            libxrender1 libxinerama1 libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 \
+            libxkbregistry0 meson ninja-build libwayland-dev
+          cd "$fix"
+          for arch in i686 x86_64; do
+            bits=64; if [[ "$arch" == i686 ]]; then bits=32; fi
+            "$arch-w64-mingw32-gcc" -std=c11 -O2 -Wall -Wextra -Werror touch-observer.c -o "observer$bits.exe" -luser32
+            "$arch-w64-mingw32-objdump" -f "observer$bits.exe"
+          done
+          cd "$RUNNER_TEMP"
+          meson setup build "$src" --prefix="$prefix" --libdir=lib/x86_64-linux-gnu --wrap-mode=nodownload \
+            -Dbackend-drm=false -Dbackend-x11=false -Dbackend-wayland=false -Dbackend-vnc=false \
+            -Dbackend-pipewire=false -Dbackend-rdp=false -Dxwayland=false -Dshell-desktop=false \
+            -Dshell-fullscreen=false -Dshell-ivi=false -Dshell-kiosk=true -Dremoting=false \
+            -Dpipewire=false -Dsimple-clients= -Ddemo-clients=false -Dscreenshare=false \
+            -Dcolor-management-lcms=false -Dsystemd=false -Drenderer-gl=false \
+            -Dbackend-drm-screencast-vaapi=false -Dbackend-default=headless
+          ninja -C build install | tail -5
+          cc -shared -fPIC -Wall -Werror -I"$src/include" -I"$src" \
+            $(pkg-config --cflags wayland-server pixman-1) "$fix/touch-seat.c" \
+            -Wl,--no-undefined "$prefix/lib/x86_64-linux-gnu/libweston-13.so" -lwayland-server \
+            -Wl,-rpath,"$prefix/lib/x86_64-linux-gnu" -o "$prefix/lib/x86_64-linux-gnu/weston/touch-seat.so"
+
+      - name: Verify #59 source, exact ZIPs, and same-archive boot seal
+        id: seal
+        shell: bash
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE59_DIAG_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -Eeuo pipefail
+          evidence="$RUNNER_TEMP/archive59-evidence"
+          phase=source
+          trap 'printf "ARCHIVE59_UNVERIFIED phase=%s\n" "$phase" | tee "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"' ERR
+          umask 077
+          work="$RUNNER_TEMP/archive59-private"
+          install="$RUNNER_TEMP/archive59-install"
+          mkdir "$work" "$install"
+          api=repos/CaskPort/wine
+          read_api() { timeout --kill-after=3s 22s gh api --hostname github.com "$1"; }
+          phase=diagnostic-signed-merge
+          read_api "$api/git/commits/$GITHUB_SHA" >"$work/diagnostic-merge.json"
+          jq -e --arg head "$ARCHIVE59_DIAG_HEAD" --arg base "$SOURCE_BASE" --arg merge "$GITHUB_SHA" '
+            .sha == $merge and .verification.verified == true and
+            .verification.reason == "valid" and ([.parents[].sha] == [$base, $head])
+          ' "$work/diagnostic-merge.json" >/dev/null
+          phase=source
+          read_api "$api/actions/runs/$SOURCE_RUN" >"$work/run.json"
+          jq -e --argjson run "$SOURCE_RUN" --argjson repo "$REPO_ID" \
+            --arg head "$SOURCE_HEAD" --arg base "$SOURCE_BASE" --arg branch "$SOURCE_BRANCH" '
+            .id == $run and .head_sha == $head and .head_branch == $branch and .run_attempt == 1 and
+            .repository.id == $repo and .head_repository.id == $repo and .event == "pull_request" and
+            .path == ".github/workflows/build.yml" and .workflow_id == 400219039 and
+            .status == "completed" and .conclusion == "success" and
+            ([.pull_requests[] | select(.number == 59 and .head.sha == $head and .head.ref == $branch and
+             .head.repo.id == $repo and .base.sha == $base and .base.ref == "develop" and
+             .base.repo.id == $repo)] | length) == 1
+          ' "$work/run.json" >/dev/null
+          read_api "$api/git/commits/$SOURCE_MERGE" >"$work/merge.json"
+          jq -e --arg head "$SOURCE_HEAD" --arg base "$SOURCE_BASE" --arg merge "$SOURCE_MERGE" '
+            .sha == $merge and .tree.sha == "c7ac6b754f608496c0cd046ba1466c7402d0e3a0" and
+            .verification.verified and ([.parents[].sha] == [$base, $head])
+          ' "$work/merge.json" >/dev/null
+          read_api "$api/actions/jobs/$SOURCE_JOB" >"$work/job.json"
+          jq -e --argjson job "$SOURCE_JOB" --argjson run "$SOURCE_RUN" --arg head "$SOURCE_HEAD" '
+            def ok($name): ([.steps[] | select(.name == $name and .status == "completed" and .conclusion == "success")] | length) == 1;
+            .id == $job and .run_id == $run and .run_attempt == 1 and .head_sha == $head and
+            .name == "WOW64 build (i386,x86_64)" and .status == "completed" and .conclusion == "success" and
+            ok("Build") and ok("Package WOW64 candidate (M1a, not a release)") and ok("Upload unverified WOW64 candidate") and
+            ok("Download the exact candidate from this workflow") and
+            ok("Smoke PE32 and PE64 in fresh prefixes (M1b, boot only)") and ok("Upload WOW64 boot evidence")
+          ' "$work/job.json" >/dev/null
+
+          fetch() {
+            local id="$1" name="$2" bytes="$3" digest="$4" expires="$5" dest="$6"
+            read_api "$api/actions/artifacts/$id" >"$dest.json"
+            jq -e --argjson id "$id" --argjson bytes "$bytes" --arg digest "sha256:$digest" \
+              --argjson repo "$REPO_ID" --argjson run "$SOURCE_RUN" --arg head "$SOURCE_HEAD" \
+              --arg branch "$SOURCE_BRANCH" --arg name "$name" --arg expires "$expires" '
+              .id == $id and .name == $name and .size_in_bytes == $bytes and .digest == $digest and
+              .expired == false and .expires_at == $expires and ((.expires_at | fromdateiso8601) > now + 15*60) and
+              .workflow_run.id == $run and .workflow_run.repository_id == $repo and
+              .workflow_run.head_repository_id == $repo and .workflow_run.head_sha == $head and
+              .workflow_run.head_branch == $branch
+            ' "$dest.json" >/dev/null
+            timeout --kill-after=5s 120s gh api --hostname github.com "$api/actions/artifacts/$id/zip" >"$dest"
+            [[ "$(stat -c '%s' "$dest")" == "$bytes" ]]
+            printf '%s  %s\n' "$digest" "$dest" | sha256sum --strict --check --status -
+          }
+          phase=boot-zip
+          fetch 16557908044 "wow64-boot-log-$SOURCE_MERGE-1" 866 \
+            8b9597ed130a7829f34382186f65f1c54f946ba614d784bf26d069f9d3d229dc \
+            2026-12-18T18:57:23Z "$work/boot.zip"
+          phase=candidate-zip
+          fetch 16559835509 "wow64-candidate-$SOURCE_MERGE-1" 521114811 \
+            ddf64954a3c9da87f00f1c8c7dfb20882e86a9baef75b0cd58e02ac2a5b1b8f1 \
+            2026-12-18T18:56:21Z "$work/candidate.zip"
+          unset GH_TOKEN GITHUB_TOKEN
+
+          phase=members-and-inner-seal
+          timeout --kill-after=5s 65s python3 - "$work" <<'PY_SEAL'
+          import hashlib
+          import os
+          import re
+          import shutil
+          import stat
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          work = Path(sys.argv[1])
+          name = "wine-wow64.tar.zst"
+
+          def require(ok):
+              if not ok:
+                  raise ValueError("archive seal check failed")
+
+          def check_members(z, expected):
+              members = z.infolist()
+              require(len(members) == len(expected) and {m.filename for m in members} == set(expected))
+              for member in members:
+                  mode = (member.external_attr >> 16) & 0o170000
+                  require(not member.is_dir() and mode in {0, stat.S_IFREG} and not (member.flag_bits & 1))
+                  require(0 < member.file_size <= expected[member.filename])
+
+          with zipfile.ZipFile(work / "boot.zip") as boot:
+              check_members(boot, {"boot-step.log": 8192, "pe32.log": 8192, "pe64.log": 8192,
+                                   "tested-SHA256SUMS": 128})
+              tested = boot.read("tested-SHA256SUMS")
+              match = re.fullmatch(rb"([0-9a-f]{64})  wine-wow64\.tar\.zst\n", tested)
+              require(match is not None)
+              summary = boot.read("boot-step.log").splitlines()
+              require(all(summary.count(f"PASS PE{n} (fresh prefix)".encode()) == 1 for n in (32, 64)))
+
+          with zipfile.ZipFile(work / "candidate.zip") as candidate:
+              check_members(candidate, {"BUILD-INFO.txt": 8192, "SHA256SUMS": 128, name: 600_000_000})
+              require(candidate.read("SHA256SUMS") == tested)
+              info = candidate.read("BUILD-INFO.txt").decode("utf-8").splitlines()
+              for key, expected in {"source_sha": os.environ["SOURCE_MERGE"], "repository": "CaskPort/wine",
+                                    "source_ref": "refs/pull/59/merge", "run_id": os.environ["SOURCE_RUN"],
+                                    "run_attempt": "1"}.items():
+                  require([line for line in info if line.startswith(f"{key}=")] == [f"{key}={expected}"])
+              with candidate.open(name) as src, (work / name).open("xb") as dst:
+                  shutil.copyfileobj(src, dst, 1024 * 1024)
+              with (work / name).open("rb") as archive:
+                  require(hashlib.file_digest(archive, "sha256").hexdigest().encode() == match[1])
+              (work / "inner.sha256").write_bytes(match[1] + b"\n")
+          PY_SEAL
+
+          phase=safe-payload
+          # Python's data extraction filter rejects escaping links and special files.
+          timeout --kill-after=5s 70s zstd -dq -o "$work/payload.tar" -- "$work/wine-wow64.tar.zst"
+          timeout --kill-after=5s 55s python3 - "$work/payload.tar" "$install" <<'PY_TAR'
+          import sys
+          import tarfile
+          with tarfile.open(sys.argv[1], "r:") as tar:
+              tar.extractall(path=sys.argv[2], filter="data")
+          PY_TAR
+          [[ -x "$install/bin/wine" && -x "$install/bin/wineserver" &&
+             -s "$install/lib/wine/x86_64-unix/winewayland.so" ]]
+          phase=fixture-proof
+          proof="$RUNNER_TEMP/archive59-proof"
+          mkdir "$proof"
+          cp -- "$work/inner.sha256" "$proof/inner.sha256"
+          printf '%s\n' \
+            "diag_run=$GITHUB_RUN_ID" "diag_merge=$GITHUB_SHA" "diag_head=$ARCHIVE59_DIAG_HEAD" \
+            "source_run=$SOURCE_RUN" "source_head=$SOURCE_HEAD" "source_merge=$SOURCE_MERGE" \
+            'candidate_artifact=16559835509' 'candidate_zip_sha256=ddf64954a3c9da87f00f1c8c7dfb20882e86a9baef75b0cd58e02ac2a5b1b8f1' \
+            'boot_artifact=16557908044' 'boot_zip_sha256=8b9597ed130a7829f34382186f65f1c54f946ba614d784bf26d069f9d3d229dc' \
+            "tested_sha256=$(cat "$work/inner.sha256")" 'PE32=PASS' 'PE64=PASS' >"$proof/scope"
+          (cd -- "$install" && sha256sum -- bin/wine bin/wineserver lib/wine/x86_64-unix/winewayland.so) >"$proof/installed.sha256"
+          chmod 400 "$proof"/*
+          chmod 500 "$proof"
+          printf 'ARCHIVE59_SEALED source=%s inner_sha256=%s boot=PE32_AND_PE64\n' \
+            "$SOURCE_MERGE" "$(cat "$work/inner.sha256")" | tee "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
+          rm -rf -- "$work"
+
+      - name: Verify compositor, client protocol and Win32 observations independently
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN DISPLAY WAYLAND_SOCKET XAUTHORITY
+          cd "$RUNNER_TEMP/archive59-install"
+          sha256sum --strict -c "$RUNNER_TEMP/archive59-proof/installed.sha256"
+          cd "$GITHUB_WORKSPACE/diagnostic/.github/diagnostics/archive59-touch"
+          python3 drive.py
+
+      - name: Preserve only bounded seal and capture evidence
+        if: always() && (steps.scope.outcome == 'success' || steps.scope.outcome == 'failure')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine59-archive-only-native-touch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/archive59-evidence/seal.log
+            ${{ runner.temp }}/archive59-evidence/pe32-contact*.log
+            ${{ runner.temp }}/archive59-evidence/pe64-contact*.log
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Remove private runner payload
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$RUNNER_TEMP" && "$RUNNER_TEMP" == "$(realpath -- "$RUNNER_TEMP")" ]]
+          if [[ -d "$RUNNER_TEMP/archive59-proof" && ! -L "$RUNNER_TEMP/archive59-proof" ]]; then
+            chmod 700 "$RUNNER_TEMP/archive59-proof"
+          fi
+          rm -rf -- "$RUNNER_TEMP/archive59-proof" "$RUNNER_TEMP/archive59-private" "$RUNNER_TEMP/archive59-install" "$RUNNER_TEMP"/archive59-pe*.??????
