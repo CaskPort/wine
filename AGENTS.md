@@ -132,3 +132,9 @@ scripts/new-patchset.sh <name>     # scaffold patches/<name>/
 
 Fork-owned scripts, documentation, CI, and patch metadata retain their normal
 editable locations. Do not weaken the upstream-owned boundary above.
+
+- Existing submodule pins are an explicit exception: `develop` and `master`
+  may receive a reviewed gitlink-only update to a new exact commit from the
+  configured upstream. Record old and new SHAs and run the affected build and
+  regression gates. This does not permit changing the submodule source URL,
+  adding or removing a submodule, or directly editing or vendoring its source.
