@@ -20,8 +20,8 @@ def send(kind,x,y,code):
 def event(e):
     kind = int(e.type)
     if kind==4:
-        panel.focus_set()
-    if panel.focus_get()!=panel:
+        panel.focus_force()
+    if kind != 4 and panel.focus_get()!=panel:
         return
     code = e.keysym_num if kind in (2,3) else (0 if kind==6 else e.num)
     if kind in (2,4):

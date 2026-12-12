@@ -1,6 +1,6 @@
 #include <windows.h>
 int main(void) {
-    HWND w = CreateWindowW(L"STATIC",L"",WS_POPUP|WS_VISIBLE,0,0,1280,720,NULL,NULL,NULL,NULL);
+    HWND w = CreateWindowW(L"STATIC",L"",WS_POPUP|WS_VISIBLE|SS_NOTIFY,0,0,1280,720,NULL,NULL,NULL,NULL);
     if (!w) return 2;
     HDC dc = GetDC(w);
     RECT r = {0,0,1280,720};

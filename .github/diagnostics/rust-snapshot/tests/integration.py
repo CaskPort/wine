@@ -37,7 +37,11 @@ def png(path, width, height, color):
 class Terminal:
     def __init__(self, executable, env, args):
         self.master, slave = pty.openpty()
-        self.process = subprocess.Popen([executable, *args],env=env,stdin=slave,stdout=slave,stderr=slave)
+        def controlling_tty():
+            import fcntl, termios
+            os.setsid()
+            fcntl.ioctl(0,termios.TIOCSCTTY,0)
+        self.process = subprocess.Popen([executable, *args],preexec_fn=controlling_tty,env=env,stdin=slave,stdout=slave,stderr=slave)
         os.close(slave)
         os.set_blocking(self.master,False)
         self.log = ''

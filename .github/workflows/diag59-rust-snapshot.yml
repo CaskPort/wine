@@ -30,6 +30,7 @@ jobs:
         run: |
           rustup toolchain install 1.87.0 --profile minimal
           cargo +1.87.0 build --release --locked
+          dbus-run-session -- /usr/bin/python3 tests/integration.py target/release/caskport-wine-snapshot
       - name: Retrieve sealed Wine diagnostic
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,6 +44,9 @@ jobs:
           grep -Fx 'packaging_commit=3f0e0fbf237d8435f503f3687a1e70d8e4dafb0a' PROVENANCE.txt
           mkdir "$RUNNER_TEMP/runtime"
           tar --zstd -xf wine-wow64.tar.zst -C "$RUNNER_TEMP/runtime"
+      - name: Foreground compatibility session with sealed PE32
+        working-directory: .github/diagnostics/rust-snapshot
+        run: timeout 180 bash tests/hosted.sh "$RUNNER_TEMP/runtime" "$PWD/target/release/caskport-wine-snapshot"
       - name: Private X11 desktop and host boundary
         if: always()
         working-directory: .github/diagnostics/rust-snapshot
@@ -58,3 +62,10 @@ jobs:
 
           i686-w64-mingw32-gcc -Wall -Werror tests/gui.c -o "$RUNNER_TEMP/gui.exe" -luser32 -lgdi32
           DISPLAY=:89 timeout 150 /usr/bin/python3 tests/gui.py "$RUNNER_TEMP/runtime" "$RUNNER_TEMP/gui.exe"
+
+      - name: Disposable KWin portal registration without capture
+        if: always()
+        working-directory: .github/diagnostics/rust-snapshot
+        run: |
+          docker build -f tests/KDE.Dockerfile -t cp-kde:60 .
+          timeout 90 docker run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges cp-kde:60

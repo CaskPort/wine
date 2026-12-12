@@ -1,3 +1,4 @@
+use tokio::sync::mpsc;
 mod broker;
 mod isolated;
 mod portal;
@@ -13,7 +14,10 @@ use std::{
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
-use tokio::sync::mpsc;
+fn foreground() -> bool {
+    unsafe { libc::tcgetpgrp(0) == libc::getpgrp() }
+}
+
 
 fn require_tty() -> Result<()> {
     ensure!(
@@ -79,6 +83,9 @@ async fn launch(args: &[String], mode: u8) -> Result<()> {
             && env::var_os("DISPLAY").is_none(),
         "env -u DISPLAY で Wayland セッションから起動してください"
     );
+    if mode == 3 {
+        ensure!(foreground(), "互換モードには前面の制御端末が必要です");
+    }
     let width = args[3].parse::<u32>()?;
     let height = args[4].parse::<u32>()?;
     ensure!(
@@ -137,9 +144,7 @@ async fn launch(args: &[String], mode: u8) -> Result<()> {
             for line in io::stdin().lock().lines() {
                 let Ok(line) = line else { break };
                 let quit = line.trim() == "q";
-                if key_tx.try_send(line).is_err() && quit {
-                    let _ = key_tx.blocking_send(String::from("q"));
-                }
+                if key_tx.blocking_send(line).is_err() { break; }
                 if quit {
                     break;
                 }
@@ -157,27 +162,36 @@ async fn launch(args: &[String], mode: u8) -> Result<()> {
     let mut pending = None;
     let mut next_capture = Instant::now();
     loop {
+        if enabled && !foreground() {
+            enabled = false;
+            armed = None;
+            pending = None;
+            keys.close();
+            eprintln!("互換モード停止。端末が前面にありません。");
+        }
         tokio::select! {
             biased;
             _=&mut interrupt=>bail!("中止しました"),
+            _=&mut deadline,if enabled=>{
+                enabled=false;
+                keys.close();
+                pending=None;
+                armed=None;
+                eprintln!("互換モードは制限時間に達しました。");
+            },
             key=keys.recv(),if enabled=>match key.as_deref().map(str::trim) {
                 Some("q")|None=>{
                     enabled=false;
+                    keys.close();
                     pending=None;
                     armed=None;
                     eprintln!("互換モード停止。アプリ終了まで待機します。");
                 }
-                Some("c") if pending.is_none() && Instant::now()>=next_capture=>{
+                Some("c") if foreground() && child.0.try_wait()?.is_none() && pending.is_none() && Instant::now()>=next_capture=>{
                     armed=None;
                     pending=Some(Box::pin(portal::capture(width,height)));
                 }
                 _=>(),
-            },
-            _=&mut deadline,if enabled=>{
-                enabled=false;
-                pending=None;
-                armed=None;
-                eprintln!("互換モードは制限時間に達しました。");
             },
             result=async {pending.as_mut().unwrap().await},if pending.is_some()=>{
                 pending=None;
@@ -194,6 +208,10 @@ async fn launch(args: &[String], mode: u8) -> Result<()> {
                 if let Some(status)=child.0.try_wait()? {
                     ensure!(status.success(),"Wine exit {status}");
                     return Ok(())
+                }
+                if mode == 3 && (!enabled || !foreground() || start.elapsed() >= Duration::from_secs(120)) {
+                    armed = None;
+                    continue;
                 }
                 if let Some(frame)=&armed {
                     match frame.serve(&mut process) {
