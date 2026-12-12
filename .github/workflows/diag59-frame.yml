@@ -1,0 +1,136 @@
+name: Wine 59 synthetic desktop frame diagnostic
+on:
+  push:
+    branches: ['dot/diag59-desktop-frame']
+    paths: ['.github/diagnostics/frame/**', '.github/workflows/diag59-frame.yml']
+permissions:
+  contents: read
+concurrency:
+  group: diag59-desktop-frame
+  cancel-in-progress: false
+jobs:
+  wow64:
+    name: WOW64 build (i386,x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify immutable diagnostic base
+        run: |
+          test "$(git rev-parse HEAD^)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+          test "$(git hash-object dlls/win32u/bitblt.c)" = c6021dde98fbb3711936749f415218415b269a1c
+
+      - name: Run PR tool fixture tests
+        shell: bash
+        run: |
+          python3 scripts/tests/test_retarget_patches.py
+          python3 scripts/tests/test_ge_harvest.py
+
+      - name: Install build dependencies
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd weston xvfb \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Apply all patchsets
+        shell: bash
+        run: |
+          bash scripts/apply-patches.sh --all
+          grep -q pUseForeignGdiBridge include/wine/gdi_driver.h
+          git apply --check .github/diagnostics/frame/0001-desktop-frame.patch
+          git apply .github/diagnostics/frame/0001-desktop-frame.patch
+
+      - name: "Regenerate protocol headers (same as GE prep; autoreconf omitted: breaks top-level Makefile generation)"
+        shell: bash
+        run: ./tools/make_requests
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wow64-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-wow64-${{ github.head_ref || github.ref_name }}-
+            ccache-wow64-master-
+
+      - name: Configure (WOW64)
+        shell: bash
+        run: |
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC="ccache gcc" \
+            x86_64_CC="ccache x86_64-w64-mingw32-gcc" \
+            i386_CC="ccache i686-w64-mingw32-gcc"
+
+      - name: Build
+        shell: bash
+        run: |
+          ccache --zero-stats
+          make -j"$(nproc)" > "$RUNNER_TEMP/build.log" 2>&1 || {
+            grep -C 6 'error:' "$RUNNER_TEMP/build.log" | tail -100 || true
+            tail -30 "$RUNNER_TEMP/build.log"
+            exit 1
+          }
+          test -s dlls/winewayland.drv/winewayland.so
+
+
+      - name: Synthetic PE32 desktop and ordinary DC checks
+        timeout-minutes: 12
+        run: bash .github/diagnostics/frame/run.sh
