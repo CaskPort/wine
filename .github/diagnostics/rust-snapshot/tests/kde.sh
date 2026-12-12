@@ -17,7 +17,7 @@ sleep 5
 /usr/local/bin/snapshot check || { tail -50 /tmp/portal.log; exit 1; }
 busctl --user list | grep org.freedesktop.impl.portal.desktop.kde
 # Capture test stops at the consent request. No approval or user files.
-dbus-monitor --session "type='method_call',interface='org.freedesktop.impl.portal.Access',member='AccessDialog'" > /tmp/consent &
+dbus-monitor --session "type='method_call',interface='org.freedesktop.impl.portal.Screenshot',member='Screenshot'" > /tmp/consent &
 monitor=$!
 sleep .5
 cd /home/test
@@ -40,11 +40,14 @@ for op,args,question,answer in [('enroll',['demo.exe'],b'YES',b'YES'),('snapshot
             for _ in range(100):
                 if 'io.github.CaskPort.WineSnapshotRust' in pathlib.Path('/tmp/consent').read_text(): break
                 time.sleep(.1)
+            time.sleep(3)
+            assert os.waitpid(pid,os.WNOHANG)==(0,0), 'request terminated before cancellation'
             os.kill(pid,signal.SIGINT)
         os.waitpid(pid,0)
     finally:
         os.close(fd)
 PY
 kill "$monitor" || true
-grep -E 'AccessDialog|CaskPort' /tmp/consent || { tail -30 /tmp/portal.log; exit 1; }
+grep -E 'Screenshot|CaskPort' /tmp/consent || { tail -30 /tmp/portal.log; exit 1; }
 grep -F 'io.github.CaskPort.WineSnapshotRust' /tmp/consent
+! grep -q 'A backend call failed' /tmp/portal.log
