@@ -25,11 +25,34 @@ applied at build time. Weekly GitHub Actions tracking of upstream.
 
 | Task | Location | Notes |
 |------|----------|-------|
+| Before working on patches | [Patch catalog](docs/patch-catalog/README.md) | Required reading: [patch lifecycle](#patch-documentation) |
 | Add/change a patch | `patches/<name>/` | see `patches/AGENTS.md` |
 | Apply/check logic | `scripts/apply-patches.sh` | see `scripts/AGENTS.md` |
 | Sync workflow | `.github/workflows/upstream-sync.yml` | see `.github/AGENTS.md` |
 | Daily operation | `docs/AI-OPERATIONS.md` | runbook for humans + AI |
 | Wine source | `dlls/`, `programs/`, `server/` | read-only reference |
+
+## Patch documentation
+
+- Before editing, applying, retargeting, removing, or auditing a patch, read
+  [the catalog](docs/patch-catalog/README.md), the affected directory README,
+  and every affected patch page. Follow the declared dependencies, source
+  evidence, and known validation limits. If a page is missing, inspect the
+  actual patch and series and add the missing entry; don't skip the other pages.
+  Check the actual diff, application order and target Git tree. The catalog is
+  neither approval to make a change nor a substitute for tests.
+- Maintain [the catalog](docs/patch-catalog/README.md) in the same PR when adding,
+  deleting, moving, or retargeting patches, or when changing a patchset definition
+  or application order. It has one page for every tracked patch and a README for
+  every tracked patch directory, including disabled and definition-only directories.
+- Regenerate from the staged patch/series changes:
+  `python3 docs/patch-catalog/generate.py --repo . --staged`.
+  Verify before review by adding `--check` to the same command. After commit,
+  use `--ref HEAD --check` in place of `--staged`.
+- Keep source provenance, patch application, compilation and runtime evidence
+  separate. Cite the exact revision, test scope and relevant run when known.
+  Don't infer a donor commit, dependency, or successful test from a filename,
+  an enabled series entry, or one successful build.
 
 ## OWNERSHIP BOUNDARY
 
@@ -84,3 +107,34 @@ scripts/new-patchset.sh <name>     # scaffold patches/<name>/
   `gitlab.winehq.org/wine/wine.git` when freshness matters).
 - Merge conflicts on sync mean overlay touched an upstream path — fix by hand.
 - Patch conflicts mean upstream moved — fix the `.patch` files, see runbook.
+
+## Integration branch rules and behavioral TDD
+
+- For PRs targeting `develop` or `master`, deliver fork-specific changes to
+  upstream-owned source as tracked `.patch` files in the owning patch series.
+  Scratch/work branches may edit source to derive the patch, but those raw
+  edits must not be included in the integration diff. Verify the resulting
+  tree against the selected pristine upstream and last integrated baseline;
+  distinguish genuine upstream sync commits from fork-specific edits.
+- Before editing or retargeting a behavioral patch, state its expected
+  behavior and record a failing regression or exact known-good comparison.
+  Run the same test after the change. Patch application, compilation, static
+  checks and mocks do not replace the runtime gate.
+- For every affected keyboard, mouse, audio or video path, run hosted virtual
+  end-to-end checks before integrating. Separate X11 and native Wayland when
+  applicable. Drive input from the outside and observe it at the Wine app;
+  for audio, play a deterministic signal and analyze captured PCM for timing,
+  channel mapping, dropouts and sample content, allowing declared format
+  conversion; for video, verify advancing decoded frames and their content.
+  Use hardware only for behavior the virtual setup cannot substantiate
+  (for example DualSense haptics). Record missing evidence as unverified;
+  do not use a skipped or unrelated check to clear a required gate.
+
+Fork-owned scripts, documentation, CI, and patch metadata retain their normal
+editable locations. Do not weaken the upstream-owned boundary above.
+
+- Existing submodule pins are an explicit exception: `develop` and `master`
+  may receive a reviewed gitlink-only update to a new exact commit from the
+  configured upstream. Record old and new SHAs and run the affected build and
+  regression gates. This does not permit changing the submodule source URL,
+  adding or removing a submodule, or directly editing or vendoring its source.
