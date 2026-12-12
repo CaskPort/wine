@@ -17,9 +17,8 @@ for i in {1..100}; do
 done
 test -S "$dir/$WAYLAND_DISPLAY"
 "$WINELOADER" wineboot -u
-for i in {1..200}; do test ! -f "$WINEPREFIX/system.reg" || break; sleep .1; done
+for i in {1..400}; do test ! -f "$WINEPREFIX/system.reg" || break; sleep .1; done
 test -f "$WINEPREFIX/system.reg"
-"$WINESERVER" -p120
 i686-w64-mingw32-gcc -Wall -Werror -Wl,--file-alignment,4096 tests/reader-win.c -o "$dir/screen.exe" -luser32 -lgdi32
 i686-w64-mingw32-gcc -Wall -Werror -Wl,--file-alignment,4096 -DDESKTOP tests/reader-win.c -o "$dir/desktop.exe" -luser32 -lgdi32
 dbus-run-session -- /usr/bin/python3 tests/integration.py "$binary" --wine "$runtime" --prefix "$WINEPREFIX" --clients "$dir/screen.exe" "$dir/desktop.exe"

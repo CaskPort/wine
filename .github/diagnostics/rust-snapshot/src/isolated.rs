@@ -90,7 +90,7 @@ pub fn run(args: &[String]) -> Result<()> {
         ("DISPLAY", ":77"),
         ("WINE_GRAPHICS_DRIVER", "x11"),
         ("WINEARCH", "wow64"),
-        ("WINEPREFIX", "/tmp/prefix"),
+        ("WINEPREFIX", "/tmp/home/prefix"),
         ("WINELOADER", "/runtime/bin/wine"),
         ("WINESERVER", "/runtime/bin/wineserver"),
         ("WINEDEBUG", "-all"),
