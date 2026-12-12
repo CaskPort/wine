@@ -22,11 +22,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Verify immutable diagnostic base
         run: |
-          test "$(git rev-parse HEAD^)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+          test "$(git rev-parse HEAD^^)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
           test "$(git hash-object dlls/win32u/bitblt.c)" = c6021dde98fbb3711936749f415218415b269a1c
 
       - name: Run PR tool fixture tests
@@ -94,7 +94,7 @@ jobs:
         shell: bash
         run: |
           bash scripts/apply-patches.sh --all
-          grep -q pUseForeignGdiBridge include/wine/gdi_driver.h
+          grep -q pGetForeignGdiSurfaceCaps include/wine/gdi_driver.h
           git apply --check .github/diagnostics/frame/0001-desktop-frame.patch
           git apply .github/diagnostics/frame/0001-desktop-frame.patch
 

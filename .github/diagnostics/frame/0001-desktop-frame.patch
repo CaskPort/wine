@@ -36,7 +36,7 @@
 +    HWND desktop = get_desktop_window();
 +    if (!desktop || NtUserWindowFromDC( src ) != desktop ||
 +        get_gdi_object_type( dst ) != NTGDI_OBJ_MEMDC ||
-+        !user_driver->pUseForeignGdiBridge() || get_system_metrics( SM_CMONITORS ) != 1 ||
++        !(user_driver->pGetForeignGdiSurfaceCaps() & WINE_GDI_FOREIGN_SURFACE_SHM) || get_system_metrics( SM_CMONITORS ) != 1 ||
 +        get_system_metrics( SM_CXSCREEN ) != w || get_system_metrics( SM_CYSCREEN ) != h)
 +        return FALSE;
 +    if (!(out = get_dc_ptr( dst ))) return FALSE;
