@@ -109,7 +109,7 @@ impl Armed {
             Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => return Ok(false),
             Err(err) => return Err(err.into()),
         };
-        if process.accept(credentials(&stream)?).is_err() {
+        if let Err(err)=process.accept(credentials(&stream)?) { eprintln!("peer rejected {err}");
             return Ok(false);
         }
         if Instant::now() >= self.until {

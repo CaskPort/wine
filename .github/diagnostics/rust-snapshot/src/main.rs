@@ -110,7 +110,7 @@ async fn launch(args: &[String], mode: u8) -> Result<()> {
             _=tokio::signal::ctrl_c()=>bail!("取り消しました"),
         };
         match frame {
-            Ok(frame) => Some(Armed::new(frame, Duration::from_secs(12))?),
+            Ok(frame) => Some(Armed::new(frame, Duration::from_secs(25))?),
             Err(err) => {
                 eprintln!("撮影を取得できませんでした ({err})。通常経路で起動します。");
                 None

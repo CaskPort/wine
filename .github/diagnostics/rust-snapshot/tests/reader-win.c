@@ -35,6 +35,7 @@ int main(void)
         puts("ordinary memory OK");
     } else {
         unsigned seen=0;
+        puts("PE32 armed"); fflush(stdout);
         for (int n=0;n<420;n++) {
             if (!BitBlt(dst,0,0,w,h,src,0,0,SRCCOPY)) return 6;
             GdiFlush();

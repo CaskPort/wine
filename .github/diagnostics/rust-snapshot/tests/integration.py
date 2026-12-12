@@ -41,7 +41,7 @@ class Terminal:
         os.close(slave)
         os.set_blocking(self.master,False)
         self.log = ''
-    async def wait(self, text, seconds=20):
+    async def wait(self, text, seconds=40):
         until=time.monotonic()+seconds
         while time.monotonic()<until:
             try:

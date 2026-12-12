@@ -1,7 +1,6 @@
 use crate::scope::Exe;
 use anyhow::{ensure, Result};
 use std::{
-    os::unix::{io::AsRawFd, process::CommandExt},
     path::Path,
     process::{Command, Stdio},
 };
@@ -23,8 +22,9 @@ for address in ("\0/tmp/.X11-unix/X89","\0cp-sibling-test","/tmp/cp-outside"):
 assert not any(k in os.environ for k in ("DBUS_SESSION_BUS_ADDRESS","WAYLAND_DISPLAY","CP_FRAME_ONCE"))
 '
 cat >/tmp/client.exe
+mkdir -m1777 /tmp/.X11-unix
 mkdir -m700 /tmp/home /tmp/xdg
-Xvfb :77 -screen 0 1280x720x24 -nolisten tcp -noreset &
+Xvfb :77 -screen 0 1280x720x24 -nolisten tcp -noreset 2>/tmp/xlog &
 xpid=$!
 trap 'kill "$xpid" 2>/dev/null || true' EXIT
 for i in $(seq 1 100); do test ! -S /tmp/.X11-unix/X77 || break; sleep .1; done
@@ -105,7 +105,7 @@ pub fn run(args: &[String]) -> Result<()> {
         out.status.success(),
         "isolated {:?}: {:?}",
         out.status,
-        String::from_utf8_lossy(&out.stderr[..out.stderr.len().min(1024)])
+        String::from_utf8_lossy(&out.stderr[..out.stderr.len().min(4096)])
     );
     println!("{:?}", String::from_utf8_lossy(&out.stdout));
     Ok(())
