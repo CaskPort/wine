@@ -663,6 +663,10 @@ jobs:
           find "$RUNNER_TEMP/weston-iso/include" -name "*.h" | sed -n '1,40p' || true
           echo "=== M. notify_* exported from built libweston ==="
           nm -D /tmp/wr/build/libweston/libweston-13.so.0.0.0 2>/dev/null | grep -E " notify_(motion|button|key|motion_absolute|pointer_frame|keyboard_focus)" || echo "MISSING-EXPORTS"
+          echo "=== N. seat lifecycle decls (forward-decl ground truth) ==="
+          grep -rn "weston_seat_init\|weston_seat_release" "$WESTON_SRC/libweston/" "$WESTON_SRC/compositor/" --include='*.h' | sed -n '1,20p' || true
+          echo "=== O. weston_log decl ==="
+          grep -n -B4 "weston_log(const char" "$WESTON_SRC/include/libweston/weston-log.h" | sed -n '1,15p' || true
           } | tee "$OUT"
 
       - name: Compile seat-drive.so
@@ -681,6 +685,12 @@ jobs:
             echo "COMPILE-FAILED (see log above + api-v2 dump)"
             exit 1
           fi
+          echo "=== warnings gate (want: none) ==="
+          if grep -iE "warning|implicit" /tmp/wr-artifacts/seat-drive-compile.log; then
+            echo "COMPILE-WARNINGS-PRESENT"
+            exit 1
+          fi
+          echo "COMPILE-CLEAN"
           echo "=== link (mirror test-plugin.so: undefined symbols forbidden) ==="
           cc -shared -fPIC -o /tmp/wr/seat-drive.so /tmp/wr/seat-drive.o \
             -Wl,--no-undefined \
@@ -723,6 +733,8 @@ jobs:
           grep -E "SEATDRIVE" "$RUNNER_TEMP/weston-seatdrv.log" | sed -n '1,10p' || echo "NO-SEATDRIVE-LINES-YET"
           echo "=== wl_seat globals (want: seat-drive with pointer+keyboard) ==="
           WAYLAND_DISPLAY="$SOCK" wayland-info 2>&1 | grep -B2 -A8 "wl_seat" | sed -n '1,60p' || true
+          WAYLAND_DISPLAY="$SOCK" wayland-info 2>&1 | grep -q "capabilities: pointer keyboard" \
+            || { echo "FATAL: seat-drive caps missing"; exit 1; }
           echo "=== drive: ABS move + click + key ==="
           echo "move ABS 100 100" > "$FIFO"
           sleep 1
@@ -736,8 +748,11 @@ jobs:
           sleep 1
           echo "quit" > "$FIFO"
           sleep 1
-          echo "=== SEATDRIVE lines after drive ==="
+          echo "=== SEATDRIVE lines after drive (want: in the log FILE) ==="
           grep -E "SEATDRIVE" "$RUNNER_TEMP/weston-seatdrv.log" | sed -n '1,30p' || echo "NO-SEATDRIVE-LINES"
+          NFILE="$(grep -c "SEATDRIVE" "$RUNNER_TEMP/weston-seatdrv.log" || true)"
+          echo "SEATDRIVE file lines: $NFILE (want >= 6: loaded + 5 drives + quit)"
+          [ "${NFILE:-0}" -ge 6 ] || { echo "FATAL: SEATDRIVE missing from log file"; exit 1; }
           echo "=== weston still alive (want: yes) ==="
           kill -0 "$WPID" 2>/dev/null && echo "ALIVE" || echo "DEAD"
           echo "=== weston log errors (want: none) ==="

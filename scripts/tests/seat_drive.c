@@ -52,6 +52,23 @@
 
 #include <libweston/libweston.h>
 #include <libweston/backend.h>
+#include <libweston/weston-log.h>
+
+/* Seat lifecycle (weston_seat_init/release, init/release_pointer/keyboard)
+ * is internal API: declared in the weston source tree, not in the installed
+ * headers. Forward declarations mirror the in-tree signatures (verified
+ * against $WESTON_SRC in the hosted bring-up dump, section N); the link
+ * step uses -Wl,--no-undefined against the built libweston so any drift
+ * fails loudly instead of warning-and-hoping. */
+struct xkb_keymap;
+void weston_seat_init(struct weston_seat *seat,
+		      struct weston_compositor *ec, const char *seat_name);
+int weston_seat_init_pointer(struct weston_seat *seat);
+int weston_seat_init_keyboard(struct weston_seat *seat,
+			      struct xkb_keymap *keymap);
+void weston_seat_release(struct weston_seat *seat);
+void weston_seat_release_pointer(struct weston_seat *seat);
+void weston_seat_release_keyboard(struct weston_seat *seat);
 
 #define SEAT_NAME "seat-drive"
 #define LINE_MAX 256
@@ -71,13 +88,16 @@ struct seat_drive {
 static void
 drive_log(const char *fmt, ...)
 {
+	/* Dual sink: weston_log lands in the --log file (CI greps it for
+	 * evidence); stderr keeps the Actions step log readable live. */
+	char msg[768];
 	va_list ap;
 
-	fprintf(stderr, "SEATDRIVE ");
 	va_start(ap, fmt);
-	vfprintf(stderr, fmt, ap);
+	vsnprintf(msg, sizeof(msg), fmt, ap);
 	va_end(ap);
-	fprintf(stderr, "\n");
+	weston_log("SEATDRIVE %s\n", msg);
+	fprintf(stderr, "SEATDRIVE %s\n", msg);
 }
 
 static void
