@@ -1,0 +1,429 @@
+name: Archive-only Wine 12.0-rc1 NCrypt interoperability (diagnostic only)
+
+# One-off cold replay of #59's existing build, not a Wine build or input test.
+# Add only this file on the named same-repo diagnostic draft based on develop.
+'on':
+  pull_request:
+    types: [opened, synchronize]
+    branches: [develop]
+    paths: ['.github/workflows/archive59-ncrypt.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: wine59-ncrypt-archive-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  NC_SOURCE: |
+    #define _WIN32_WINNT 0x0602
+    #define _CRT_SECURE_NO_WARNINGS
+    #include <windows.h>
+    #include <bcrypt.h>
+    #include <ncrypt.h>
+    #include <stdio.h>
+    #include <string.h>
+    #include <stdlib.h>
+
+    #define REQUIRE(label, expr) do { if (!(expr)) { \
+        printf("NC_FAIL %s\n", label); goto end; } } while (0)
+    #define CALL(label, expr) do { SECURITY_STATUS rc; \
+        if (getenv("NC_TRACE")) { fprintf(stderr, "NC_STAGE %s\n", label); fflush(stderr); } \
+        rc = (expr); if (rc != ERROR_SUCCESS) { \
+        printf("NC_FAIL %s %08lx\n", label, (unsigned long)rc); goto end; } } while (0)
+
+    static int check_ecdsa(NCRYPT_PROV_HANDLE provider)
+    {
+        NCRYPT_KEY_HANDLE key = 0;
+        BYTE digest[32] = {0x42, 0xc3, 0x11, 0x08}, sig[64] = {0};
+        DWORD n = 0;
+        int ok = 0;
+        CALL("P256-create", NCryptCreatePersistedKey(provider, &key,
+            BCRYPT_ECDSA_P256_ALGORITHM, NULL, 0, 0));
+        CALL("P256-finalize", NCryptFinalizeKey(key, 0));
+        CALL("P256-size", NCryptSignHash(key, NULL, digest, sizeof(digest), NULL, 0, &n, 0));
+        REQUIRE("P256-size", n == sizeof(sig));
+        CALL("P256-sign", NCryptSignHash(key, NULL, digest, sizeof(digest),
+            sig, sizeof(sig), &n, 0));
+        REQUIRE("P256-raw-signature", n == sizeof(sig));
+        CALL("P256-verify", NCryptVerifySignature(key, NULL, digest, sizeof(digest), sig, n, 0));
+        digest[0] ^= 1;
+        REQUIRE("P256-wrong-digest", NCryptVerifySignature(key, NULL, digest, sizeof(digest),
+            sig, n, 0) == (SECURITY_STATUS)NTE_BAD_SIGNATURE);
+        puts("NC_PASS P256_CREATE_SIGN_VERIFY_BAD_DIGEST_REJECTED");
+        ok = 1;
+    end:
+        if (key) NCryptFreeObject(key);
+        return ok;
+    }
+
+    static int check_rsa(NCRYPT_PROV_HANDLE provider)
+    {
+        NCRYPT_KEY_HANDLE key = 0;
+        DWORD bits = 2048, n = 0;
+        BCRYPT_OAEP_PADDING_INFO pad = { BCRYPT_SHA1_ALGORITHM, NULL, 0 };
+        BCRYPT_OAEP_PADDING_INFO mismatch = { BCRYPT_SHA256_ALGORITHM, NULL, 0 };
+        BYTE payload[] = { 0, 17, 97, 0, 255, 1, 33, 19, 0 };
+        BYTE encrypted[256] = {0}, decoded[256] = {0};
+        int ok = 0;
+        CALL("RSA-create", NCryptCreatePersistedKey(provider, &key, BCRYPT_RSA_ALGORITHM,
+            NULL, 0, 0));
+        CALL("RSA-length", NCryptSetProperty(key, NCRYPT_LENGTH_PROPERTY, (PBYTE)&bits,
+            sizeof(bits), 0));
+        CALL("RSA-finalize", NCryptFinalizeKey(key, 0));
+        CALL("OAEP-size", NCryptEncrypt(key, payload, sizeof(payload), &pad, NULL, 0, &n,
+            NCRYPT_PAD_OAEP_FLAG));
+        REQUIRE("OAEP-size", n == sizeof(encrypted));
+        CALL("OAEP-encrypt", NCryptEncrypt(key, payload, sizeof(payload), &pad,
+            encrypted, sizeof(encrypted), &n, NCRYPT_PAD_OAEP_FLAG));
+        REQUIRE("OAEP-encrypted-length", n == sizeof(encrypted));
+        CALL("OAEP-decrypt", NCryptDecrypt(key, encrypted, sizeof(encrypted), &pad,
+            decoded, sizeof(decoded), &n, NCRYPT_PAD_OAEP_FLAG));
+        REQUIRE("OAEP-content", n == sizeof(payload) && !memcmp(decoded, payload, n));
+        REQUIRE("OAEP-wrong-hash", NCryptDecrypt(key, encrypted, sizeof(encrypted),
+            &mismatch, decoded, sizeof(decoded), &n, NCRYPT_PAD_OAEP_FLAG) != ERROR_SUCCESS);
+        puts("NC_PASS RSA2048_OAEP_SHA1_EMPTY_LABEL_WRONG_HASH_REJECTED");
+        ok = 1;
+    end:
+        if (key) NCryptFreeObject(key);
+        return ok;
+    }
+
+    int main(void)
+    {
+        NCRYPT_PROV_HANDLE provider = 0;
+        int ec, rsa;
+        SECURITY_STATUS rc;
+        if (getenv("NC_TRACE")) { fputs("NC_STAGE provider\n", stderr); fflush(stderr); }
+        rc = NCryptOpenStorageProvider(&provider, MS_KEY_STORAGE_PROVIDER, 0);
+        if (rc != ERROR_SUCCESS)
+        {
+            printf("NC_FAIL provider %08lx\n", (unsigned long)rc);
+            return 2;
+        }
+        ec = check_ecdsa(provider);
+        rsa = check_rsa(provider);
+        NCryptFreeObject(provider);
+        if (!ec || !rsa) return 1;
+        printf("NC_OK PE%u\n", (unsigned int)(8 * sizeof(void *)));
+        return 0;
+    }
+
+jobs:
+  native:
+    if: >-
+      github.repository == 'CaskPort/wine' && github.repository_id == '1389904798' &&
+      github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'dot/archive59-ncrypt' &&
+      github.event.pull_request.base.ref == 'develop' &&
+      github.event.pull_request.base.sha == '6d6f6787686aecefc574c47967e1da9051d456a7' &&
+      github.run_attempt == 1
+    runs-on: windows-2025
+    permissions: {}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        bits: [32, 64]
+    steps:
+      - name: Compare identical source against the stock Windows software provider
+        shell: pwsh
+        env:
+          BITS: ${{ matrix.bits }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'unexpected runner' }
+          Set-Location $env:RUNNER_TEMP
+          Set-Content probe.c -Value $env:NC_SOURCE -Encoding ascii
+          $arch = if ($env:BITS -eq '64') { 'x64' } else { 'x86' }
+          $find = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $find -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'MSVC tools unavailable' }
+          $vc = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          & cmd.exe /d /c "call `"$vc`" $arch && cl /nologo /W3 /WX /O2 probe.c ncrypt.lib"
+          if ($LASTEXITCODE -ne 0) { throw 'compiler failed' }
+          $output = @(& .\probe.exe)
+          $rc = $LASTEXITCODE
+          $output
+          if ($rc -ne 0 -or $output.Count -ne 3 -or
+              $output[0] -cne 'NC_PASS P256_CREATE_SIGN_VERIFY_BAD_DIGEST_REJECTED' -or
+              $output[1] -cne 'NC_PASS RSA2048_OAEP_SHA1_EMPTY_LABEL_WRONG_HASH_REJECTED' -or
+              $output[2] -cne "NC_OK PE$env:BITS") { throw 'native baseline failed' }
+
+  archive:
+    if: >-
+      github.repository == 'CaskPort/wine' && github.repository_id == '1389904798' &&
+      github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'dot/archive59-ncrypt' &&
+      github.event.pull_request.base.ref == 'develop' &&
+      github.event.pull_request.base.sha == '6d6f6787686aecefc574c47967e1da9051d456a7' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SOURCE_RUN: '48850854902'
+      SOURCE_JOB: '150215555131'
+      SOURCE_HEAD: '6412bf8f4074ee229683e0c9d69ae3b42361cbda'
+      SOURCE_BASE: '6d6f6787686aecefc574c47967e1da9051d456a7'
+      SOURCE_MERGE: '4771695dfa3da01e96b8154c60504eaf1a2b5c06'
+      SOURCE_BRANCH: 'sync/20261212-9375e13e1e0'
+      REPO_ID: '1389904798'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: diagnostic
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Admit exactly the diagnostic-only PR merge
+        id: scope
+        shell: bash
+        env:
+          DIAG_HEAD: ${{ github.event.pull_request.head.sha }}
+          DIAG_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/archive59-evidence"
+          trap 'printf "ARCHIVE59_UNVERIFIED phase=scope\n" | tee -a "$GITHUB_STEP_SUMMARY" >"$RUNNER_TEMP/archive59-evidence/seal.log"' ERR
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
+             "$GITHUB_HEAD_REF" == dot/archive59-ncrypt && "$GITHUB_BASE_REF" == develop &&
+             "$DIAG_BASE" == "$SOURCE_BASE" && "$DIAG_HEAD" =~ ^[0-9a-f]{40}$ &&
+             "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$(git -C diagnostic rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git -C diagnostic show -s --format=%P HEAD)" == "$DIAG_BASE $DIAG_HEAD" ]]
+          [[ "$(git -C diagnostic diff --name-status --no-renames "$DIAG_BASE" "$GITHUB_SHA")" == $'A\t.github/workflows/archive59-ncrypt.yml' ]]
+          [[ "$(git -C diagnostic diff --name-status --no-renames "$DIAG_BASE" "$DIAG_HEAD")" == $'A\t.github/workflows/archive59-ncrypt.yml' ]]
+
+      - name: Install the two fixture compilers and archive runtime prerequisites
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          [[ "$ID:$VERSION_ID" == ubuntu:24.04 ]]
+          raw=$(mktemp "$RUNNER_TEMP/archive59-apt.XXXXXX")
+          trap 'rm -f -- "$raw"' EXIT
+          timeout --kill-after=5s 75s sudo apt-get -o Acquire::Retries=1 update >"$raw" 2>&1
+          timeout --kill-after=5s 150s sudo apt-get -o Acquire::Retries=1 -o DPkg::Lock::Timeout=10 \
+            install -y --no-install-recommends gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 \
+            zstd libfreetype6 libxext6 libxfixes3 \
+            libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 libgl1 \
+            libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0 >>"$raw" 2>&1
+
+      - name: Verify Wine PR 59 source, exact ZIPs, and same-archive boot seal
+        id: seal
+        shell: bash
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          evidence="$RUNNER_TEMP/archive59-evidence"
+          phase=source
+          trap 'printf "ARCHIVE59_UNVERIFIED phase=%s\n" "$phase" | tee "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"' ERR
+          umask 077
+          work="$RUNNER_TEMP/archive59-private"
+          install="$RUNNER_TEMP/archive59-install"
+          mkdir "$work" "$install"
+          api=repos/CaskPort/wine
+          read_api() { timeout --kill-after=3s 22s gh api --hostname github.com "$1"; }
+          read_api "$api/actions/runs/$SOURCE_RUN" >"$work/run.json"
+          jq -e --argjson run "$SOURCE_RUN" --argjson repo "$REPO_ID" \
+            --arg head "$SOURCE_HEAD" --arg base "$SOURCE_BASE" --arg branch "$SOURCE_BRANCH" '
+            .id == $run and .head_sha == $head and .head_branch == $branch and .run_attempt == 1 and
+            .repository.id == $repo and .head_repository.id == $repo and .event == "pull_request" and
+            .path == ".github/workflows/build.yml" and .workflow_id == 400219039 and
+            .status == "completed" and .conclusion == "success" and
+            ([.pull_requests[] | select(.number == 59 and .head.sha == $head and .head.ref == $branch and
+             .head.repo.id == $repo and .base.sha == $base and .base.ref == "develop" and
+             .base.repo.id == $repo)] | length) == 1
+          ' "$work/run.json" >/dev/null
+          read_api "$api/git/commits/$SOURCE_MERGE" >"$work/merge.json"
+          jq -e --arg head "$SOURCE_HEAD" --arg base "$SOURCE_BASE" --arg merge "$SOURCE_MERGE" '
+            .sha == $merge and .tree.sha == "c7ac6b754f608496c0cd046ba1466c7402d0e3a0" and
+            .verification.verified and ([.parents[].sha] == [$base, $head])
+          ' "$work/merge.json" >/dev/null
+          read_api "$api/actions/jobs/$SOURCE_JOB" >"$work/job.json"
+          jq -e --argjson job "$SOURCE_JOB" --argjson run "$SOURCE_RUN" --arg head "$SOURCE_HEAD" '
+            def ok($name): ([.steps[] | select(.name == $name and .status == "completed" and .conclusion == "success")] | length) == 1;
+            .id == $job and .run_id == $run and .run_attempt == 1 and .head_sha == $head and
+            .name == "WOW64 build (i386,x86_64)" and .status == "completed" and .conclusion == "success" and
+            ok("Build") and ok("Package WOW64 candidate (M1a, not a release)") and ok("Upload unverified WOW64 candidate") and
+            ok("Download the exact candidate from this workflow") and
+            ok("Smoke PE32 and PE64 in fresh prefixes (M1b, boot only)") and ok("Upload WOW64 boot evidence")
+          ' "$work/job.json" >/dev/null
+
+          fetch() {
+            local id="$1" name="$2" bytes="$3" digest="$4" expires="$5" dest="$6"
+            read_api "$api/actions/artifacts/$id" >"$dest.json"
+            jq -e --argjson id "$id" --argjson bytes "$bytes" --arg digest "sha256:$digest" \
+              --argjson repo "$REPO_ID" --argjson run "$SOURCE_RUN" --arg head "$SOURCE_HEAD" \
+              --arg branch "$SOURCE_BRANCH" --arg name "$name" --arg expires "$expires" '
+              .id == $id and .name == $name and .size_in_bytes == $bytes and .digest == $digest and
+              .expired == false and .expires_at == $expires and ((.expires_at | fromdateiso8601) > now + 15*60) and
+              .workflow_run.id == $run and .workflow_run.repository_id == $repo and
+              .workflow_run.head_repository_id == $repo and .workflow_run.head_sha == $head and
+              .workflow_run.head_branch == $branch
+            ' "$dest.json" >/dev/null
+            timeout --kill-after=5s 120s gh api --hostname github.com "$api/actions/artifacts/$id/zip" >"$dest"
+            [[ "$(stat -c '%s' "$dest")" == "$bytes" ]]
+            printf '%s  %s\n' "$digest" "$dest" | sha256sum --strict --check --status -
+          }
+          phase=boot-zip
+          fetch 16557908044 "wow64-boot-log-$SOURCE_MERGE-1" 866 \
+            8b9597ed130a7829f34382186f65f1c54f946ba614d784bf26d069f9d3d229dc \
+            2026-12-18T18:57:23Z "$work/boot.zip"
+          phase=candidate-zip
+          fetch 16559835509 "wow64-candidate-$SOURCE_MERGE-1" 521114811 \
+            ddf64954a3c9da87f00f1c8c7dfb20882e86a9baef75b0cd58e02ac2a5b1b8f1 \
+            2026-12-18T18:56:21Z "$work/candidate.zip"
+          unset GH_TOKEN GITHUB_TOKEN
+
+          phase=members-and-inner-seal
+          timeout --kill-after=5s 65s python3 - "$work" <<'PY_SEAL'
+          import hashlib
+          import os
+          import re
+          import shutil
+          import stat
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          work = Path(sys.argv[1])
+          name = "wine-wow64.tar.zst"
+
+          def require(ok):
+              if not ok:
+                  raise ValueError("archive seal check failed")
+
+          def check_members(z, expected):
+              members = z.infolist()
+              require(len(members) == len(expected) and {m.filename for m in members} == set(expected))
+              for member in members:
+                  mode = (member.external_attr >> 16) & 0o170000
+                  require(not member.is_dir() and mode in {0, stat.S_IFREG} and not (member.flag_bits & 1))
+                  require(0 < member.file_size <= expected[member.filename])
+
+          with zipfile.ZipFile(work / "boot.zip") as boot:
+              check_members(boot, {"boot-step.log": 8192, "pe32.log": 8192, "pe64.log": 8192,
+                                   "tested-SHA256SUMS": 128})
+              tested = boot.read("tested-SHA256SUMS")
+              match = re.fullmatch(rb"([0-9a-f]{64})  wine-wow64\.tar\.zst\n", tested)
+              require(match is not None)
+              summary = boot.read("boot-step.log").splitlines()
+              require(all(summary.count(f"PASS PE{n} (fresh prefix)".encode()) == 1 for n in (32, 64)))
+
+          with zipfile.ZipFile(work / "candidate.zip") as candidate:
+              check_members(candidate, {"BUILD-INFO.txt": 8192, "SHA256SUMS": 128, name: 600_000_000})
+              require(candidate.read("SHA256SUMS") == tested)
+              info = candidate.read("BUILD-INFO.txt").decode("utf-8").splitlines()
+              for key, expected in {"source_sha": os.environ["SOURCE_MERGE"], "repository": "CaskPort/wine",
+                                    "source_ref": "refs/pull/59/merge", "run_id": os.environ["SOURCE_RUN"],
+                                    "run_attempt": "1"}.items():
+                  require([line for line in info if line.startswith(f"{key}=")] == [f"{key}={expected}"])
+              with candidate.open(name) as src, (work / name).open("xb") as dst:
+                  shutil.copyfileobj(src, dst, 1024 * 1024)
+              with (work / name).open("rb") as archive:
+                  require(hashlib.file_digest(archive, "sha256").hexdigest().encode() == match[1])
+              (work / "inner.sha256").write_bytes(match[1] + b"\n")
+          PY_SEAL
+
+          [[ "$(cat "$work/inner.sha256")" == 11ebef2ae89fc4072a797535a10338bfea994ceeb7ee4269824b8f62cfb281d8 ]]
+          phase=safe-payload
+          # Python's data extraction filter rejects escaping links and special files.
+          timeout --kill-after=5s 70s zstd -dq -o "$work/payload.tar" -- "$work/wine-wow64.tar.zst"
+          timeout --kill-after=5s 55s python3 - "$work/payload.tar" "$install" <<'PY_TAR'
+          import sys
+          import tarfile
+          with tarfile.open(sys.argv[1], "r:") as tar:
+              tar.extractall(path=sys.argv[2], filter="data")
+          PY_TAR
+          [[ -x "$install/bin/wine" && -x "$install/bin/wineserver" &&
+             -s "$install/lib/wine/x86_64-windows/ncrypt.dll" &&
+             -s "$install/lib/wine/i386-windows/ncrypt.dll" ]]
+          printf 'ARCHIVE59_SEALED source=%s inner_sha256=%s boot=PE32_AND_PE64\n' \
+            "$SOURCE_MERGE" "$(cat "$work/inner.sha256")" | tee "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
+          rm -rf -- "$work"
+
+      - name: Verify boot and both NCrypt paths headless in fresh prefixes
+        timeout-minutes: 9
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN WINEARCH WINEDLLOVERRIDES WINEDLLPATH WINELOADER WINESERVER
+          ulimit -c 0
+          evidence="$RUNNER_TEMP/archive59-evidence"
+          install="$RUNNER_TEMP/archive59-install"
+          unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET
+          boot="$GITHUB_WORKSPACE/diagnostic/scripts/ci/wow64-boot-probe.c"
+          printf '1385181e95cfd530c9fd490bdb0e115ef3763a5829a6bbdfa76eeb3d7222ebd8  %s\n' "$boot" | sha256sum --strict --check --status -
+          export WINEDEBUG=-all WINELOADER="$install/bin/wine" WINESERVER="$install/bin/wineserver"
+          result=0
+          for bits in 64 32; do
+            trial=$(mktemp -d "$RUNNER_TEMP/archive59-pe$bits.XXXXXX")
+            export WINEPREFIX="$trial/prefix"
+            compiler=x86_64-w64-mingw32-gcc
+            [[ "$bits" == 64 ]] || compiler=i686-w64-mingw32-gcc
+            printf '%s\n' "$NC_SOURCE" >"$trial/probe.c"
+            log="$evidence/pe$bits.log"
+            if ! timeout -k 3 30 "$compiler" -std=c11 -O2 -Wall -Wextra -Werror \
+                 "$trial/probe.c" -o "$trial/probe.exe" -lncrypt; then
+              echo "NC_UNVERIFIED PE$bits compile" | tee "$log"
+              result=1
+              continue
+            fi
+            timeout -k 3 30 "$compiler" -Wall -Wextra -Werror -DEXPECTED_BITS="$bits" \
+              "$boot" -o "$trial/boot.exe"
+            rc=0
+            timeout -k 5 120 "$WINELOADER" "$trial/boot.exe" >"$trial/boot.out" 2>&1 || rc=$?
+            if [[ "$rc" != 0 || ! -d "$WINEPREFIX/drive_c/windows/system32" ]] ||
+                ! tr -d '\r' <"$trial/boot.out" | grep -Fx "wow64-probe-ok:$bits" >/dev/null; then
+              echo "NC_UNVERIFIED PE$bits boot exit=$rc" | tee "$log"
+              timeout -k 5 10 "$WINESERVER" -k >/dev/null 2>&1 || true
+              result=1
+              continue
+            fi
+            echo "NC_BOOT PE$bits PASS" >"$log"
+            rc=0
+            NC_TRACE=1 timeout -k 5 60 "$WINELOADER" "$trial/probe.exe" >"$trial/out" 2>"$trial/stderr" || rc=$?
+            timeout -k 5 10 "$WINESERVER" -k >/dev/null 2>&1 || true
+            printf 'NC_PASS P256_CREATE_SIGN_VERIFY_BAD_DIGEST_REJECTED\nNC_PASS RSA2048_OAEP_SHA1_EMPTY_LABEL_WRONG_HASH_REJECTED\nNC_OK PE%s\n' "$bits" >"$trial/expected"
+            tr -d '\r' <"$trial/out" >"$trial/observed"
+            tr -d '\r' <"$trial/stderr" | grep -E '^NC_STAGE [A-Za-z0-9-]{1,34}$' | head -24 >>"$log" || true
+            grep -E '^NC_(PASS|FAIL|OK) [A-Za-z0-9_ -]{1,90}$' "$trial/observed" | head -8 >>"$log" || true
+            if [[ "$rc" == 0 && -d "$WINEPREFIX/drive_c/windows/system32" ]] &&
+                cmp -s "$trial/expected" "$trial/observed"; then
+              echo "NC_RESULT PE$bits PASS" >>"$log"
+            else
+              echo "NC_RESULT PE$bits FAIL_OR_UNVERIFIED exit=$rc" >>"$log"
+              result=1
+            fi
+            tee -a "$GITHUB_STEP_SUMMARY" <"$log"
+          done
+          exit "$result"
+
+      - name: Preserve only bounded seal and NCrypt evidence
+        if: always() && (steps.scope.outcome == 'success' || steps.scope.outcome == 'failure')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine59-archive-only-ncrypt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/archive59-evidence/seal.log
+            ${{ runner.temp }}/archive59-evidence/pe32.log
+            ${{ runner.temp }}/archive59-evidence/pe64.log
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Remove private runner payload
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$RUNNER_TEMP" && "$RUNNER_TEMP" == "$(realpath -- "$RUNNER_TEMP")" ]]
+          rm -rf -- "$RUNNER_TEMP/archive59-private" "$RUNNER_TEMP/archive59-install" "$RUNNER_TEMP"/archive59-pe*.??????
