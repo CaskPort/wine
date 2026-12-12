@@ -1,0 +1,318 @@
+diff --git a/patches/series.conf b/patches/series.conf
+index ef23c1d7996cc2fe9cbbc2e966bab671c475cf77..6b30008db4c4c7feb6b1bbb9f5171b848355c3e6 100644
+--- a/patches/series.conf
++++ b/patches/series.conf
+@@ -24,6 +24,7 @@ valve-kernel
+ valve-device-input
+ valve-native-overrides
+ valve-graphics-wsi
++wow64-touch-input
+ valve-audio
+ valve-ddraw
+ valve-revert
+diff --git a/patches/wow64-touch-input/0001-wow64win-convert-touch-input.patch b/patches/wow64-touch-input/0001-wow64win-convert-touch-input.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..7bad3e497840461030e5a3225e8e080f3cfcf2f8
+--- /dev/null
++++ b/patches/wow64-touch-input/0001-wow64win-convert-touch-input.patch
+@@ -0,0 +1,100 @@
++diff --git a/dlls/win32u/ntuser_private.h b/dlls/win32u/ntuser_private.h
++index f630182..8346c3c 100644
++--- a/dlls/win32u/ntuser_private.h
+++++ b/dlls/win32u/ntuser_private.h
++@@ -106,8 +106,8 @@ struct mouse_tracking_info
++ struct touchinput_thread_data
++ {
++     BYTE       index;            /* history index */
++-    TOUCHINPUT current[8];       /* current touch state */
++-    TOUCHINPUT history[128][8];  /* touches history buffer */
+++    TOUCHINPUT current[NTUSER_MAX_TOUCH_INPUTS];
+++    TOUCHINPUT history[128][NTUSER_MAX_TOUCH_INPUTS];
++ };
++
++ /* this is the structure stored in TEB->Win32ClientInfo */
++diff --git a/dlls/wow64win/user.c b/dlls/wow64win/user.c
++index 6d90f66..bf3be8e 100644
++--- a/dlls/wow64win/user.c
+++++ b/dlls/wow64win/user.c
++@@ -128,6 +128,20 @@ typedef struct
++     ULONG dwExtraInfo;
++ } MOUSEMOVEPOINT32;
++
+++typedef struct
+++{
+++    LONG x;
+++    LONG y;
+++    ULONG hSource;
+++    DWORD dwID;
+++    DWORD dwFlags;
+++    DWORD dwMask;
+++    DWORD dwTime;
+++    ULONG dwExtraInfo;
+++    DWORD cxContact;
+++    DWORD cyContact;
+++} TOUCHINPUT32;
+++
++ typedef struct
++ {
++     UINT32 hdc;
++@@ -3326,10 +3340,43 @@ NTSTATUS WINAPI wow64_NtUserGetTouchInputInfo( UINT *args )
++ {
++     HTOUCHINPUT handle = get_handle( &args );
++     UINT count = get_ulong( &args );
++-    TOUCHINPUT *ptr = get_ptr( &args );
+++    TOUCHINPUT32 *inputs32 = get_ptr( &args );
++     int size = get_ulong( &args );
++
++-    return NtUserGetTouchInputInfo( handle, count, ptr, size );
+++    TOUCHINPUT inputs[NTUSER_MAX_TOUCH_INPUTS];
+++    UINT i;
+++
+++    if (size != sizeof(*inputs32))
+++    {
+++        set_last_error32( ERROR_INVALID_PARAMETER );
+++        return FALSE;
+++    }
+++
+++    /* Match win32u's copy length, including unused records in the history slot. */
+++    count = min( count, ARRAYSIZE( inputs ) );
+++    if (!NtUserGetTouchInputInfo( handle, count, inputs, sizeof(*inputs) )) return FALSE;
+++
+++    /* Let win32u validate the history handle before checking the destination. */
+++    if (!inputs32 && count)
+++    {
+++        set_last_error32( ERROR_NOACCESS );
+++        return FALSE;
+++    }
+++
+++    for (i = 0; i < count; i++)
+++    {
+++        inputs32[i].x = inputs[i].x;
+++        inputs32[i].y = inputs[i].y;
+++        inputs32[i].hSource = HandleToUlong( inputs[i].hSource );
+++        inputs32[i].dwID = inputs[i].dwID;
+++        inputs32[i].dwFlags = inputs[i].dwFlags;
+++        inputs32[i].dwMask = inputs[i].dwMask;
+++        inputs32[i].dwTime = inputs[i].dwTime;
+++        inputs32[i].dwExtraInfo = inputs[i].dwExtraInfo;
+++        inputs32[i].cxContact = inputs[i].cxContact;
+++        inputs32[i].cyContact = inputs[i].cyContact;
+++    }
+++    return TRUE;
++ }
++
++ NTSTATUS WINAPI wow64_NtUserGetUpdateRect( UINT *args )
++diff --git a/include/ntuser.h b/include/ntuser.h
++index 6bd065f..cca0ca0 100644
++--- a/include/ntuser.h
+++++ b/include/ntuser.h
++@@ -66,6 +66,9 @@ struct user_entry
++
++ #define MAX_USER_HANDLES ((LAST_USER_HANDLE - FIRST_USER_HANDLE + 1) >> 1)
++
+++/* Number of TOUCHINPUT records per NtUserGetTouchInputInfo history slot. */
+++#define NTUSER_MAX_TOUCH_INPUTS 8
+++
++ /* KernelCallbackTable codes, not compatible with Windows.
++    All of these functions must live inside user32.dll. Overwatch 2's
++    KiUserCallbackDispatcher hook verifies this and prevents the callback from
+diff --git a/patches/wow64-touch-input/definition b/patches/wow64-touch-input/definition
+new file mode 100644
+index 0000000000000000000000000000000000000000..6964dd560f1ea71914f3d9dd5c6a01d007ab3035
+--- /dev/null
++++ b/patches/wow64-touch-input/definition
+@@ -0,0 +1,5 @@
++Feature: wow64-touch-input
++Description: Convert native touch input history records for 32-bit callers.
++Author: FurDra64 <152027224+FurDra64@users.noreply.github.com>
++Upstream-Status: none
++Depends-On: valve-kernel, valve-graphics-wsi
+diff --git a/scripts/ci/smoke-wow64-touch.sh b/scripts/ci/smoke-wow64-touch.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..59eb32c6a0d40ce416342fedbcd002ffc02296cc
+--- /dev/null
++++ b/scripts/ci/smoke-wow64-touch.sh
+@@ -0,0 +1,38 @@
++#!/usr/bin/env bash
++# Run with a verified candidate already unpacked as in smoke-wow64-boot.sh.
++# The Wayland observer is a separate, end-to-end test.
++set -euo pipefail
++
++usage() {
++    echo "usage: $0 UNPACKED_INSTALL_ROOT"
++}
++if [[ ${1:-} == --help ]]; then usage; exit 0; fi
++if [[ $# != 1 ]]; then usage >&2; exit 2; fi
++if [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted ]]; then
++    echo "touch-input probe requires a GitHub-hosted runner" >&2
++    exit 2
++fi
++
++root=$(realpath -- "$1")
++here=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
++work=$(mktemp -d)
++trap 'rm -rf -- "$work"' EXIT
++unset WINEARCH WINEDLLOVERRIDES WINEDLLPATH
++export WINEDEBUG=-all WINELOADER="$root/bin/wine" WINESERVER="$root/bin/wineserver"
++[[ -x $WINELOADER && -x $WINESERVER ]]
++
++for bits in 64 32; do
++    arch=x86_64
++    if [[ $bits == 32 ]]; then arch=i686; fi
++    "${arch}-w64-mingw32-gcc" -std=c11 -O2 -Wall -Wextra -Werror -DEXPECTED_BITS="$bits" \
++        "$here/touch-input-probe.c" -o "$work/pe$bits.exe" -luser32
++
++    export WINEPREFIX="$work/prefix-pe$bits"
++    rc=0
++    timeout --kill-after=5s 120s "$WINELOADER" "$work/pe$bits.exe" \
++        > "$work/pe$bits.log" 2>&1 || rc=$?
++    timeout --kill-after=5s 10s "$WINESERVER" -k || true
++    cat "$work/pe$bits.log"
++    if (( rc != 0 )); then exit "$rc"; fi
++    tr -d '\r' < "$work/pe$bits.log" | grep -Fx "touch-input-ok:$bits" > /dev/null
++done
+diff --git a/scripts/ci/touch-input-probe.c b/scripts/ci/touch-input-probe.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..0af9de59847ae1794d76270c23e2b10721fbcb83
+--- /dev/null
++++ b/scripts/ci/touch-input-probe.c
+@@ -0,0 +1,139 @@
++/* Fork-specific ABI test. Supply pointer messages to DefWindowProcW to exercise
++ * win32u's history and WM_TOUCH callback independently of the Wayland driver. */
++#define WIN32_LEAN_AND_MEAN
++#define _WIN32_WINNT 0x0602
++#include <windows.h>
++#include <stddef.h>
++#include <stdio.h>
++#include <string.h>
++
++_Static_assert(EXPECTED_BITS == 32 || EXPECTED_BITS == 64, "PE target");
++_Static_assert(sizeof(void *) * 8 == EXPECTED_BITS, "compiler target");
++_Static_assert(sizeof(TOUCHINPUT) == (EXPECTED_BITS == 32 ? 40 : 48), "stride");
++_Static_assert(offsetof(TOUCHINPUT, hSource) == 8, "hSource");
++_Static_assert(offsetof(TOUCHINPUT, dwID) == (EXPECTED_BITS == 32 ? 12 : 16), "dwID");
++_Static_assert(offsetof(TOUCHINPUT, dwExtraInfo) == (EXPECTED_BITS == 32 ? 28 : 32), "dwExtraInfo");
++_Static_assert(offsetof(TOUCHINPUT, cyContact) == (EXPECTED_BITS == 32 ? 36 : 44), "cyContact");
++
++static UINT messages;
++static DWORD start_time;
++
++#define CHECK(expr) do { \
++    if (!(expr)) { \
++        DWORD err = GetLastError(); \
++        fprintf(stderr, "PE%d WM_TOUCH #%u line %d failed %s (error %lu)\n", \
++                EXPECTED_BITS, messages, __LINE__, #expr, err); \
++        ExitProcess(1); \
++    } \
++} while (0)
++
++/* Enough room to detect even a native 48-byte write per 40-byte entry. */
++enum { capacity = 8, slots = 12 };
++
++static void expect_failure(HTOUCHINPUT handle, UINT count, int size)
++{
++    TOUCHINPUT inputs[slots], snapshot[slots];
++    memset(inputs, 0xa5, sizeof(inputs));
++    memcpy(snapshot, inputs, sizeof(inputs));
++    SetLastError(0xdeadbeef);
++    CHECK(!GetTouchInputInfo(handle, count, inputs, size));
++    CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
++    CHECK(!memcmp(inputs, snapshot, sizeof(inputs)));
++}
++
++static void check_inputs(HTOUCHINPUT handle, UINT requested, UINT written)
++{
++    TOUCHINPUT inputs[slots], snapshot[slots];
++    UINT i;
++
++    memset(inputs, 0xa5, sizeof(inputs));
++    memcpy(snapshot, inputs, sizeof(inputs));
++    /* This implementation leaves LastError unchanged on success. */
++    SetLastError(0xdeadbeef);
++    CHECK(GetTouchInputInfo(handle, requested, inputs, sizeof(*inputs)));
++    CHECK(GetLastError() == 0xdeadbeef);
++    CHECK(!memcmp(inputs + written, snapshot + written, (slots - written) * sizeof(*inputs)));
++    for (i = 0; i < written; ++i)
++    {
++        const TOUCHINPUT *p = &inputs[i];
++        DWORD phase = i + 1 == messages ? TOUCHEVENTF_DOWN : TOUCHEVENTF_MOVE;
++        if (i >= messages)
++        {
++            /* win32u snapshots the full, initially zeroed slot even for one contact. */
++            static const TOUCHINPUT empty;
++            CHECK(!memcmp(p, &empty, sizeof(*p)));
++            continue;
++        }
++        CHECK(p->x == (100L + (LONG)i) * 100 && p->y == (240L - (LONG)i) * 100);
++        CHECK(p->hSource == (HANDLE)(ULONG_PTR)1);
++        CHECK(p->dwID == 7 + i);
++        CHECK(p->dwFlags == (TOUCHEVENTF_INRANGE | phase));
++        CHECK(!p->dwMask && !p->dwExtraInfo && !p->cxContact && !p->cyContact);
++        CHECK(p->dwTime - start_time <= GetTickCount() - start_time);
++    }
++}
++
++static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
++{
++    HTOUCHINPUT handle;
++    if (msg != WM_TOUCH) return DefWindowProcW(hwnd, msg, wp, lp);
++
++    ++messages;
++    CHECK(LOWORD(wp) == messages);
++    handle = (HTOUCHINPUT)lp; /* The first slot can have handle 0. */
++    check_inputs(handle, messages, messages);
++    if (messages == 1)
++    {
++        expect_failure(handle, 1, EXPECTED_BITS == 32 ? 48 : 40);
++        expect_failure(handle, 1, sizeof(TOUCHINPUT) - 1);
++        /* This fork's win32u currently reports 87 for out-of-range history slots. */
++        expect_failure((HTOUCHINPUT)(LONG_PTR)-1, 1, sizeof(TOUCHINPUT));
++        expect_failure((HTOUCHINPUT)(LONG_PTR)-1, 0, sizeof(TOUCHINPUT));
++#if EXPECTED_BITS == 32
++        SetLastError(0xdeadbeef);
++        CHECK(!GetTouchInputInfo(handle, 1, NULL, sizeof(TOUCHINPUT)));
++        CHECK(GetLastError() == ERROR_NOACCESS);
++        SetLastError(0xdeadbeef);
++        CHECK(!GetTouchInputInfo((HTOUCHINPUT)(LONG_PTR)-1, 1, NULL, sizeof(TOUCHINPUT)));
++        CHECK(GetLastError() == ERROR_INVALID_PARAMETER);
++#endif
++        check_inputs(handle, 2, 2);
++        check_inputs(handle, capacity + 1, capacity);
++        check_inputs(handle, 0, 0);
++        check_inputs(handle, 1, 1);
++    }
++    if (messages == capacity)
++    {
++        check_inputs(handle, 1, 1);
++        check_inputs(handle, capacity + 1, capacity);
++    }
++    CHECK(CloseTouchInputHandle(handle));
++    return 0;
++}
++
++int main(void)
++{
++    WNDCLASSW cls = {0};
++    HWND hwnd;
++    UINT i;
++    BOOL wow64;
++
++    CHECK(IsWow64Process(GetCurrentProcess(), &wow64));
++    CHECK(!!wow64 == (EXPECTED_BITS == 32));
++    cls.hInstance = GetModuleHandleW(NULL);
++    cls.lpfnWndProc = window_proc;
++    cls.lpszClassName = L"TouchInputProbe";
++    CHECK(RegisterClassW(&cls));
++    hwnd = CreateWindowW(cls.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL,
++                         cls.hInstance, NULL);
++    CHECK(hwnd && RegisterTouchWindow(hwnd, 0));
++    start_time = GetTickCount();
++    for (i = 0; i < capacity; ++i)
++    {
++        DefWindowProcW(hwnd, WM_POINTERDOWN, MAKEWPARAM(7 + i, 0), MAKELPARAM(100 + i, 240 - i));
++        CHECK(messages == i + 1);
++    }
++    CHECK(DestroyWindow(hwnd));
++    printf("touch-input-ok:%d\n", EXPECTED_BITS);
++    return 0;
++}
