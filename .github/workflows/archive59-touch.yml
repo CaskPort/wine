@@ -76,9 +76,9 @@ jobs:
           done
           cd diagnostic/.github/diagnostics/archive59-touch
           sha256sum --strict -c - <<'FIXTURES'
-          7072cc01233e3c5dc19f95ea2229b5c4e06ed6ba6fbf098ccbe381c0e13bb616  touch-observer.c
+          afabe344aea40fd604bb420a7eaf33e8da29285c2b98ecc59029a334e6642636  touch-observer.c
           482958e579310d5724e3f37afbc7e5291bb0c4d20e61cd4ae563dbd3e1401f1b  verify_touch.py
-          392965c688e1785aa38456ec3ae6d56849ae07e0e16465232a3d719fa4687d66  drive.py
+          777c2bc9032c8c08f5c920a8bad351172265b9c350ee80d26571bf48cd9510aa  drive.py
           3dbe459d7e5683b66733fb15706ea54b9e8f31815ab4c67e1540aa26f93f864a  touch-seat.c
           FIXTURES
           python3 verify_touch.py --self-test

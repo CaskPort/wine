@@ -72,7 +72,7 @@ int main(void)
 {
     WNDCLASSW cls = {0};
     MSG msg;
-    int ret;
+    DWORD start;
     HWND w;
     POINT origin = {0,0};
     RECT rc;
@@ -91,9 +91,19 @@ int main(void)
         return 12;
     printf("READY %u %ld %ld %ld %ld\n", (unsigned)sizeof(void*)*8,
            origin.x, origin.y, rc.right, rc.bottom);
-    while ((ret = GetMessageW(&msg, NULL, 0, 0)) > 0) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
+    /* A blocking GetMessageW failed before any controlled touch on the
+     * archived candidate. Follow the alpha fixture's bounded polling
+     * strategy. A wait result alone never proves dispatch or delivery. */
+    start = GetTickCount();
+    while (GetTickCount() - start < 21000) {
+        for (unsigned i = 0; i < 256 && PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE); ++i) {
+            if (msg.message == WM_QUIT) return (int)msg.wParam;
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (MsgWaitForMultipleObjectsEx(0, NULL, 10, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_FAILED)
+            Sleep(10);
     }
-    return ret < 0 ? 13 : (int)msg.wParam;
+    printf("ERROR dispatch_timeout %lu\n", GetLastError());
+    return 14;
 }

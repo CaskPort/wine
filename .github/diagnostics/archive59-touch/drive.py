@@ -83,8 +83,10 @@ def run(bits, contact, work, evidence, wine, weston):
                 app=sp.Popen([wine/"bin/wine",Path.cwd()/f"observer{bits}.exe"],
                     env=dict(local,WAYLAND_DEBUG="client",WINEDEBUG="-all,+loaddll"),
                     stdout=out,stderr=err)
-            require(wait_for(lambda: read(obs).startswith(f"READY {bits} ") or app.poll() is not None,35)
-                    and app.poll() is None, "observer not ready")
+            ready=f"READY {bits} "
+            require(wait_for(lambda: read(obs).startswith(ready) or app.poll() is not None,35)
+                    and read(obs).startswith(ready), "observer did not emit READY")
+            require(app.poll() is None,"observer exited after READY")
             require(re.search(r"Loaded .*winewayland\.drv\b",read(wire),re.I) and
                     not re.search(r"Loaded .*winex11\.drv\b",read(wire),re.I), "unproven backend")
             require(re.search(r"get_touch\(new id wl_touch[@#]",read(wire)), "no wl_touch binding")
@@ -139,6 +141,8 @@ def run(bits, contact, work, evidence, wine, weston):
                 logs.append(f"wl_touch@{obj}.{kind}({args})")
         logs.extend(re.findall(r"TOUCH59 ACK [DMU] id=\d+ surface=\d+",read(seat))[:4])
         (evidence/f"pe{bits}-contact{contact}.log").write_text("\n".join(logs)+"\n")
+        for line in logs:
+            print("TOUCH59_WITNESS "+line, flush=True)
 
 def main():
     env=os.environ
