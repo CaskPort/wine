@@ -34,7 +34,7 @@ impl Portal {
             .call_method("Register", &(ID, HashMap::<&str, Value<'_>>::new()))
             .await?;
         ensure!(
-            message.body().signature().is_none(),
+            message.body().signature().is_none_or(|sig| sig.as_str().is_empty()) && message.body().is_empty(),
             "unexpected registry reply"
         );
         let header = message.header();
