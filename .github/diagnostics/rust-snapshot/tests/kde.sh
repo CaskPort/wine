@@ -8,9 +8,10 @@ export XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-50
 export QT_QPA_PLATFORM=wayland LIBGL_ALWAYS_SOFTWARE=1
 mkdir -m700 "$XDG_RUNTIME_DIR"
 /usr/local/bin/snapshot install-identity
+mkdir -p -m1777 /tmp/.X11-unix
 Xvfb :91 -screen 0 1440x900x24 -nolisten tcp -noreset &
 sleep 1
-DISPLAY=:91 KWIN_COMPOSE=O2 kwin_wayland --x11 --width 1280 --height 720 --no-lockscreen --socket "$WAYLAND_DISPLAY" &
+DISPLAY=:91 KWIN_COMPOSE=O2 kwin_wayland --x11-display :91 --width 1280 --height 720 --no-lockscreen --socket "$WAYLAND_DISPLAY" &
 for i in {1..100}; do test ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" || break; sleep .1; done
 test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
 dbus-update-activation-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORM HOME
