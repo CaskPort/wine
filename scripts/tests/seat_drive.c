@@ -34,7 +34,7 @@
  *   cc -shared -fPIC -o seat-drive.so scripts/tests/seat_drive.c \
  *     -I"$WESTON_SRC/include" -I"$WESTON_SRC" \
  *     "$WESTON_BUILD/libweston/libweston-13.so" \
- *     $(pkg-config --cflags wayland-server) -lwayland-server
+ *     $(pkg-config --cflags wayland-server pixman-1) -lwayland-server
  */
 #define _POSIX_C_SOURCE 200809L
 

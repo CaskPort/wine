@@ -673,8 +673,8 @@ jobs:
           export LD_LIBRARY_PATH="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu:/tmp/wr/build/libweston${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           echo "=== compile (object first: catches all API errors) ==="
           cc -c -o /tmp/wr/seat-drive.o scripts/tests/seat_drive.c \
-            -I"$WESTON_SRC/include" -I"$WESTON_SRC" \
-            $(pkg-config --cflags wayland-server) \
+            -fPIC -I"$WESTON_SRC/include" -I"$WESTON_SRC" \
+            $(pkg-config --cflags wayland-server pixman-1) \
             -Wall 2>&1 | tee /tmp/wr-artifacts/seat-drive-compile.log || true
           # NOTE: no `| head` under pipefail; sed gate instead.
           if [ ! -s /tmp/wr/seat-drive.o ]; then
