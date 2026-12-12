@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 8
+          fetch-depth: 20
           persist-credentials: false
       - name: Verify diagnostic scope
         run: |
@@ -24,7 +24,7 @@ jobs:
       - name: Install synthetic test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-dbus-next dbus weston xvfb gcc-mingw-w64-i686 zstd libwayland-client0 libwayland-egl1 libxkbregistry0 libxkbcommon0 libxcomposite1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxrender1 libxext6 libxxf86vm1 libxfixes3 libfontconfig1 libfreetype6
+          sudo apt-get install -y --no-install-recommends bubblewrap python3-dbus-next dbus weston xvfb gcc-mingw-w64-i686 zstd libwayland-client0 libwayland-egl1 libxkbregistry0 libxkbcommon0 libxcomposite1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxrender1 libxext6 libxxf86vm1 libxfixes3 libfontconfig1 libfreetype6
       - name: Build Rust launcher and verify native fixture
         working-directory: .github/diagnostics/rust-snapshot
         run: |
@@ -50,3 +50,14 @@ jobs:
         working-directory: .github/diagnostics/rust-snapshot
         run: |
           bash tests/hosted.sh "$RUNNER_TEMP/runtime" "$PWD/target/release/caskport-wine-snapshot"
+      - name: Private X11 desktop and host boundary
+        if: always()
+        working-directory: .github/diagnostics/rust-snapshot
+        run: |
+          set -eu
+          Xvfb :89 -screen 0 1280x720x24 -nolisten tcp -noreset &
+          host=$!
+          trap 'kill "$host"' EXIT
+          i686-w64-mingw32-gcc -Wall -Werror tests/x11.c -o "$RUNNER_TEMP/x.exe" -luser32 -lgdi32
+          sleep 1
+          python3 tests/outside.py "$RUNNER_TEMP/runtime" "$RUNNER_TEMP/x.exe"

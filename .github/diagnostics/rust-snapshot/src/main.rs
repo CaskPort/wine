@@ -1,4 +1,5 @@
 mod broker;
+mod isolated;
 mod portal;
 mod scope;
 
@@ -226,7 +227,7 @@ async fn main() -> Result<()> {
         Some("launch") => launch(&args[1..], 0).await,
         Some("snapshot") => launch(&args[1..], 1).await,
         Some("compat") => launch(&args[1..], 3).await,
-        Some("isolated") => bail!("仮想デスクトップの隔離を検証できていません"),
+        Some("isolated") => isolated::run(&args[1..]),
         _ => {
             println!("CaskPort Wine Snapshot\n  install-identity\n  check\n  enroll EXE\n  launch RUNTIME PREFIX EXE [ARGS]\n  snapshot RUNTIME PREFIX EXE WIDTH HEIGHT [ARGS]\n  compat RUNTIME PREFIX EXE WIDTH HEIGHT [ARGS]");
             Ok(())
