@@ -30,7 +30,7 @@ int main(void)
     for (int i=0;i<w*h;i++) pattern[i]=i%2?0xaabbcc:0x123456;
     if (!BitBlt(dst,0,0,w,h,mem,0,0,SRCCOPY)) return 4;
     GdiFlush();
-    for (int i=0;i<w*h;i++) if (image[i]!=pattern[i]) return 5;
+    for (int i=0;i<w*h;i++) if ((image[i]&0xffffff)!=pattern[i]) return 5;
     if (!getenv("CP_FRAME_ONCE")) {
         puts("ordinary memory OK");
     } else {

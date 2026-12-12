@@ -60,9 +60,16 @@ class Terminal:
         os.write(self.master,(command+'\n').encode())
     async def finish(self, expected=0):
         until=time.monotonic()+25
-        while self.process.poll() is None and time.monotonic()<until:
+        while time.monotonic()<until:
+            try:
+                self.log += os.read(self.master,65536).decode(errors='replace')
+            except BlockingIOError:
+                pass
+            except OSError as exc:
+                if exc.errno!=errno.EIO:raise
+                if self.process.poll() is not None:break
             await asyncio.sleep(.05)
-        assert self.process.poll()==expected, self.log
+        assert self.process.poll()==expected, (self.process.poll(),self.log)
     def close(self):
         if self.process.poll() is None:
             self.process.kill()
@@ -145,8 +152,9 @@ async def test(args):
         await entry('check')
         for client in clients:
             options=[runtime,prefix,client,width,height]
+            count=len(calls)
             await entry('launch',runtime,prefix,client)
-            assert len(calls)==0 or args.wine
+            assert len(calls)==count
             await entry('enroll',client)
             term=Terminal(executable,env,['snapshot',*map(str,options)])
             try:
@@ -181,6 +189,7 @@ async def test(args):
                 await term.finish()
                 assert not queue and len(calls)==count+5
                 assert len(re.findall('画像FDを送信しました',term.log))==2
+                print('received:',re.findall(r'frame [0-9a-f]+ pid [0-9]+',term.log))
                 print(client.name, 'default-off, two fresh frames, decline, stale, stop, late command rejected')
             finally:term.close()
         assert prompts==[ID],prompts

@@ -5,6 +5,7 @@ binary=$2
 dir=$(mktemp -d)
 export XDG_RUNTIME_DIR="$dir" WAYLAND_DISPLAY=rust-synthetic WINEPREFIX="$dir/prefix" WINEARCH=wow64
 export WINELOADER="$runtime/bin/wine" WINESERVER="$runtime/bin/wineserver"
+export WINE_GRAPHICS_DRIVER=wayland
 export WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml='
 unset DISPLAY CP_FRAME_ONCE
 weston --backend=headless-backend.so --width=1280 --height=720 --socket="$WAYLAND_DISPLAY" --idle-time=0 --no-config --log="$dir/weston.log" &
