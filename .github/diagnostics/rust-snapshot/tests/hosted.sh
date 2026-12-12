@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 runtime=$1
+find "$runtime" -name "*preloader*" -print
 binary=$2
 dir=$(mktemp -d)
 export XDG_RUNTIME_DIR="$dir" WAYLAND_DISPLAY=rust-synthetic WINEPREFIX="$dir/prefix" WINEARCH=wow64

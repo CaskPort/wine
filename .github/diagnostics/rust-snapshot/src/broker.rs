@@ -31,6 +31,11 @@ impl Process {
         ensure!(fd >= 0, "pidfd_open failed");
         let pidfd = unsafe { File::from_raw_fd(fd as i32) };
         let mut allowed = vec![inode(&fs::metadata(wine)?)];
+        if let Some(runtime)=wine.parent().and_then(Path::parent) {
+            for path in ["lib/wine/x86_64-unix/wine-preloader","lib64/wine/x86_64-unix/wine-preloader","lib/wine/x86_64-unix/wine"] {
+                if let Ok(meta)=fs::metadata(runtime.join(path)){allowed.push(inode(&meta));}
+            }
+        }
         if let Ok(meta) = fs::metadata(wine.with_file_name("wine-preloader")) {
             allowed.push(inode(&meta));
         }
@@ -58,7 +63,7 @@ impl Process {
         );
         let proc = format!("/proc/{}", self.id);
         let exe = inode(&fs::metadata(format!("{proc}/exe"))?);
-        ensure!(self.allowed.contains(&exe), "unexpected executable");
+        ensure!(self.allowed.contains(&exe), "unexpected executable {:?}",fs::read_link(format!("{proc}/exe")));
         if self.maps.is_none() {
             self.maps = Some(File::open(format!("{proc}/maps"))?);
         }
