@@ -28,7 +28,7 @@ jobs:
           cargo build --locked
           mkdir -p target/release
           cp target/debug/caskport-wine-snapshot target/release/
-      - name: Disposable KWin portal registration without capture
+      - name: Disposable KWin registration and named consent request without approval
         if: always()
         working-directory: .github/diagnostics/rust-snapshot
         run: |

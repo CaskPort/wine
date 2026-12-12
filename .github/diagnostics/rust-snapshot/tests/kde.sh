@@ -16,3 +16,35 @@ dbus-update-activation-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_CURRENT_D
 sleep 5
 /usr/local/bin/snapshot check || { tail -50 /tmp/portal.log; exit 1; }
 busctl --user list | grep org.freedesktop.impl.portal.desktop.kde
+# Capture test stops at the consent request. No approval or user files.
+dbus-monitor --session "type='method_call',interface='org.freedesktop.impl.portal.Access',member='AccessDialog'" > /tmp/consent &
+monitor=$!
+sleep .5
+cd /home/test
+python3 - <<'PY'
+import os,pty,select,time,signal,pathlib
+for folder in ['runtime/bin','prefix']: os.makedirs(folder)
+for f in ['runtime/bin/wine','runtime/bin/wineserver','prefix/system.reg']: pathlib.Path(f).touch()
+pathlib.Path('demo.exe').write_bytes(b'MZ'+bytes(4094))
+for op,args,question,answer in [('enroll',['demo.exe'],b'YES',b'YES'),('snapshot',['runtime','prefix','demo.exe','1280','720'],b'CAPTURE',b'CAPTURE')]:
+    pid,fd=pty.fork()
+    if not pid:
+        os.execv('/usr/local/bin/snapshot',['snapshot',op,*args])
+    try:
+        msg=b''
+        while question not in msg:
+            assert select.select([fd],[],[],8)[0]
+            msg+=os.read(fd,4096)
+        os.write(fd,answer+b'\n')
+        if op=='snapshot':
+            for _ in range(100):
+                if 'io.github.CaskPort.WineSnapshotRust' in pathlib.Path('/tmp/consent').read_text(): break
+                time.sleep(.1)
+            os.kill(pid,signal.SIGINT)
+        os.waitpid(pid,0)
+    finally:
+        os.close(fd)
+PY
+kill "$monitor" || true
+grep -E 'AccessDialog|CaskPort' /tmp/consent || { tail -30 /tmp/portal.log; exit 1; }
+grep -F 'io.github.CaskPort.WineSnapshotRust' /tmp/consent
