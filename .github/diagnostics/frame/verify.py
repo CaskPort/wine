@@ -1,6 +1,10 @@
 import re,sys
 from pathlib import Path
-for backend in ('wayland','x11'):
+backends=('wayland','x11')
+if len(sys.argv)==3:
+    assert sys.argv[2] in backends
+    backends=(sys.argv[2],)
+for backend in backends:
     for client in ('screen','desktop'):
         def read(mode):
             log=Path(sys.argv[1],f'{backend}-{client}-{mode}').read_text()

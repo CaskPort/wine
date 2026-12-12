@@ -22,11 +22,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Verify immutable diagnostic base
         run: |
-          test "$(git rev-parse HEAD^^)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+          test "$(git rev-parse HEAD^^^)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
           test "$(git hash-object dlls/win32u/bitblt.c)" = c6021dde98fbb3711936749f415218415b269a1c
 
       - name: Run PR tool fixture tests
