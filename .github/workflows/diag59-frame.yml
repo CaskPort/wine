@@ -22,14 +22,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 5
+          fetch-depth: 6
           persist-credentials: false
       - name: Verify immutable diagnostic base
         run: |
-          test "$(git rev-parse HEAD^^^^)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
-          test "$(git rev-parse HEAD^)" = 4ee3f9581517a1ceef7ba9df9cab33395a5e5e6b
-          test "$(git rev-parse HEAD^^{tree})" = 9b68c4e309c2a21b61087060eec2e8db6274cf01
-          git diff --exit-code HEAD^ HEAD -- . ':(exclude).github/workflows/diag59-frame.yml'
+          test "$(git rev-parse HEAD^^^^^)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+          test "$(git rev-parse HEAD^^)" = 4ee3f9581517a1ceef7ba9df9cab33395a5e5e6b
+          test "$(git rev-parse HEAD^^^{tree})" = 9b68c4e309c2a21b61087060eec2e8db6274cf01
+          git diff --exit-code HEAD^^ HEAD -- . ':(exclude).github/workflows/diag59-frame.yml'
           git rev-parse HEAD HEAD^{tree} HEAD:.github/diagnostics/frame
           test "$(git hash-object dlls/win32u/bitblt.c)" = c6021dde98fbb3711936749f415218415b269a1c
 
@@ -161,8 +161,8 @@ jobs:
           mkdir -p "$root/runtime" "$root/test/.github/diagnostics"
           cp -a .github/diagnostics/frame "$root/test/.github/diagnostics/"
           {
-            echo "reviewed_commit=$(git rev-parse HEAD^)"
-            echo "reviewed_tree=$(git rev-parse HEAD^^{tree})"
+            echo "reviewed_commit=$(git rev-parse HEAD^^)"
+            echo "reviewed_tree=$(git rev-parse HEAD^^^{tree})"
             echo "packaging_commit=$(git rev-parse HEAD)"
             echo "packaging_tree=$(git rev-parse HEAD^{tree})"
             echo "fixture_tree=$(git rev-parse HEAD:.github/diagnostics/frame)"
@@ -198,7 +198,9 @@ jobs:
           grep -F 'server="$WINESERVER"' packaged.sh
           test "$(grep -c 'WINELOADER' packaged.sh)" = 2
           export TMPDIR="$root/test"
-          bash packaged.sh | tee "$ARCHIVE/PE32-synthetic.log"
+          # Installed PE32 may route through start.exe. Keep the authorized direct PID.
+          echo 'Running extracted synthetic clients with WINEARCH=wow64' | tee -a "$ARCHIVE/PROVENANCE.txt"
+          WINEARCH=wow64 bash packaged.sh | tee "$ARCHIVE/PE32-synthetic.log"
           cd "$ARCHIVE"
           [[ "$root" == "$RUNNER_TEMP"/portable.* ]]
           rm -rf -- "$root"
