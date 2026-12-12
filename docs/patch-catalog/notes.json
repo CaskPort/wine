@@ -1,0 +1,32 @@
+{
+  "patches/ge-video-rework": {
+    "validation": "[既存の移植記録](https://github.com/CaskPort/wine/blob/6d6f6787686aecefc574c47967e1da9051d456a7/docs/ge-video-rework.md) は累積リプレイの方法と媒体機能を限定したビルドを記載。スクラッチで一部登録を外した過去の確認は、現行スタックのフルビルド・実動作に代わらない。"
+  },
+  "patches/ge-video-rework/0001-winedmo-remove-winegstreamer-media-backend.patch": {
+    "summary": "Wine 側の既存コンバーター基盤に FFmpeg 経由の読み取りを移植する。このパッチの前提は素の Wine ではなく、Valve の GStreamer および WM reader の先行変更を適用した状態。",
+    "validation": "[既存の移植記録](https://github.com/CaskPort/wine/blob/6d6f6787686aecefc574c47967e1da9051d456a7/docs/ge-video-rework.md) は GE-Proton 側 `26ac1ad59` と Valve Wine 側 `3999811509e43cc178270f19212a4143eec1412d` の寄与を区別。由来は記録によるもので、今回比較照合・実行はしていない。",
+    "blob": "ee23e589b72039eedf161b2a28e88dea0b2db915"
+  },
+  "patches/ge-video-rework/0066-winedmo-expose-mp43-video-decoding.patch": {
+    "summary": "MP43/mp43 を WMVideo と共有デコーダーの入力形式として登録する。移植記録は出力形式の並びと列挙・ネゴシエーションのテストを保持すべきと明記している。",
+    "blob": "3a9ef8f170d58b33ae45199b1f003d74793c4f7d"
+  },
+  "patches/ge-video-rework/0102-winedmo-expose-mp42-video-decoding.patch": {
+    "summary": "MP42/mp42 を WMVideo と共有デコーダーの入力形式として登録する。MP43 の追加とは別のパッチで、出力形式はこの変更の対象ではない。",
+    "blob": "2f57f5e8eb37b1ee45e1c474a9c9543c03c75ab5"
+  },
+  "patches/ge-video-rework/0104-mfmediaengine-keep-live-sources-in-the-loading-network-state.patch": {
+    "summary": "長さを報告しないライブ入力で Media Engine のネットワーク状態を LOADING のままにする旧対処。基準の develop にある挙動を説明しており、別ブランチで提案された置換実装ではない。",
+    "validation": "元の差分に VRChat/TopazPlayer で未実行との注記あり。[関連 issue](https://github.com/GloriousEggroll/proton-ge-custom/issues/892) は実動作の合格証拠ではない。",
+    "blob": "7478ae9d03ffcf99d86108fc101576f9618ca412"
+  },
+  "patches/ge-ds5-haptic/disabled": {
+    "validation": "過去の REASON.txt は 11.20 系での累積適用時の保留理由を分類する。本文の古い件数を現行件数として使わず、このページの直下一覧で確認する。"
+  },
+  "patches/ge-wine-wayland/disabled": {
+    "validation": "REASON.txt の 0195 は fullscreen-hack 側の基盤不足と記載されている。単独の再追加で動作するとは判断しない。"
+  },
+  "patches/ge-wine-wayland": {
+    "validation": "definition の総件数は記載当時の説明。この索引では Git の現行追跡数と直下のみの既定順を表示する。"
+  }
+}

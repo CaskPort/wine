@@ -25,11 +25,34 @@ applied at build time. Weekly GitHub Actions tracking of upstream.
 
 | Task | Location | Notes |
 |------|----------|-------|
+| Before working on patches | [Patch catalog](docs/patch-catalog/README.md) | Required reading: [patch lifecycle](#patch-documentation) |
 | Add/change a patch | `patches/<name>/` | see `patches/AGENTS.md` |
 | Apply/check logic | `scripts/apply-patches.sh` | see `scripts/AGENTS.md` |
 | Sync workflow | `.github/workflows/upstream-sync.yml` | see `.github/AGENTS.md` |
 | Daily operation | `docs/AI-OPERATIONS.md` | runbook for humans + AI |
 | Wine source | `dlls/`, `programs/`, `server/` | read-only reference |
+
+## Patch documentation
+
+- Before editing, applying, retargeting, removing, or auditing a patch, read
+  [the catalog](docs/patch-catalog/README.md), the affected directory README,
+  and every affected patch page. Follow the declared dependencies, source
+  evidence, and known validation limits. If a page is missing, inspect the
+  actual patch and series and add the missing entry; don't skip the other pages.
+  Check the actual diff, application order and target Git tree. The catalog is
+  neither approval to make a change nor a substitute for tests.
+- Maintain [the catalog](docs/patch-catalog/README.md) in the same PR when adding,
+  deleting, moving, or retargeting patches, or when changing a patchset definition
+  or application order. It has one page for every tracked patch and a README for
+  every tracked patch directory, including disabled and definition-only directories.
+- Regenerate from the staged patch/series changes:
+  `python3 docs/patch-catalog/generate.py --repo . --staged`.
+  Verify before review by adding `--check` to the same command. After commit,
+  use `--ref HEAD --check` in place of `--staged`.
+- Keep source provenance, patch application, compilation and runtime evidence
+  separate. Cite the exact revision, test scope and relevant run when known.
+  Don't infer a donor commit, dependency, or successful test from a filename,
+  an enabled series entry, or one successful build.
 
 ## OWNERSHIP BOUNDARY
 
