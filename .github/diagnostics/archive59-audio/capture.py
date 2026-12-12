@@ -30,7 +30,7 @@ def wait_for(predicate, timeout, what):
     raise ValueError(what)
 
 
-def capture(bits, root, work, trace):
+def capture(bits, mode, root, work, trace):
     base = Path.cwd()
     wine = root / 'archive59-install'
     driver = wine / 'lib/wine/x86_64-unix/winepulse.so'
@@ -58,6 +58,8 @@ def capture(bits, root, work, trace):
                 trace.append('active_stream_observed')
             if not re.fullmatch('[1-9][0-9]*', str(pid)):
                 continue
+            if not bits:
+                return int(pid) == app.pid
             try:
                 maps = Path(f"/proc/{pid}/maps").read_text()
             except (FileNotFoundError, ProcessLookupError):
@@ -83,15 +85,16 @@ def capture(bits, root, work, trace):
             sink = sinks[0]['index']
             sources = pactl('sources')
             require(len(sources)==1 and sources[0]['name']=='gate.monitor', 'unexpected inputs')
-            trace.append("phase=prefix")
-            sp.run([wine/'bin/wine','reg','add',r'HKCU\Software\Wine\Drivers','/v','Audio',
-                    '/d','pulse','/f'], cwd=work, env=env, stdout=logs, stderr=logs, timeout=95, check=True)
-            # A fresh GUI prefix can keep explorer/services alive. Read the driver
-            # value back; waiting for all processes to exit is a teardown check.
-            trace.append('phase=audio-registry')
-            key = sp.check_output([wine/'bin/wine','reg','query',r'HKCU\Software\Wine\Drivers',
-                                   '/v','Audio'],cwd=work,env=env,stderr=logs,timeout=20)
-            require(re.search(rb'(?i)\bAudio\s+REG_SZ\s+pulse\s*$',key), 'audio registry readback')
+            if bits:
+                trace.append("phase=prefix")
+                sp.run([wine/'bin/wine','reg','add',r'HKCU\Software\Wine\Drivers','/v','Audio',
+                        '/d','pulse','/f'], cwd=work, env=env, stdout=logs, stderr=logs, timeout=95, check=True)
+                # A fresh GUI prefix can keep explorer/services alive. Read the driver
+                # value back; waiting for all processes to exit is a teardown check.
+                trace.append('phase=audio-registry')
+                key = sp.check_output([wine/'bin/wine','reg','query',r'HKCU\Software\Wine\Drivers',
+                                       '/v','Audio'],cwd=work,env=env,stderr=logs,timeout=20)
+                require(re.search(rb'(?i)\bAudio\s+REG_SZ\s+pulse\s*$',key), 'audio registry readback')
 
             signal = stimulus().tobytes()
             (work/'stimulus.pcm').write_bytes(signal)
@@ -103,23 +106,29 @@ def capture(bits, root, work, trace):
             wait_for(lambda: os.fstat(raw.fileno()).st_size >= RATE, 8, 'no pre-roll')
             require(not any(not i.get('corked',True) for i in pactl('sink-inputs')), 'nonempty baseline')
             trace.append('phase=play')
-            app = sp.Popen([wine/'bin/wine',base/f'player{bits}.exe'], cwd=work, env=env,
+            if bits:
+                cmd = [wine/'bin/wine',base/f'player{bits}.exe',mode]
+            else:
+                cmd = ['pacat', '--playback', '--raw', '--device=gate', '--format=s16le',
+                       f'--rate={RATE}', '--channels=2', '--latency-msec=30', 'stimulus.pcm']
+            app = sp.Popen(cmd, cwd=work, env=env,
                            stdout=sp.PIPE,stderr=logs,text=True)
             witnessed = False
             deadline = time.monotonic() + 22
             while app.poll() is None and time.monotonic() < deadline:
                 if not witnessed and stream_witness():
-                    trace.append("route=active-stream-on-gate+sealed-winepulse.so")
+                    trace.append("route=active-stream-on-gate+" + ("sealed-winepulse.so" if bits else "native-pacat"))
                     witnessed=True
                 time.sleep(0.075)
             trace.append('phase=player-exit')
             out = app.communicate(timeout=2)[0].strip()
             trace.append(f"player_exit={app.returncode}")
             require(app.returncode == 0, 'waveOut failed')
-            play = re.fullmatch(rf"PLAYED PE{bits} frames=144000 ms=(\d+)", out)
-            require(play and 2500 <= int(play[1]) <= 5000, 'play clock mismatch')
-            trace.append(out)
-            require(witnessed,'winepulse route unproven')
+            if bits:
+                play = re.fullmatch(rf"PLAYED PE{bits} frames=144000 ms=(\d+) mode={mode}", out)
+                require(play and 2500 <= int(play[1]) <= 5000, 'play clock mismatch')
+                trace.append(out)
+            require(witnessed,'sink route unproven')
             written = os.fstat(raw.fileno()).st_size
             wait_for(lambda: os.fstat(raw.fileno()).st_size >= written + 2*RATE, 5, 'no post-roll')
             require(server.poll() is None and recorder.poll() is None, 'capture path exited')
@@ -127,7 +136,7 @@ def capture(bits, root, work, trace):
             data = (work/'capture.pcm').read_bytes()
             trace.append('capture_sha256=' + hashlib.sha256(data).hexdigest())
             trace.append("phase=compare")
-            trace.append(measure(data))
+            trace.append(measure(data, trace))
         finally:
             halt(app)
             halt(recorder)
@@ -144,12 +153,13 @@ def main():
             os.environ.get('GITHUB_REPOSITORY')=='CaskPort/wine', 'runner scope')
     root = Path(os.environ['RUNNER_TEMP'])
     ok = True
-    for bits in (64,32):
-        trace = []
+    for bits, mode in ((0,'native'),(64,'close'),(64,'hold'),(32,'close'),(32,'hold')):
+        lane = f'PE{bits}_WAVEOUT_{mode.upper()}' if bits else 'PULSE_NATIVE'
+        trace = ['lane=' + lane]
         try:
             with tempfile.TemporaryDirectory(dir=root, prefix=f'archive59-pe{bits}.') as directory:
-                capture(bits, root, Path(directory), trace)
-            verdict = f'PE{bits}_WAVEOUT_STEREO_MATCH'
+                capture(bits, mode, root, Path(directory), trace)
+            verdict = f'{lane}_STEREO_MATCH'
         except Exception as exc:
             ok = False
             # Only controlled numeric output and local failure names, never captured bytes.
@@ -159,10 +169,10 @@ def main():
             if isinstance(exc, sp.TimeoutExpired):
                 trace.append(f'timeout_seconds={exc.timeout}')
             trace.append('reason=' + msg[:240].replace('\n',' '))
-            verdict = f'PE{bits}_WAVEOUT_NOT_VERIFIED'
+            verdict = f'{lane}_NOT_VERIFIED'
         text = '\n'.join(trace+[verdict]) + '\n'
         print(text, flush=True)
-        (root/'archive59-evidence'/f'pe{bits}-audio.log').write_text(text)
+        (root/'archive59-evidence'/f'pe{bits}-{mode}-audio.log').write_text(text)
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
             print(verdict, file=summary)
     return 0 if ok else 1

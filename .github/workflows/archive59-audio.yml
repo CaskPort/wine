@@ -75,9 +75,9 @@ jobs:
           done
           cd diagnostic/.github/diagnostics/archive59-audio
           sha256sum --strict -c - <<'FIXTURES'
-          394e598c5debfc1b71ed7933a82e8b1cf42a06f54976c6e6055698e29d88cc01  capture.py
-          5b6bd37964ba7d190b1878f499b46cdab996c97b9a4b1b9c53b5252cecef2978  oracle.py
-          4f7b64cb9ca34cd7cd9a7c27ca682a5d7082152e66c0e7c596b1a3ad5a44ee78  player.c
+          9e159a4dd08dcacf2a7d95990d33d3f9a6a576a6731ac197336de1e61ca17a6b  capture.py
+          11401b7b325c5eb645dd833bba53166d0f3e71293dfe3006e9cd78a8798705e1  oracle.py
+          895948c399ddae71969c49683d3b491f55503628b29bb0b23f7616af28ba3b94  player.c
           FIXTURES
 
       - name: Prepare isolated audio diagnostic tools (no Wine rebuild)
@@ -272,8 +272,7 @@ jobs:
           name: wine59-archive-only-winepulse-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/archive59-evidence/seal.log
-            ${{ runner.temp }}/archive59-evidence/pe32-audio.log
-            ${{ runner.temp }}/archive59-evidence/pe64-audio.log
+            ${{ runner.temp }}/archive59-evidence/pe*-audio.log
           retention-days: 7
           if-no-files-found: warn
 

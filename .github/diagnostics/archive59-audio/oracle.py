@@ -22,7 +22,7 @@ def require(ok, why):
         raise ValueError(why)
 
 
-def measure(raw):
+def measure(raw, trace=None):
     require((N + 2*GUARD)*4 <= len(raw) <= 30*RATE*4 and len(raw) % 4 == 0,
             "capture length or alignment")
     observed = np.frombuffer(raw, dtype='<i2').reshape(-1, 2).astype(float)
@@ -43,7 +43,16 @@ def measure(raw):
     relative = rms(data - ref) / rms(ref)
     gain = rms(data) / rms(ref)
     blocks = lambda x: np.mean(np.square(x.reshape(-1, BLOCK, 2)), axis=1)
-    worst = np.sqrt(blocks(data - ref) / blocks(ref)).max()
+    windows = np.sqrt(blocks(data - ref) / blocks(ref))
+    worst = windows.max()
+    if trace is not None:
+        bad = np.flatnonzero(windows.max(axis=1) > 0.08)
+        badframes = np.flatnonzero(np.max(np.abs(data - ref), axis=1) > 32)
+        audible = np.flatnonzero(np.max(np.abs(data), axis=1) > 32)
+        trace.append(f'bad_5ms_blocks={len(bad)} first_blocks={bad[:8].tolist()} last_blocks={bad[-8:].tolist()}')
+        trace.append(f'bad_frames={len(badframes)} first={badframes[:1].tolist()} last={badframes[-1:].tolist()}')
+        if len(audible):
+            trace.append(f'leading_quiet_frames={audible[0]} trailing_quiet_frames={N-1-audible[-1]}')
     metrics = "offset=%d frames=%d rms_error=%.6f,%.6f gain=%.5f,%.5f worst5ms=%.6f" % (
         start, N, *relative, *gain, worst)
     require(np.max(np.abs(gain - 1)) <= 0.025, "level mismatch " + metrics)
