@@ -19,15 +19,19 @@ concurrency:
 env:
   NC_SOURCE: |
     #define _WIN32_WINNT 0x0602
+    #define _CRT_SECURE_NO_WARNINGS
     #include <windows.h>
     #include <bcrypt.h>
     #include <ncrypt.h>
     #include <stdio.h>
     #include <string.h>
+    #include <stdlib.h>
 
     #define REQUIRE(label, expr) do { if (!(expr)) { \
         printf("NC_FAIL %s\n", label); goto end; } } while (0)
-    #define CALL(label, expr) do { SECURITY_STATUS rc = (expr); if (rc != ERROR_SUCCESS) { \
+    #define CALL(label, expr) do { SECURITY_STATUS rc; \
+        if (getenv("NC_TRACE")) { fprintf(stderr, "NC_STAGE %s\n", label); fflush(stderr); } \
+        rc = (expr); if (rc != ERROR_SUCCESS) { \
         printf("NC_FAIL %s %08lx\n", label, (unsigned long)rc); goto end; } } while (0)
 
     static int check_ecdsa(NCRYPT_PROV_HANDLE provider)
@@ -91,7 +95,9 @@ env:
     {
         NCRYPT_PROV_HANDLE provider = 0;
         int ec, rsa;
-        SECURITY_STATUS rc = NCryptOpenStorageProvider(&provider, MS_KEY_STORAGE_PROVIDER, 0);
+        SECURITY_STATUS rc;
+        if (getenv("NC_TRACE")) { fputs("NC_STAGE provider\n", stderr); fflush(stderr); }
+        rc = NCryptOpenStorageProvider(&provider, MS_KEY_STORAGE_PROVIDER, 0);
         if (rc != ERROR_SUCCESS)
         {
             printf("NC_FAIL provider %08lx\n", (unsigned long)rc);
@@ -205,7 +211,7 @@ jobs:
           timeout --kill-after=5s 75s sudo apt-get -o Acquire::Retries=1 update >"$raw" 2>&1
           timeout --kill-after=5s 150s sudo apt-get -o Acquire::Retries=1 -o DPkg::Lock::Timeout=10 \
             install -y --no-install-recommends gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 \
-            xvfb xauth x11-utils zstd libfreetype6 libxext6 libxfixes3 \
+            zstd libfreetype6 libxext6 libxfixes3 \
             libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 libgl1 \
             libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0 >>"$raw" 2>&1
 
@@ -345,8 +351,8 @@ jobs:
             "$SOURCE_MERGE" "$(cat "$work/inner.sha256")" | tee "$evidence/seal.log" >>"$GITHUB_STEP_SUMMARY"
           rm -rf -- "$work"
 
-      - name: Verify both NCrypt paths and negative controls using fresh prefixes
-        timeout-minutes: 7
+      - name: Verify boot and both NCrypt paths headless in fresh prefixes
+        timeout-minutes: 9
         shell: bash
         run: |
           set -euo pipefail
@@ -354,6 +360,9 @@ jobs:
           ulimit -c 0
           evidence="$RUNNER_TEMP/archive59-evidence"
           install="$RUNNER_TEMP/archive59-install"
+          unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET
+          boot="$GITHUB_WORKSPACE/diagnostic/scripts/ci/wow64-boot-probe.c"
+          printf '1385181e95cfd530c9fd490bdb0e115ef3763a5829a6bbdfa76eeb3d7222ebd8  %s\n' "$boot" | sha256sum --strict --check --status -
           export WINEDEBUG=-all WINELOADER="$install/bin/wine" WINESERVER="$install/bin/wineserver"
           result=0
           for bits in 64 32; do
@@ -369,12 +378,25 @@ jobs:
               result=1
               continue
             fi
+            timeout -k 3 30 "$compiler" -Wall -Wextra -Werror -DEXPECTED_BITS="$bits" \
+              "$boot" -o "$trial/boot.exe"
             rc=0
-            timeout -k 5 120 xvfb-run -a "$WINELOADER" "$trial/probe.exe" >"$trial/out" 2>"$trial/stderr" || rc=$?
+            timeout -k 5 120 "$WINELOADER" "$trial/boot.exe" >"$trial/boot.out" 2>&1 || rc=$?
+            if [[ "$rc" != 0 || ! -d "$WINEPREFIX/drive_c/windows/system32" ]] ||
+                ! tr -d '\r' <"$trial/boot.out" | grep -Fx "wow64-probe-ok:$bits" >/dev/null; then
+              echo "NC_UNVERIFIED PE$bits boot exit=$rc" | tee "$log"
+              timeout -k 5 10 "$WINESERVER" -k >/dev/null 2>&1 || true
+              result=1
+              continue
+            fi
+            echo "NC_BOOT PE$bits PASS" >"$log"
+            rc=0
+            NC_TRACE=1 timeout -k 5 60 "$WINELOADER" "$trial/probe.exe" >"$trial/out" 2>"$trial/stderr" || rc=$?
             timeout -k 5 10 "$WINESERVER" -k >/dev/null 2>&1 || true
             printf 'NC_PASS P256_CREATE_SIGN_VERIFY_BAD_DIGEST_REJECTED\nNC_PASS RSA2048_OAEP_SHA1_EMPTY_LABEL_WRONG_HASH_REJECTED\nNC_OK PE%s\n' "$bits" >"$trial/expected"
             tr -d '\r' <"$trial/out" >"$trial/observed"
-            grep -E '^NC_(PASS|FAIL|OK) [A-Za-z0-9_ -]{1,90}$' "$trial/observed" | head -8 >"$log" || true
+            tr -d '\r' <"$trial/stderr" | grep -E '^NC_STAGE [A-Za-z0-9-]{1,34}$' | head -24 >>"$log" || true
+            grep -E '^NC_(PASS|FAIL|OK) [A-Za-z0-9_ -]{1,90}$' "$trial/observed" | head -8 >>"$log" || true
             if [[ "$rc" == 0 && -d "$WINEPREFIX/drive_c/windows/system32" ]] &&
                 cmp -s "$trial/expected" "$trial/observed"; then
               echo "NC_RESULT PE$bits PASS" >>"$log"
