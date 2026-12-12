@@ -54,7 +54,7 @@ export FIXTURE_LOG="$OUTDIR/fixture.log"
 pass=0; fail=0
 ok()  { echo "ok: $1"; pass=$((pass+1)); }
 bad() { echo "FAILED: $1"; fail=$((fail+1)); }
-has() { grep -q "$2" "$1"; }
+has() { [[ -f "$1" ]] || return 1; grep -q "$2" "$1"; }
 
 echo "== preinit wineprefix =="
 "$WINE_BIN" wineboot --init >/dev/null 2>&1 || true
@@ -128,16 +128,22 @@ if [[ "$NEG_ONLY" == 1 ]]; then
   if [[ -n "${OBSPID:-}" ]]; then
     "$WINE_BIN" "$FIX" hold 60000 >"$OUTDIR/neg-fixture.log" 2>&1 & FIXPID=$!
     sleep 4
+    # Baseline AFTER the owner is signaled: startup enter/motion (window maps
+    # beneath the pointer, enter synthesizes a motion in winewayland) must not
+    # count against the signaled stretch. Assert the delta stays zero.
+    PRE_DOWN=$(grep -c WM_LBUTTONDOWN "$NEGLOG" || true)
+    PRE_MOVE=$(grep -c WM_MOUSEMOVE "$NEGLOG" || true)
     inject_move_click_key; sleep 2
     inject_move_click_key; sleep 2
     DOWN=$(grep -c WM_LBUTTONDOWN "$NEGLOG" || true)
     MOVE=$(grep -c WM_MOUSEMOVE "$NEGLOG" || true)
-    if has "$NEGLOG" "^START" && [[ "$DOWN" == 0 && "$MOVE" == 0 ]]; then
-      ok "NEG suppression observed while stuck-signaled (DOWN=$DOWN MOVE=$MOVE): harness non-vacuous, pre-fix symptom reproduced"
+    D_DOWN=$((DOWN - PRE_DOWN)); D_MOVE=$((MOVE - PRE_MOVE))
+    if has "$NEGLOG" "^START" && [[ "$D_DOWN" == 0 && "$D_MOVE" == 0 ]]; then
+      ok "NEG suppression observed while stuck-signaled (dDOWN=$D_DOWN dMOVE=$D_MOVE PRE_DOWN=$PRE_DOWN PRE_MOVE=$PRE_MOVE): harness non-vacuous, pre-fix symptom reproduced"
     elif ! has "$NEGLOG" "^START"; then
       bad "NEG observer never started; non-vacuous proof missing (DOWN=$DOWN MOVE=$MOVE)"
     else
-      bad "NEG input arrived while stuck-signaled (DOWN=$DOWN MOVE=$MOVE): gate not engaging"
+      bad "NEG input arrived while stuck-signaled (dDOWN=$D_DOWN dMOVE=$D_MOVE PRE_DOWN=$PRE_DOWN PRE_MOVE=$PRE_MOVE): gate not engaging"
     fi
     kill "$FIXPID" 2>/dev/null || true
     wait "$FIXPID" 2>/dev/null || true

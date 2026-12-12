@@ -1051,11 +1051,13 @@ jobs:
           grep -qi "winewayland" "$OUT/proof-loaddll.log" || { echo "FATAL: no winewayland in loaddll (not native Wayland)"; exit 1; }
           echo "ok: native winewayland driver loaded"
           echo "=== positive: S1-S4 ==="
+          POS_RC=0
           bash scripts/tests/run-wayland-input-runtime.sh \
-            --wine "$PWD/wine" --out /tmp/wl-rt --s4 2>&1 | tee /tmp/wr-artifacts/wayland-positive.log
+            --wine "$PWD/wine" --out /tmp/wl-rt --s4 2>&1 | tee /tmp/wr-artifacts/wayland-positive.log || POS_RC=$?
           echo "=== negative control: stuck-signaled ==="
+          NEG_RC=0
           bash scripts/tests/run-wayland-input-runtime.sh \
-            --wine "$PWD/wine" --out /tmp/wl-rt-neg --neg-only 2>&1 | tee /tmp/wr-artifacts/wayland-negative.log
+            --wine "$PWD/wine" --out /tmp/wl-rt-neg --neg-only 2>&1 | tee /tmp/wr-artifacts/wayland-negative.log || NEG_RC=$?
           echo "=== weston SEATDRIVE lines ==="
           grep -E "SEATDRIVE" "$RUNNER_TEMP/weston-seatdrv.log" | sed -n '1,40p' || echo "NO-SEATDRIVE-LINES"
           kill "$WPID" 2>/dev/null || true
@@ -1064,6 +1066,8 @@ jobs:
           cp /tmp/wl-rt/s1.log /tmp/wl-rt/s2.log /tmp/wl-rt/s3.log /tmp/wl-rt/s4.log /tmp/wr-artifacts/ || true
           cp "$OUT/proof-loaddll.log" /tmp/wr-artifacts/ || true
           cp /tmp/wl-rt-neg/neg.log /tmp/wr-artifacts/wayland-neg.log || true
+          echo "POS_RC=$POS_RC NEG_RC=$NEG_RC"
+          [[ "$POS_RC" == 0 && "$NEG_RC" == 0 ]]
 
       - name: Upload Wayland real-input evidence
         if: always()
