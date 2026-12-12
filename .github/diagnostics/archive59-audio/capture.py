@@ -8,7 +8,7 @@ import subprocess as sp
 import tempfile
 import time
 
-from oracle import RATE, measure, require, stimulus
+from oracle import RATE, N, measure, require, stimulus
 
 
 def halt(proc):
@@ -96,7 +96,17 @@ def capture(bits, mode, root, work, trace):
                                        '/v','Audio'],cwd=work,env=env,stderr=logs,timeout=20)
                 require(re.search(rb'(?i)\bAudio\s+REG_SZ\s+pulse\s*$',key), 'audio registry readback')
 
+            # Preserve the original cold arms. In additional arms submit
+            # silence as part of the actual input, never crop captured samples.
             signal = stimulus().tobytes()
+            trace.append('payload_sha256=' + hashlib.sha256(signal).hexdigest())
+            guard = bytes(4 * (RATE // 5))
+            if mode in ('prime', 'guard'):
+                signal = guard + signal
+            if mode == 'guard':
+                signal += guard
+            frames = len(signal) // 4
+            trace.append(f'payload_frames={N} submitted_frames={frames}')
             (work/'stimulus.pcm').write_bytes(signal)
             trace.append('input_sha256=' + hashlib.sha256(signal).hexdigest())
             trace.append('phase=capture')
@@ -125,8 +135,8 @@ def capture(bits, mode, root, work, trace):
             trace.append(f"player_exit={app.returncode}")
             require(app.returncode == 0, 'waveOut failed')
             if bits:
-                play = re.fullmatch(rf"PLAYED PE{bits} frames=144000 ms=(\d+) mode={mode}", out)
-                require(play and 2500 <= int(play[1]) <= 5000, 'play clock mismatch')
+                play = re.fullmatch(rf"PLAYED PE{bits} frames={frames} ms=(\d+) mode={mode}", out)
+                require(play and 2500 <= int(play[1]) - (frames-N)//48 <= 5000, 'play clock mismatch')
                 trace.append(out)
             require(witnessed,'sink route unproven')
             written = os.fstat(raw.fileno()).st_size
@@ -153,8 +163,10 @@ def main():
             os.environ.get('GITHUB_REPOSITORY')=='CaskPort/wine', 'runner scope')
     root = Path(os.environ['RUNNER_TEMP'])
     ok = True
-    for bits, mode in ((0,'native'),(64,'close'),(64,'hold'),(32,'close'),(32,'hold')):
-        lane = f'PE{bits}_WAVEOUT_{mode.upper()}' if bits else 'PULSE_NATIVE'
+    trials = [(0,'native'), (0,'guard')]
+    trials.extend((bits,mode) for bits in (64,32) for mode in ('close','hold','prime','guard'))
+    for bits, mode in trials:
+        lane = f'PE{bits}_WAVEOUT_{mode.upper()}' if bits else 'PULSE_'+mode.upper()
         trace = ['lane=' + lane]
         try:
             with tempfile.TemporaryDirectory(dir=root, prefix=f'archive59-pe{bits}.') as directory:

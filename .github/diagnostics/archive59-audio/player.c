@@ -7,7 +7,8 @@
 
 #define RATE 48000
 #define FRAMES (3 * RATE)
-static unsigned char pcm[FRAMES * 4];
+#define PAD (RATE / 5)
+static unsigned char pcm[(FRAMES + 2 * PAD) * 4];
 
 #define CHECK(x) do { MMRESULT result = (x); if (result != MMSYSERR_NOERROR) { \
     fprintf(stderr, "wave_error line=%d status=%u\n", __LINE__, (unsigned)result); return 2; \
@@ -15,9 +16,13 @@ static unsigned char pcm[FRAMES * 4];
 
 int main(int argc, char **argv)
 {
-    if (argc != 2 || (strcmp(argv[1], "hold") && strcmp(argv[1], "close"))) return 5;
+    if (argc != 2) return 5;
+    int mode = !strcmp(argv[1], "close") ? 0 : !strcmp(argv[1], "hold") ? 1 :
+               !strcmp(argv[1], "prime") ? 2 : !strcmp(argv[1], "guard") ? 3 : -1;
+    if (mode < 0) return 5;
+    unsigned frames = FRAMES + (mode == 2 ? PAD : mode == 3 ? 2 * PAD : 0);
     FILE *source = fopen("stimulus.pcm", "rb");
-    if (!source || fread(pcm, 1, sizeof pcm, source) != sizeof pcm || fgetc(source) != EOF ||
+    if (!source || fread(pcm, 4, frames, source) != frames || fgetc(source) != EOF ||
         ferror(source) || fclose(source)) return 1;
 
     WAVEFORMATEX fmt = { WAVE_FORMAT_PCM, 2, RATE, RATE * 4, 4, 16, 0 };
@@ -27,7 +32,7 @@ int main(int argc, char **argv)
     if (!done) return 3;
     CHECK(waveOutOpen(&out, WAVE_MAPPER, &fmt, (DWORD_PTR)done, 0, CALLBACK_EVENT));
     hdr.lpData = (LPSTR)pcm;
-    hdr.dwBufferLength = sizeof pcm;
+    hdr.dwBufferLength = frames * 4;
     CHECK(waveOutPrepareHeader(out, &hdr, sizeof hdr));
     ResetEvent(done);
     ULONGLONG start = GetTickCount64();
@@ -39,7 +44,7 @@ int main(int argc, char **argv)
     CHECK(waveOutUnprepareHeader(out, &hdr, sizeof hdr));
     CHECK(waveOutClose(out));
     CloseHandle(done);
-    printf("PLAYED PE%u frames=%u ms=%lu mode=%s\n", (unsigned)(sizeof(void*) * 8), FRAMES,
+    printf("PLAYED PE%u frames=%u ms=%lu mode=%s\n", (unsigned)(sizeof(void*) * 8), frames,
            (unsigned long)elapsed, argv[1]);
     return 0;
 }

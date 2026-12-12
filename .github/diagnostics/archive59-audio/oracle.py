@@ -65,11 +65,14 @@ def self_test():
     def wrap(x):
         return np.pad(x, ((GUARD+375, GUARD+87), (0,0))).astype('<i2').tobytes()
     measure(wrap(expected))
+    measure(wrap(np.pad(expected, ((RATE//5, RATE//5),(0,0)))))
+    clipped_tail = expected.copy()
+    clipped_tail[-1200:] = 0
     measure(wrap(expected + np.random.default_rng(462).integers(-2, 3, expected.shape)))
     corrupt = expected.copy()
     corrupt[23011:23251, 0] = 0
     cases = {
-        "silence": wrap(np.zeros_like(expected)), "swap": wrap(expected[:, ::-1]),
+        "tail cutoff": wrap(clipped_tail), "silence": wrap(np.zeros_like(expected)), "swap": wrap(expected[:, ::-1]),
         "dual-mono": wrap(np.repeat(expected[:, :1], 2, axis=1)),
         "gain": wrap(expected*0.7), "inverted": wrap(-expected),
         "dropout": wrap(corrupt), "deleted": wrap(np.delete(expected, N//2, axis=0)),
@@ -82,7 +85,7 @@ def self_test():
         except ValueError:
             continue
         raise AssertionError("accepted corrupt capture: " + label)
-    print("Audio oracle: 2 synthetic positives and %d rejection controls passed" % len(cases))
+    print("Audio oracle: 3 synthetic positives and %d rejection controls passed" % len(cases))
 
 
 if __name__ == "__main__":

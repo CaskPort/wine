@@ -75,9 +75,9 @@ jobs:
           done
           cd diagnostic/.github/diagnostics/archive59-audio
           sha256sum --strict -c - <<'FIXTURES'
-          9e159a4dd08dcacf2a7d95990d33d3f9a6a576a6731ac197336de1e61ca17a6b  capture.py
-          11401b7b325c5eb645dd833bba53166d0f3e71293dfe3006e9cd78a8798705e1  oracle.py
-          895948c399ddae71969c49683d3b491f55503628b29bb0b23f7616af28ba3b94  player.c
+          ff34198200af1014dcddcb84e87f4558aa70d20f23bd1a22bdf1df73c32bc2df  capture.py
+          989e864f6a79ac2b6a4b72d00e4e3af5d75fb2c40f50cef9cc5add1144ac7034  oracle.py
+          1b7ad0c5c73b53e0c5dd97e0d950cd1ce7644047609d15438b939153ac84b4a5  player.c
           FIXTURES
 
       - name: Prepare isolated audio diagnostic tools (no Wine rebuild)
