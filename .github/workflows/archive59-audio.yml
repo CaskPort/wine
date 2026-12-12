@@ -76,7 +76,7 @@ jobs:
           cd diagnostic/.github/diagnostics/archive59-audio
           sha256sum --strict -c - <<'FIXTURES'
           ff34198200af1014dcddcb84e87f4558aa70d20f23bd1a22bdf1df73c32bc2df  capture.py
-          989e864f6a79ac2b6a4b72d00e4e3af5d75fb2c40f50cef9cc5add1144ac7034  oracle.py
+          32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  oracle.py
           1b7ad0c5c73b53e0c5dd97e0d950cd1ce7644047609d15438b939153ac84b4a5  player.c
           FIXTURES
 

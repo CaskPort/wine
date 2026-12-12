@@ -36,8 +36,6 @@ def measure(raw, trace=None):
     start = int(scores.argmax())
     stop = start + N
     require(start >= GUARD and stop + GUARD <= len(observed), "missing capture margins")
-    require(max(np.max(np.abs(observed[:start])), np.max(np.abs(observed[stop:]))) <= 32,
-            "extra audio outside reference")
     data = observed[start:stop]
     rms = lambda s: np.sqrt(np.mean(np.square(s), axis=0))
     relative = rms(data - ref) / rms(ref)
@@ -55,9 +53,48 @@ def measure(raw, trace=None):
             trace.append(f'leading_quiet_frames={audible[0]} trailing_quiet_frames={N-1-audible[-1]}')
     metrics = "offset=%d frames=%d rms_error=%.6f,%.6f gain=%.5f,%.5f worst5ms=%.6f" % (
         start, N, *relative, *gain, worst)
+    if trace is not None:
+        trace.append('global_' + metrics)
+        diagnose(observed, ref, start, trace)
+    require(max(np.max(np.abs(observed[:start])), np.max(np.abs(observed[stop:]))) <= 32,
+            "extra audio outside reference")
     require(np.max(np.abs(gain - 1)) <= 0.025, "level mismatch " + metrics)
     require(relative.max() <= 0.025 and worst <= 0.08, "waveform mismatch " + metrics)
     return metrics
+
+
+def diagnose(observed, ref, start, trace):
+    # Informational only: never retime or patch around a failure in measure().
+    from collections import Counter
+    index = {}
+    for j, pair in enumerate(ref.astype('<i2').view('<u4').ravel().tolist()):
+        index[pair] = j if pair not in index else None
+    active = np.max(np.abs(observed), axis=1) > 32
+    trace.append(f'capture_frames={len(observed)} pre_active={np.count_nonzero(active[:start])}')
+    for name, lo, hi in [('pre', 0, start), ('main', start, start+N), ('post', start+N, len(observed))]:
+        part = observed[lo:hi]
+        hits = np.flatnonzero(active[lo:hi])
+        if not len(hits):
+            trace.append(f'{name}_active_frames=0')
+            continue
+        trace.append(f'{name}_active_frames={len(hits)} first_rel={lo+hits[0]-start} last_rel={lo+hits[-1]-start} peak={int(np.abs(part).max())}')
+        # Exact stereo-pair correspondence reports repeated content or phase jumps.
+        pairs = part.astype('<i2').view('<u4').ravel().tolist()
+        offsets = Counter(lo+i-start-index[p] for i, p in enumerate(pairs) if index.get(p) is not None)
+        trace.append(f'{name}_exact_shift_frames_count={offsets.most_common(5)}')
+        if name == 'main':
+            continue
+        # Independently correlate any spill with the chirp for diagnostics only.
+        span = part[hits[0]:hits[-1]+1][:N]
+        size = 1 << (N + len(span) - 2).bit_length()
+        score = np.zeros(N-len(span)+1)
+        for channel in (0,1):
+            product = np.fft.rfft(ref[:,channel],size)*np.fft.rfft(span[::-1,channel],size)
+            score += np.fft.irfft(product,size)[len(span)-1:N]
+        energy = np.concatenate(([0.0], np.cumsum(np.sum(ref**2, axis=1))))
+        norm = np.sqrt(np.sum(span**2)*(energy[len(span):]-energy[:-len(span)]))
+        idx = int((score/norm).argmax())
+        trace.append(f'{name}_span={len(span)} best_ref={idx} cosine={score[idx]/norm[idx]:.6f}')
 
 
 def self_test():
@@ -66,6 +103,15 @@ def self_test():
         return np.pad(x, ((GUARD+375, GUARD+87), (0,0))).astype('<i2').tobytes()
     measure(wrap(expected))
     measure(wrap(np.pad(expected, ((RATE//5, RATE//5),(0,0)))))
+    trace = []
+    shifted = np.insert(expected, 110000, np.zeros((240,2), dtype='<i2'), axis=0)
+    try:
+        measure(wrap(shifted), trace)
+    except ValueError as exc:
+        assert str(exc) == 'extra audio outside reference'
+        assert any('post_span=240 best_ref=143760 cosine=1.000000' in s for s in trace)
+    else:
+        raise AssertionError('accepted inserted silence')
     clipped_tail = expected.copy()
     clipped_tail[-1200:] = 0
     measure(wrap(expected + np.random.default_rng(462).integers(-2, 3, expected.shape)))
@@ -85,8 +131,9 @@ def self_test():
         except ValueError:
             continue
         raise AssertionError("accepted corrupt capture: " + label)
-    print("Audio oracle: 3 synthetic positives and %d rejection controls passed" % len(cases))
+    print("Audio oracle: 3 synthetic positives and %d rejection controls + shifted tail passed" % len(cases))
 
 
 if __name__ == "__main__":
     self_test()
+
