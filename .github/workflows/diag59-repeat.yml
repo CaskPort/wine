@@ -22,6 +22,7 @@ jobs:
         run: |
           git diff --exit-code 3f0e0fbf237d8435f503f3687a1e70d8e4dafb0a HEAD -- . ':(exclude).github/diagnostics/repeat' ':(exclude).github/workflows/diag59-repeat.yml'
           python3 .github/diagnostics/repeat/local.py
+          python3 .github/diagnostics/repeat/lifecycle.py
       - name: Retrieve exact packaged build
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,9 +38,10 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends weston xvfb gcc-mingw-w64-i686 zstd libwayland-client0 libxkbcommon0 libxcomposite1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxrender1 libxext6 libxxf86vm1 libxfixes3 libfontconfig1 libfreetype6
+          sudo apt-get install -y --no-install-recommends weston xvfb gcc-mingw-w64-i686 zstd libwayland-client0 libwayland-egl1 libxkbregistry0 libxkbcommon0 libxcomposite1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxrender1 libxext6 libxxf86vm1 libxfixes3 libfontconfig1 libfreetype6
           mkdir "$RUNNER_TEMP/runtime"
           tar --zstd -xf "$RUNNER_TEMP/sealed/wine-wow64.tar.zst" -C "$RUNNER_TEMP/runtime"
+          ldd "$RUNNER_TEMP/runtime/lib/wine/x86_64-unix/winewayland.so"
           export WINEARCH=wow64 WINELOADER="$RUNNER_TEMP/runtime/bin/wine" WINESERVER="$RUNNER_TEMP/runtime/bin/wineserver"
           export TMPDIR="$RUNNER_TEMP"
           python3 .github/diagnostics/repeat/prepare.py
