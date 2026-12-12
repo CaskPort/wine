@@ -37,7 +37,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: 'Jobs to run (all = X11 + Wayland probe; seatdrive = temporary seat-drive bring-up only)'
+        description: 'Jobs to run (all = X11 + Wayland probe; seatdrive = seat-drive bring-up; wayland = Wine+seat-drive S1 baseline)'
         required: false
         default: 'all'
 
@@ -768,3 +768,337 @@ jobs:
         with:
           name: seatdrive-bringup
           path: /tmp/wr-artifacts/
+
+  # t_5f76d60f phase C: Wine (WOW64, patched tree) + headless weston +
+  # seat-drive module, S1 baseline only. Proves native Wayland real input:
+  # compositor seat -> wl_pointer/wl_keyboard -> winewayland -> Win32.
+  # No Win32-side injection anywhere. S2-S4/NEG follow a green S1.
+  wayland-realinput:
+    name: Wayland real input (Wine + seat-drive S1 baseline)
+    if: github.event_name == 'workflow_dispatch' && inputs.job == 'wayland'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install Wine build + weston + test dependencies
+        shell: bash
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources || true
+          OK=0
+          for TRY in 1 2 3; do
+            if sudo apt-get update; then OK=1; break; fi
+            sleep 15
+          done
+          [ "$OK" = 1 ] || { echo "FATAL: apt-get update failed 3x"; exit 1; }
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get build-dep -y weston || sudo apt-get build-dep -y weston
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            meson ninja-build wayland-utils libwayland-dev \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Dry-run all patchsets (gate)
+        shell: bash
+        run: bash scripts/apply-patches.sh --check
+
+      - name: Apply all patchsets (in place, same as build.yml)
+        shell: bash
+        run: bash scripts/apply-patches.sh --all
+
+      - name: Regenerate protocol headers
+        shell: bash
+        run: ./tools/make_requests
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wayland-rt-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-wayland-rt-${{ github.head_ref || github.ref_name }}-
+            ccache-overlay-rt-${{ github.head_ref || github.ref_name }}-
+            ccache-wow64-master-
+
+      - name: Configure (WOW64, same flags as X11 job)
+        shell: bash
+        run: |
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC="ccache gcc" \
+            x86_64_CC="ccache x86_64-w64-mingw32-gcc" \
+            i386_CC="ccache i686-w64-mingw32-gcc"
+
+      - name: Build Wine
+        shell: bash
+        timeout-minutes: 150
+        run: |
+          ccache --zero-stats
+          make -j"$(nproc)"
+          test -s dlls/winewayland.drv/winewayland.so
+          test -s dlls/winex11.drv/winex11.so
+
+      - name: Build observer + fixture with in-tree winegcc
+        shell: bash
+        env:
+          CC: gcc
+        run: |
+          set -euo pipefail
+          OUT=/tmp/wl-rt
+          mkdir -p "$OUT"
+          pick_lib() { # $1 = module dir, $2 = lib base name
+            local d="$PWD/$1" cand
+            cand="$d/lib$2.a"
+            if [ -f "$cand" ]; then echo "$cand"; return 0; fi
+            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | grep -v "i386-windows" | sort | sed -n '1p')"
+            if [ -n "$cand" ]; then echo "$cand"; return 0; fi
+            cand="$(find "$d" -name "lib$2*.a" 2>/dev/null | grep -v "delay" | sort | sed -n '1p')"
+            if [ -n "$cand" ]; then echo "$cand"; return 0; fi
+            echo "MISSING lib: $1/lib$2.a" >&2
+            return 1
+          }
+          SHLIB="$(pick_lib dlls/shell32 shell32)"; COMLIB="$(pick_lib dlls/comdlg32 comdlg32)"
+          GDILIB="$(pick_lib dlls/gdi32 gdi32)"; ADVLIB="$(pick_lib dlls/advapi32 advapi32)"
+          ULIB="$(pick_lib dlls/user32 user32)"; WLIB="$(pick_lib libs/winecrt0 winecrt0)"
+          CRTLIB="$(pick_lib libs/compiler-rt compiler-rt)"
+          KLIB="$(pick_lib dlls/kernel32 kernel32)"
+          UCRT="$(pick_lib dlls/ucrtbase ucrtbase)"
+          NTDLL="$(pick_lib dlls/ntdll ntdll)"
+          DEFLIBS="$SHLIB $COMLIB $GDILIB $ADVLIB $ULIB $WLIB"
+          T64="$(grep -E 'x86_64_TARGET' Makefile | sed -n '1p' | sed 's/[^=]*= *//')"
+          if [ -z "$T64" ]; then
+            T64="$(grep -E 'TARGET' Makefile | grep -i 'x86_64.*mingw\|mingw.*x86_64' | sed -n '1p' | sed 's/[^=]*= *//')"
+          fi
+          test -n "$T64" || { echo "could not discover x86_64 TARGET triplet"; exit 1; }
+          echo "x86_64 TARGET: $T64"
+          # shellcheck disable=SC2086
+          ./tools/winegcc/winegcc --wine-objdir "$PWD" \
+            --winebuild "$PWD/tools/winebuild/winebuild" \
+            -b "$T64" -mwindows -o "$OUT/input_observer.exe" scripts/tests/input_observer.c \
+            -I"$PWD/include" -I"$PWD/include/msvcrt" -D_UCRT -D__WINESRC__ \
+            $DEFLIBS $CRTLIB $UCRT $KLIB $NTDLL
+          # shellcheck disable=SC2086
+          ./tools/winegcc/winegcc --wine-objdir "$PWD" \
+            --winebuild "$PWD/tools/winebuild/winebuild" \
+            -b "$T64" -mconsole -o "$OUT/overlay_owner_fixture.exe" scripts/tests/overlay_owner_fixture.c \
+            -I"$PWD/include" -I"$PWD/include/msvcrt" -D_UCRT -D__WINESRC__ \
+            $ADVLIB $ULIB $WLIB $CRTLIB $UCRT $KLIB $NTDLL
+          ls -l "$OUT"
+
+      - name: Fetch weston 13.0.0 source (fallbacks)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/wr /tmp/wr-artifacts && cd /tmp/wr
+          if curl -fsSL --retry 3 --max-time 120 \
+              https://wayland.freedesktop.org/releases/weston-13.0.0.tar.xz \
+              -o weston.tar.xz; then
+            echo "SOURCE_VIA=freedesktop-releases" | tee /tmp/wr/source-via.txt
+            tar -xf weston.tar.xz
+          else
+            echo "SOURCE_VIA=gitlab-archive" | tee /tmp/wr/source-via.txt
+            curl -fsSL --retry 3 --max-time 180 \
+              https://gitlab.freedesktop.org/wayland/weston/-/archive/13.0.0/weston-13.0.0.tar.gz \
+              -o weston.tar.gz
+            tar -xf weston.tar.gz
+          fi
+          SRC="$(echo /tmp/wr/weston-*/ | tr ' ' '\n' | sed -n '1p')"
+          echo "WESTON_SRC=$SRC" >> "$GITHUB_ENV"
+          ls -d /tmp/wr/weston-*/ | sed -n '1,5p'
+
+      - name: Configure + build weston (headless/kiosk)
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          cd /tmp/wr
+          FLAGS="--prefix=$RUNNER_TEMP/weston-iso -Dbackend-drm=false -Dbackend-x11=false -Dbackend-wayland=false -Dbackend-vnc=false -Dbackend-pipewire=false -Dbackend-rdp=false -Dxwayland=false -Dshell-desktop=false -Dshell-fullscreen=false -Dshell-ivi=false -Dshell-kiosk=true -Dremoting=false -Dpipewire=false -Dsimple-clients= -Ddemo-clients=false -Dscreenshare=false -Dcolor-management-lcms=false -Dsystemd=false -Drenderer-gl=false -Dbackend-drm-screencast-vaapi=false -Dbackend-default=headless"
+          for _ in 1 2 3 4 5 6; do
+            if meson setup $FLAGS build "$WESTON_SRC" 2>setup-err.log; then break; fi
+            BAD="$(grep -oE "Option [A-Za-z0-9_.-]+ does not exist" setup-err.log | sed -n '1p' | awk '{print $2}')"
+            if [ -z "$BAD" ]; then cat setup-err.log; exit 1; fi
+            echo "pruning unknown option: $BAD"
+            # shellcheck disable=SC2001
+            FLAGS="$(echo "$FLAGS" | sed "s/-D$BAD=[^ ]*//")"
+            rm -rf build
+          done
+          ninja -C build 2>&1 | tail -5
+          ninja -C build install 2>&1 | tail -2
+
+      - name: Compile seat-drive.so (warnings gate)
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu:/tmp/wr/build/libweston${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          cc -c -o /tmp/wr/seat-drive.o scripts/tests/seat_drive.c \
+            -fPIC -I"$WESTON_SRC/include" -I"$WESTON_SRC" \
+            $(pkg-config --cflags wayland-server pixman-1) \
+            -Wall 2>&1 | tee /tmp/wr-artifacts/seat-drive-compile.log || true
+          if [ ! -s /tmp/wr/seat-drive.o ]; then
+            echo "COMPILE-FAILED"
+            exit 1
+          fi
+          if grep -iE "warning|implicit" /tmp/wr-artifacts/seat-drive-compile.log; then
+            echo "COMPILE-WARNINGS-PRESENT"
+            exit 1
+          fi
+          echo "COMPILE-CLEAN"
+          cc -shared -fPIC -o /tmp/wr/seat-drive.so /tmp/wr/seat-drive.o \
+            -Wl,--no-undefined \
+            /tmp/wr/build/libweston/libweston-13.so.0.0.0 \
+            /usr/lib/x86_64-linux-gnu/libwayland-server.so \
+            -Wl,-rpath,/tmp/wr/build/libweston 2>&1 | tee -a /tmp/wr-artifacts/seat-drive-compile.log
+          ls -l /tmp/wr/seat-drive.so
+
+      - name: S1 baseline under seat-drive (native Wayland proof)
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          unset DISPLAY || true
+          export XDG_RUNTIME_DIR
+          XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/wl-seatdrv-XXXXXX")"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu:/tmp/wr/build/libweston${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          WESTONMODDIR="$RUNNER_TEMP/weston-iso/lib/x86_64-linux-gnu/weston"
+          cp /tmp/wr/seat-drive.so "$WESTONMODDIR/"
+          FIFO="$XDG_RUNTIME_DIR/seatdrv.fifo"
+          mkfifo "$FIFO"
+          export SEAT_DRIVE_FIFO="$FIFO"
+          SOCK="wl-seatdrv"
+          "$RUNNER_TEMP/weston-iso/bin/weston" \
+            --backend=headless-backend.so \
+            --shell=kiosk-shell.so \
+            --socket="$SOCK" --idle-time=0 \
+            --modules=seat-drive.so \
+            --log="$RUNNER_TEMP/weston-seatdrv.log" &
+          WPID=$!
+          sleep 5
+          if ! kill -0 "$WPID" 2>/dev/null; then
+            echo "FATAL: weston died on startup"
+            sed -n '1,80p' "$RUNNER_TEMP/weston-seatdrv.log" || true
+            exit 1
+          fi
+          WAYLAND_DISPLAY="$SOCK" wayland-info 2>&1 | grep -q "capabilities: pointer keyboard" \
+            || { echo "FATAL: seat-drive caps missing"; exit 1; }
+          echo "seat-drive seat up: $(WAYLAND_DISPLAY="$SOCK" wayland-info 2>&1 | grep -A1 "name: seat-drive" | tr '\n' ' ')"
+          OUT=/tmp/wl-rt
+          export WINEPREFIX="$OUT/prefix"
+          export WINEDEBUG=-all
+          export WAYLAND_DISPLAY="$SOCK"
+          echo "env: DISPLAY=${DISPLAY:-<unset>} WAYLAND_DISPLAY=$WAYLAND_DISPLAY XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"
+          "$PWD/wine" wineboot --init >/dev/null 2>&1 || true
+          sleep 2
+          "$PWD/wine" reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d wayland /f >/dev/null 2>&1 || true
+          "$PWD/wine" reg query 'HKCU\Software\Wine\Drivers' /v Graphics 2>/dev/null || echo "(reg query unavailable, continuing)"
+          S1LOG="$OUT/s1.log"
+          # +loaddll proves the native driver: winewayland.so must appear.
+          WINEDEBUG=+loaddll "$PWD/wine" "$OUT/input_observer.exe" "$S1LOG" 40000 >"$OUT/s1-wine.out.log" 2>"$OUT/s1-loaddll.log" &
+          OBSPID=$!
+          echo "observer loader pid=$OBSPID, waiting for START (60s)..."
+          STARTED=0
+          for _ in $(seq 1 300); do
+            if grep -q "^START" "$S1LOG" 2>/dev/null; then STARTED=1; break; fi
+            sleep 0.2
+          done
+          [ "$STARTED" = 1 ] || { echo "FATAL: observer never printed START"; sed -n '1,30p' "$S1LOG" 2>/dev/null || echo "(no s1.log)"; kill "$OBSPID" 2>/dev/null || true; exit 1; }
+          echo "observer STARTED"
+          sleep 3
+          echo "=== drive: focus + moves + click + key ==="
+          echo "focus 300 250" > "$FIFO"; sleep 1
+          echo "move ABS 100 100" > "$FIFO"; sleep 0.5
+          echo "move ABS 200 200" > "$FIFO"; sleep 0.5
+          echo "move ABS 300 250" > "$FIFO"; sleep 0.5
+          echo "button 272 1" > "$FIFO"; sleep 0.5
+          echo "button 272 0" > "$FIFO"; sleep 0.5
+          echo "key 30 1" > "$FIFO"; sleep 0.5
+          echo "key 30 0" > "$FIFO"; sleep 1
+          echo "quit" > "$FIFO"; sleep 1
+          echo "=== observer log (assert surface) ==="
+          cat "$S1LOG" || true
+          echo "=== weston SEATDRIVE lines ==="
+          grep -E "SEATDRIVE" "$RUNNER_TEMP/weston-seatdrv.log" | sed -n '1,30p' || echo "NO-SEATDRIVE-LINES"
+          echo "=== native driver proof (want: winewayland in loaddll) ==="
+          grep -i "wayland" "$OUT/s1-loaddll.log" | sed -n '1,10p' || echo "NO-WAYLAND-IN-LOADLOG"
+          grep -ci "winewayland" "$OUT/s1-loaddll.log" || echo 0
+          echo "=== S1 asserts ==="
+          PASS=0; FAIL=0
+          s_ok() { echo "ok: $1"; PASS=$((PASS+1)); }
+          s_bad() { echo "FAILED: $1"; FAIL=$((FAIL+1)); }
+          grep -q WM_MOUSEMOVE "$S1LOG" && s_ok "S1 move arrived" || s_bad "S1 no WM_MOUSEMOVE"
+          grep -q WM_LBUTTONDOWN "$S1LOG" && s_ok "S1 click-down arrived" || s_bad "S1 no WM_LBUTTONDOWN"
+          grep -q WM_LBUTTONUP "$S1LOG" && s_ok "S1 click-up arrived" || s_bad "S1 no WM_LBUTTONUP"
+          grep -q "WM_KEYDOWN.*w=0x41" "$S1LOG" && s_ok "S1 key-a down arrived" || s_bad "S1 no WM_KEYDOWN a"
+          grep -q "WM_KEYUP.*w=0x41" "$S1LOG" && s_ok "S1 key-a up arrived" || s_bad "S1 no WM_KEYUP a"
+          grep -qi "winewayland" "$OUT/s1-loaddll.log" && s_ok "native winewayland driver loaded" || s_bad "no winewayland in loaddll (not native Wayland)"
+          wait "$OBSPID" 2>/dev/null || true
+          kill "$WPID" 2>/dev/null || true
+          sleep 2
+          cp "$RUNNER_TEMP/weston-seatdrv.log" /tmp/wr-artifacts/ || true
+          cp "$S1LOG" /tmp/wr-artifacts/ || true
+          cp "$OUT/s1-loaddll.log" /tmp/wr-artifacts/ || true
+          echo "result: pass=$PASS fail=$FAIL"
+          [ "$FAIL" = 0 ]
+
+      - name: Upload Wayland real-input evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wayland-realinput-s1
+          path: /tmp/wr-artifacts/
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wayland-rt-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
