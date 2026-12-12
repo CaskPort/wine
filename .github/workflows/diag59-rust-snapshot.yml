@@ -1,0 +1,52 @@
+name: Rust Snapshot diagnostic against sealed Wine
+on:
+  push:
+    branches: ['dot/diag59-desktop-frame']
+    paths: ['.github/diagnostics/rust-snapshot/**', '.github/workflows/diag59-rust-snapshot.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: diag59-desktop-frame
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Verify diagnostic scope
+        run: |
+          git diff --exit-code d3d781907ae3a4198ddb979d3f13a85c627e8af8 HEAD -- . ':(exclude).github/diagnostics/rust-snapshot' ':(exclude).github/workflows/diag59-rust-snapshot.yml'
+      - name: Install synthetic test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-dbus-next dbus weston xvfb gcc-mingw-w64-i686 zstd libwayland-client0 libwayland-egl1 libxkbregistry0 libxkbcommon0 libxcomposite1 libxcursor1 libxinerama1 libxrandr2 libxi6 libxrender1 libxext6 libxxf86vm1 libxfixes3 libfontconfig1 libfreetype6
+      - name: Build Rust launcher and verify native fixture
+        working-directory: .github/diagnostics/rust-snapshot
+        run: |
+          rustup toolchain install 1.87.0 --profile minimal
+          cargo +1.87.0 build --release --locked
+          dbus-run-session -- /usr/bin/python3 tests/integration.py target/release/caskport-wine-snapshot
+          python3 ../repeat/local.py
+          python3 ../repeat/lifecycle.py
+      - name: Retrieve sealed Wine diagnostic
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/CaskPort/wine/actions/artifacts/16627295904/zip > "$RUNNER_TEMP/build.zip"
+          cd "$RUNNER_TEMP"
+          echo 'ff8902beb9eda373b1cd05c458b0a13851605b60fcfc40f2c08547a590901aa1  build.zip' | sha256sum -c -
+          unzip -q build.zip -d sealed
+          cd sealed
+          sha256sum --check --strict SHA256SUMS
+          grep -Fx 'packaging_commit=3f0e0fbf237d8435f503f3687a1e70d8e4dafb0a' PROVENANCE.txt
+          mkdir "$RUNNER_TEMP/runtime"
+          tar --zstd -xf wine-wow64.tar.zst -C "$RUNNER_TEMP/runtime"
+      - name: Test Rust entry point with two actual PE32 desktop reads
+        working-directory: .github/diagnostics/rust-snapshot
+        run: |
+          bash tests/hosted.sh "$RUNNER_TEMP/runtime" "$PWD/target/release/caskport-wine-snapshot"
