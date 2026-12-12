@@ -107,3 +107,28 @@ scripts/new-patchset.sh <name>     # scaffold patches/<name>/
   `gitlab.winehq.org/wine/wine.git` when freshness matters).
 - Merge conflicts on sync mean overlay touched an upstream path — fix by hand.
 - Patch conflicts mean upstream moved — fix the `.patch` files, see runbook.
+
+## Integration branch rules and behavioral TDD
+
+- For PRs targeting `develop` or `master`, deliver fork-specific changes to
+  upstream-owned source as tracked `.patch` files in the owning patch series.
+  Scratch/work branches may edit source to derive the patch, but those raw
+  edits must not be included in the integration diff. Verify the resulting
+  tree against the selected pristine upstream and last integrated baseline;
+  distinguish genuine upstream sync commits from fork-specific edits.
+- Before editing or retargeting a behavioral patch, state its expected
+  behavior and record a failing regression or exact known-good comparison.
+  Run the same test after the change. Patch application, compilation, static
+  checks and mocks do not replace the runtime gate.
+- For every affected keyboard, mouse, audio or video path, run hosted virtual
+  end-to-end checks before integrating. Separate X11 and native Wayland when
+  applicable. Drive input from the outside and observe it at the Wine app;
+  for audio, play a deterministic signal and analyze captured PCM for timing,
+  channel mapping, dropouts and sample content, allowing declared format
+  conversion; for video, verify advancing decoded frames and their content.
+  Use hardware only for behavior the virtual setup cannot substantiate
+  (for example DualSense haptics). Record missing evidence as unverified;
+  do not use a skipped or unrelated check to clear a required gate.
+
+Fork-owned scripts, documentation, CI, and patch metadata retain their normal
+editable locations. Do not weaken the upstream-owned boundary above.
