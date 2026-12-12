@@ -32,12 +32,13 @@ on:
       - "scripts/tests/overlay_owner_fixture.c"
       - "scripts/tests/run-overlay-input-runtime.sh"
       - "scripts/tests/seat_drive.c"
+      - "scripts/tests/run-wayland-input-runtime.sh"
       - "scripts/tests/wayland_seat_inject.c"
       - ".github/workflows/overlay-input-runtime.yml"
   workflow_dispatch:
     inputs:
       job:
-        description: 'Jobs to run (all = X11 + Wayland probe; seatdrive = seat-drive bring-up; wayland = Wine+seat-drive S1 baseline)'
+        description: 'Jobs to run (all = X11 + Wayland probe; seatdrive = seat-drive bring-up; wayland = Wine+seat-drive S1-S4/NEG real input)'
         required: false
         default: 'all'
 
@@ -769,12 +770,12 @@ jobs:
           name: seatdrive-bringup
           path: /tmp/wr-artifacts/
 
-  # t_5f76d60f phase C: Wine (WOW64, patched tree) + headless weston +
-  # seat-drive module, S1 baseline only. Proves native Wayland real input:
+  # t_5f76d60f phase C/D: Wine (WOW64, patched tree) + headless weston +
+  # seat-drive module, S1-S4 + NEG. Proves native Wayland real input:
   # compositor seat -> wl_pointer/wl_keyboard -> winewayland -> Win32.
-  # No Win32-side injection anywhere. S2-S4/NEG follow a green S1.
+  # No Win32-side injection anywhere.
   wayland-realinput:
-    name: Wayland real input (Wine + seat-drive S1 baseline)
+    name: Wayland real input (Wine + seat-drive S1-S4/NEG)
     if: github.event_name == 'workflow_dispatch' && inputs.job == 'wayland'
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -999,9 +1000,9 @@ jobs:
             -Wl,-rpath,/tmp/wr/build/libweston 2>&1 | tee -a /tmp/wr-artifacts/seat-drive-compile.log
           ls -l /tmp/wr/seat-drive.so
 
-      - name: S1 baseline under seat-drive (native Wayland proof)
+      - name: S1-S4 + NEG under seat-drive (native Wayland proof)
         shell: bash
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: |
           set -euo pipefail
           unset DISPLAY || true
@@ -1040,60 +1041,35 @@ jobs:
           sleep 2
           "$PWD/wine" reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d wayland /f >/dev/null 2>&1 || true
           "$PWD/wine" reg query 'HKCU\Software\Wine\Drivers' /v Graphics 2>/dev/null || echo "(reg query unavailable, continuing)"
-          S1LOG="$OUT/s1.log"
-          # +loaddll proves the native driver: winewayland.so must appear.
-          WINEDEBUG=+loaddll "$PWD/wine" "$OUT/input_observer.exe" "$S1LOG" 40000 >"$OUT/s1-wine.out.log" 2>"$OUT/s1-loaddll.log" &
-          OBSPID=$!
-          echo "observer loader pid=$OBSPID, waiting for START (60s)..."
-          STARTED=0
-          for _ in $(seq 1 300); do
-            if grep -q "^START" "$S1LOG" 2>/dev/null; then STARTED=1; break; fi
-            sleep 0.2
-          done
-          [ "$STARTED" = 1 ] || { echo "FATAL: observer never printed START"; sed -n '1,30p' "$S1LOG" 2>/dev/null || echo "(no s1.log)"; kill "$OBSPID" 2>/dev/null || true; exit 1; }
-          echo "observer STARTED"
-          sleep 3
-          echo "=== drive: focus + moves + click + key ==="
-          echo "focus 300 250" > "$FIFO"; sleep 1
-          echo "move ABS 100 100" > "$FIFO"; sleep 0.5
-          echo "move ABS 200 200" > "$FIFO"; sleep 0.5
-          echo "move ABS 300 250" > "$FIFO"; sleep 0.5
-          echo "button 272 1" > "$FIFO"; sleep 0.5
-          echo "button 272 0" > "$FIFO"; sleep 0.5
-          echo "key 30 1" > "$FIFO"; sleep 0.5
-          echo "key 30 0" > "$FIFO"; sleep 1
-          echo "quit" > "$FIFO"; sleep 1
-          echo "=== observer log (assert surface) ==="
-          cat "$S1LOG" || true
-          echo "=== weston SEATDRIVE lines ==="
-          grep -E "SEATDRIVE" "$RUNNER_TEMP/weston-seatdrv.log" | sed -n '1,30p' || echo "NO-SEATDRIVE-LINES"
+          # native driver proof: one short observer run under +loaddll
+          WINEDEBUG=+loaddll "$PWD/wine" "$OUT/input_observer.exe" "$OUT/proof.log" 8000 >"$OUT/proof-out.log" 2>"$OUT/proof-loaddll.log" &
+          PROOFPID=$!
+          for _ in $(seq 1 150); do grep -q "^START" "$OUT/proof.log" 2>/dev/null && break; sleep 0.2; done
+          wait "$PROOFPID" 2>/dev/null || true
           echo "=== native driver proof (want: winewayland in loaddll) ==="
-          grep -i "wayland" "$OUT/s1-loaddll.log" | sed -n '1,10p' || echo "NO-WAYLAND-IN-LOADLOG"
-          grep -ci "winewayland" "$OUT/s1-loaddll.log" || echo 0
-          echo "=== S1 asserts ==="
-          PASS=0; FAIL=0
-          s_ok() { echo "ok: $1"; PASS=$((PASS+1)); }
-          s_bad() { echo "FAILED: $1"; FAIL=$((FAIL+1)); }
-          grep -q WM_MOUSEMOVE "$S1LOG" && s_ok "S1 move arrived" || s_bad "S1 no WM_MOUSEMOVE"
-          grep -q WM_LBUTTONDOWN "$S1LOG" && s_ok "S1 click-down arrived" || s_bad "S1 no WM_LBUTTONDOWN"
-          grep -q WM_LBUTTONUP "$S1LOG" && s_ok "S1 click-up arrived" || s_bad "S1 no WM_LBUTTONUP"
-          grep -q "WM_KEYDOWN.*w=0x41" "$S1LOG" && s_ok "S1 key-a down arrived" || s_bad "S1 no WM_KEYDOWN a"
-          grep -q "WM_KEYUP.*w=0x41" "$S1LOG" && s_ok "S1 key-a up arrived" || s_bad "S1 no WM_KEYUP a"
-          grep -qi "winewayland" "$OUT/s1-loaddll.log" && s_ok "native winewayland driver loaded" || s_bad "no winewayland in loaddll (not native Wayland)"
-          wait "$OBSPID" 2>/dev/null || true
+          grep -i "wayland" "$OUT/proof-loaddll.log" | sed -n '1,10p' || echo "NO-WAYLAND-IN-LOADLOG"
+          grep -qi "winewayland" "$OUT/proof-loaddll.log" || { echo "FATAL: no winewayland in loaddll (not native Wayland)"; exit 1; }
+          echo "ok: native winewayland driver loaded"
+          echo "=== positive: S1-S4 ==="
+          bash scripts/tests/run-wayland-input-runtime.sh \
+            --wine "$PWD/wine" --out /tmp/wl-rt --s4 2>&1 | tee /tmp/wr-artifacts/wayland-positive.log
+          echo "=== negative control: stuck-signaled ==="
+          bash scripts/tests/run-wayland-input-runtime.sh \
+            --wine "$PWD/wine" --out /tmp/wl-rt-neg --neg-only 2>&1 | tee /tmp/wr-artifacts/wayland-negative.log
+          echo "=== weston SEATDRIVE lines ==="
+          grep -E "SEATDRIVE" "$RUNNER_TEMP/weston-seatdrv.log" | sed -n '1,40p' || echo "NO-SEATDRIVE-LINES"
           kill "$WPID" 2>/dev/null || true
           sleep 2
           cp "$RUNNER_TEMP/weston-seatdrv.log" /tmp/wr-artifacts/ || true
-          cp "$S1LOG" /tmp/wr-artifacts/ || true
-          cp "$OUT/s1-loaddll.log" /tmp/wr-artifacts/ || true
-          echo "result: pass=$PASS fail=$FAIL"
-          [ "$FAIL" = 0 ]
+          cp /tmp/wl-rt/s1.log /tmp/wl-rt/s2.log /tmp/wl-rt/s3.log /tmp/wl-rt/s4.log /tmp/wr-artifacts/ || true
+          cp "$OUT/proof-loaddll.log" /tmp/wr-artifacts/ || true
+          cp /tmp/wl-rt-neg/neg.log /tmp/wr-artifacts/wayland-neg.log || true
 
       - name: Upload Wayland real-input evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wayland-realinput-s1
+          name: wayland-realinput
           path: /tmp/wr-artifacts/
 
       - name: Save compiler cache
