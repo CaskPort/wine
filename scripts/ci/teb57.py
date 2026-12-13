@@ -4,6 +4,9 @@ from pathlib import Path
 import re
 import subprocess as sp
 import sys
+import signal
+import tempfile
+import time
 
 
 def require(cond, message):
@@ -46,6 +49,52 @@ def verify_maps(pid, stage, library):
     raise RuntimeError("no executable staged ntdll mapping")
 
 
+def run_stage(label, argv, env, seconds, inspect=None):
+    # Descendants may inherit standard handles. Never wait for a pipe's EOF.
+    print(f"BEGIN {label} ({seconds}s)", flush=True)
+    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+        with sp.Popen(argv, env=env, stdin=sp.PIPE if inspect else sp.DEVNULL,
+                      stdout=output, stderr=errors if inspect else sp.STDOUT,
+                      start_new_session=True) as child:
+            try:
+                if inspect:
+                    deadline = time.monotonic() + seconds
+                    while True:
+                        data = os.pread(output.fileno(), 128, 0)
+                        if b'\n' in data:
+                            require(data.splitlines()[0] == b'READY', 'unexpected probe output')
+                            break
+                        require(child.poll() is None, f"exit {child.returncode} before READY")
+                        require(time.monotonic() < deadline, 'READY timed out')
+                        time.sleep(.05)
+                    print("READY; checking live mapping", flush=True)
+                    inspect(child.pid)
+                    print("mapping passed; waiting for probe exit", flush=True)
+                    child.stdin.write(b'Y\n')
+                    child.stdin.close()
+                    seconds = 15
+                rc = child.wait(timeout=seconds)
+                require(rc == 0, f"{label} exit {rc}")
+                size = os.fstat(output.fileno()).st_size
+                require(size <= 4194304, 'unexpectedly large output')
+                result = os.pread(output.fileno(), size, 0).decode(errors='replace')
+            except BaseException:
+                print(f"FAIL {label} pid={child.pid} rc={child.poll()}", flush=True)
+                prefix = Path(env['WINEPREFIX'])
+                print("prefix, system.reg, drive_c:", prefix.is_dir(),
+                      (prefix / 'system.reg').is_file(), (prefix / 'drive_c').is_dir(), flush=True)
+                for name, stream in [('stdout', output), ('stderr', errors)]:
+                    pos = max(0, os.fstat(stream.fileno()).st_size - 4096)
+                    print(name, repr(os.pread(stream.fileno(), 4096, pos)), flush=True)
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                raise
+    print(f"END {label}", flush=True)
+    return result.replace('\r\n', '\n')
+
+
 def main(test):
     work = Path.cwd()
     stage = work / 'stage/usr'
@@ -59,22 +108,13 @@ def main(test):
     env.update(WINEARCH='win32', WINEPREFIX=str(prefix), WINELOADER=str(wine),
                WINESERVER=str(server), WINEDEBUG='-all', WINETEST_REPORT_SUCCESS='1', WINETEST_REPORT_FLAKY='1')
     try:
-        with sp.Popen([wine, work / 'probe.exe'], env=env, stdin=sp.PIPE,
-                      stdout=sp.PIPE, text=True) as child:
-            try:
-                require(child.stdout.readline().strip() == 'READY', 'native startup failed')
-                verify_maps(child.pid, stage, library)
-                child.communicate('Y\n', timeout=20)
-                require(child.returncode == 0, 'probe exit failed')
-            finally:
-                if child.poll() is None:
-                    child.kill()
-        result = sp.run([wine, test, 'thread'], env=env, text=True, stdout=sp.PIPE,
-                        stderr=sp.STDOUT, timeout=120)
-        print(result.stdout)
-        result.check_returncode()
-        check_thread(Path('candidate/dlls/ntdll/tests/thread.c').read_text(), result.stdout)
-        sp.run([server, '-w'], env=env, check=True, timeout=30)
+        run_stage('fresh wineboot', [wine, 'wineboot.exe', '-i'], env, 80)
+        run_stage('native probe', [wine, work / 'probe.exe'], env, 35,
+                  lambda pid: verify_maps(pid, stage, library))
+        result = run_stage('ntdll thread', [wine, test, 'thread'], env, 120)
+        print(result[-4096:], flush=True)
+        check_thread(Path('candidate/dlls/ntdll/tests/thread.c').read_text(), result)
+        run_stage('server wait', [server, '-w'], env, 30)
         require('#arch=win32' in (prefix / 'system.reg').read_text().splitlines(),
                 "wrong prefix")
     finally:

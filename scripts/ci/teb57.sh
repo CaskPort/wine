@@ -3,7 +3,7 @@ set -euo pipefail
 export LC_ALL=C
 base=3b9048dec84a7ed3fe9cc9857d186fdfd4b6aba3
 patch=patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch
-usage() { echo "Usage: bash scripts/ci/teb57.sh --seal|--pair|--classify STATUS LOG"; }
+usage() { echo "Usage: bash scripts/ci/teb57.sh --seal|--pair|--archive|--classify STATUS LOG"; }
 case ${1:-} in
 --help) usage; exit ;;
 --classify)
@@ -13,19 +13,30 @@ case ${1:-} in
     if grep 'undefined reference to' "$3" | grep -Ev "undefined reference to .set_thread_teb['’]" > /dev/null; then exit 1; fi
     if grep -Eq 'fatal error:|cannot find |No rule to make|:[0-9]+:[0-9]+: error:|Killed' "$3"; then exit 1; fi
     exit 0 ;;
---seal|--pair) ;;
+--seal|--pair|--archive) ;;
 *) usage >&2; exit 2 ;;
 esac
 reviewed=3734a5411421cb7ad64f03ce3ed0a8dede85cd19
-[[ $(git show -s --format=%P HEAD) == "$reviewed" ]]
+staged=0d7a768bf826b2fb90c490f12f6890abab7b4e61
+[[ $(git show -s --format=%P HEAD) == "$staged" ]]
+[[ $(git show -s --format=%P "$staged") == "$reviewed" ]]
+diff -u <(printf 'M\t%s\n' .github/workflows/teb57.yml; printf 'A\t%s\n' scripts/ci/teb57-pack.py; printf 'M\t%s\n' scripts/ci/teb57.{c,py,sh}) \
+    <(git diff --name-status "$staged" HEAD)
 [[ $(git show -s --format=%P "$reviewed") == "$base" ]]
 diff -u <(printf 'M\t%s\n' .github/workflows/teb57.yml docs/teb57.md scripts/ci/teb57.sh) \
-    <(git diff --name-status "$reviewed" HEAD)
+    <(git diff --name-status "$reviewed" "$staged")
 echo "f580faf99b3bdace37973d0579c450634b70d040969dfcfdc9db8c30ab2a0e07  $patch" | sha256sum -c -
-diff -u <(printf 'A\t%s\n' .github/workflows/teb57.yml docs/teb57.md "$patch" scripts/ci/teb57.{c,py,sh}) <(git diff --name-status "$base" HEAD)
+diff -u <(printf 'A\t%s\n' .github/workflows/teb57.yml docs/teb57.md "$patch" scripts/ci/teb57-pack.py scripts/ci/teb57.{c,py,sh}) <(git diff --name-status "$base" HEAD)
 git diff --quiet HEAD --
-[[ $1 == --pair ]] || exit 0
 root=$PWD
+if [[ $1 == --archive ]]; then
+    [[ $WORK == "$RUNNER_TEMP"/teb.???????? && -d $WORK && ! -L $WORK ]]
+    cd "$WORK"
+    python3 "$root/scripts/ci/teb57-pack.py" "$base" "$root/$patch"
+    sha256sum teb57.tar.gz
+    exit 0
+fi
+[[ $1 == --pair ]] || exit 0
 work=$(mktemp -d "$RUNNER_TEMP/teb.XXXXXXXX")
 elf() {
     readelf -h "$1" > "$work/header"
@@ -72,5 +83,4 @@ i686-w64-mingw32-gcc "$root/scripts/ci/teb57.c" -o "$work/probe.exe"
 for exe in "$work/probe.exe" "$testexe"; do
     objdump -f "$exe" | grep -E 'file format pei-i386$'
 done
-cd "$work"
-timeout -k 10s 300s python3 "$root/scripts/ci/teb57.py" "$src/$testexe"
+printf 'work=%s\n' "$work" >> "$GITHUB_OUTPUT"
