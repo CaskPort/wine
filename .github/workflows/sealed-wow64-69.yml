@@ -1,0 +1,220 @@
+name: Sealed WOW64 replay 69
+'on':
+  push:
+    branches: ['diag/sealed-wow64-69']
+    paths: ['.github/workflows/sealed-wow64-69.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    if: github.repository == 'CaskPort/wine' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Fetch pinned artifact and provenance
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          fetch() {
+            curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL \
+              -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/CaskPort/wine/$1" -o "$2"
+          }
+          fetch actions/runs/49082056292 49082056292.json
+          fetch actions/runs/49082056292/attempts/1/jobs jobs.json
+          fetch actions/artifacts/16662664453 16662664453.json
+          fetch commits/cd9e9969d9319c427f0a977141b5e711a69d06cb merge
+          fetch actions/artifacts/16662664453/zip artifact.zip
+      - name: Verify sealed bytes
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import hashlib,json,zipfile,sys,pathlib,shutil
+          P=pathlib.Path
+          H='e852db9f65e322af5ac6f8823bbd886e192e0c64'
+          M='cd9e9969d9319c427f0a977141b5e711a69d06cb'
+          B='6d6f6787686aecefc574c47967e1da9051d456a7'
+          D='0842792c6ee69e1209f4d63f15705ffbb1440dbb586203b8b5dd3c6e5654284f'
+          def check(ok,key):
+              if not ok: raise ValueError(key)
+          def meta():
+              r,a,m,j=[json.loads(P(f).read_bytes()) for f in ('49082056292.json','16662664453.json','merge','jobs.json')]
+              check((r['id'],r['head_sha'],r['event'],r['path'],r['run_attempt'],r['repository']['id'])==(49082056292,H,'pull_request','.github/workflows/build.yml',1,1389904798),'run')
+              check(any(p['number']==69 and p['head']['sha']==H and p['base']['sha']==B for p in r['pull_requests']),'PR')
+              check(m['sha']==M and m['commit']['tree']['sha']=='320b9a32616a5dfd3d3ab2f0378f44cd5360e5f1' and [p['sha'] for p in m['parents']]==[B,H],'merge')
+              check(any(x['id']==150979083415 and x['run_id']==r['id'] and any(s['name']=='Upload unverified WOW64 candidate' and s['conclusion']=='success' for s in x['steps']) for x in j['jobs']),'job')
+              w=a['workflow_run']
+              check((w['head_sha'],w['id'],w['repository_id'],w['head_repository_id'])==(H,r['id'],1389904798,1389904798),'origin')
+              check((a['id'],a['expired'],a['size_in_bytes'],a['digest'],a['name'])==(16662664453,False,520475748,'sha256:'+D,'wow64-candidate-'+M+'-1'),'artifact')
+          info=f"""source_sha={M}
+          source_ref=refs/pull/69/merge
+          repository=CaskPort/wine
+          workflow=CaskPort/wine/.github/workflows/build.yml@refs/pull/69/merge
+          run_id=49082056292
+          run_attempt=1
+          patch_tree_sha=d6da64514e589e4b39066b2127c3385737c466a5
+          series_sha256=4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3
+          runtime_gate=not_run
+          """
+          def unpack(p,size,digest):
+              check(p.stat().st_size==size,'size')
+              with p.open('rb') as f: check(hashlib.file_digest(f,'sha256').hexdigest()==digest,'digest')
+              with zipfile.ZipFile(p) as z:
+                  t='wine-wow64.tar.zst'
+                  check(sorted(z.namelist())==['BUILD-INFO.txt','SHA256SUMS',t],'members')
+                  check(z.read('BUILD-INFO.txt')==info.encode(),'info')
+                  out=P('candidate');out.mkdir()
+                  z.extractall(out)
+                  with (out/t).open('rb') as f: h=hashlib.file_digest(f,'sha256').hexdigest()
+                  check((out/'SHA256SUMS').read_bytes()==f'{h}  {t}\n'.encode(),'internal sha')
+                  print('verified inner sha256',h)
+          if __name__=='__main__':
+              meta()
+              unpack(P('artifact.zip'),520475748,D)
+          PYTHON
+      - name: Match original Ubuntu dependencies
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+      - name: Original fresh-prefix smoke (PE32 then PE64)
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          cat > smoke-wow64-boot.sh <<'SOURCE'
+          #!/usr/bin/env bash
+          # Run only against a trusted same-run CI artifact, not an arbitrary archive.
+          set -euo pipefail
+
+          if [[ $# != 2 ]]; then
+              printf 'usage: %s ARTIFACT_DIRECTORY LOG_DIRECTORY\n' "$0" >&2
+              exit 2
+          fi
+
+          artifact=$(realpath -- "$1")
+          logs=$(realpath -m -- "$2")
+          here=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+
+          # Accept exactly the one expected entry; sha256sum must never read arbitrary paths.
+          archive=wine-wow64.tar.zst
+          mapfile -t sums < "$artifact/SHA256SUMS"
+          if [[ ${#sums[@]} != 1 || ! ${sums[0]} =~ ^[[:xdigit:]]{64}\ \ wine-wow64\.tar\.zst$ ]]; then
+              printf 'unexpected SHA256SUMS format\n' >&2
+              exit 1
+          fi
+          (
+              cd -- "$artifact"
+              sha256sum --check --strict SHA256SUMS
+          )
+          mkdir -- "$work/install"
+          tar --extract --zstd --no-same-owner --no-same-permissions \
+              --file "$artifact/$archive" --directory "$work/install"
+          wine="$work/install/bin/wine"
+          server="$work/install/bin/wineserver"
+          [[ -x $wine && -x $server ]]
+          mkdir -p -- "$logs"
+          printf '%s\n' "${sums[0]}" > "$logs/tested-SHA256SUMS"
+
+          i686-w64-mingw32-gcc -Werror -Wall -Wextra -DEXPECTED_BITS=32 \
+              "$here/wow64-boot-probe.c" -o "$work/pe32.exe"
+          x86_64-w64-mingw32-gcc -Werror -Wall -Wextra -DEXPECTED_BITS=64 \
+              "$here/wow64-boot-probe.c" -o "$work/pe64.exe"
+
+          unset WINEARCH WINEDLLOVERRIDES WINEDLLPATH WINELOADER WINESERVER
+          export WINEDEBUG=-all WINELOADER="$wine" WINESERVER="$server"
+          for bits in 32 64; do
+              export WINEPREFIX="$work/prefix-pe$bits"
+              # The probe is the first command ever run with this prefix.
+              rc=0
+              timeout --kill-after=5s 120s "$wine" "$work/pe$bits.exe" \
+                  > "$logs/pe$bits.log" 2>&1 || rc=$?
+              timeout --kill-after=5s 10s "$server" -k >> "$logs/pe$bits.log" 2>&1 || true
+              if (( rc != 0 )); then
+                  cat -- "$logs/pe$bits.log" >&2
+                  printf 'FAIL PE%s, exit=%s\n' "$bits" "$rc" >&2
+                  exit 1
+              fi
+              if [[ ! -d $WINEPREFIX/drive_c/windows/system32 ]] ||
+                 ! tr -d '\r' < "$logs/pe$bits.log" | grep -Fx "wow64-probe-ok:$bits" > /dev/null; then
+                  printf 'FAIL PE%s: fresh prefix or probe success marker missing\n' "$bits" >&2
+                  exit 1
+              fi
+              printf 'PASS PE%s (fresh prefix)\n' "$bits"
+          done
+          SOURCE
+          cat > wow64-boot-probe.c <<'SOURCE'
+          #define WIN32_LEAN_AND_MEAN
+          #include <windows.h>
+          #include <stdio.h>
+
+          #ifndef EXPECTED_BITS
+          #error EXPECTED_BITS must be 32 or 64
+          #endif
+
+          int main(void)
+          {
+              BOOL wow64 = FALSE;
+              SYSTEM_INFO native;
+              _Static_assert(sizeof(void *) * 8 == EXPECTED_BITS, "incorrect PE target");
+
+              GetNativeSystemInfo(&native);
+              if (!IsWow64Process(GetCurrentProcess(), &wow64)) return 2;
+              if (native.wProcessorArchitecture != PROCESSOR_ARCHITECTURE_AMD64) return 3;
+              if (!!wow64 != (EXPECTED_BITS == 32)) return 4;
+              printf("wow64-probe-ok:%d\n", EXPECTED_BITS);
+              return 0;
+          }
+          SOURCE
+          echo 'c95ce5963d3fcdc9e022256cc16864ab883df9d48057c0701ceb499e3b7e564a  smoke-wow64-boot.sh' | sha256sum -c -
+          echo '1385181e95cfd530c9fd490bdb0e115ef3763a5829a6bbdfa76eeb3d7222ebd8  wow64-boot-probe.c' | sha256sum -c -
+          bash smoke-wow64-boot.sh candidate logs
