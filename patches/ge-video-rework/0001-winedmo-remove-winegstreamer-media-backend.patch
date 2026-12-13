@@ -9969,10 +9969,10 @@ index fdc4fa44f3b..55605fbd609 100644
  #endif /* HAVE_FFMPEG */
 diff --git a/dlls/winedmo/unix_demuxer_mediaconv.c b/dlls/winedmo/unix_demuxer_mediaconv.c
 new file mode 100644
-index 00000000000..fb983ee39da
+index 00000000000..91c78dd8c86
 --- /dev/null
 +++ b/dlls/winedmo/unix_demuxer_mediaconv.c
-@@ -0,0 +1,319 @@
+@@ -0,0 +1,320 @@
 +/*
 + * Copyright 2024 Rémi Bernon for CodeWeavers
 + *
@@ -10024,10 +10024,11 @@ index 00000000000..fb983ee39da
 +static int64_t mediaconv_demuxer_seek_callback( void *opaque, int64_t offset, int whence )
 +{
 +    struct mediaconv_stream *context = opaque;
++    int64_t length;
 +
 +    TRACE( "opaque %p, offset %#"PRIx64", whence %#x\n", opaque, offset, whence );
 +
-+    int64_t length = context->entry->full_size;
++    length = context->entry->full_size;
 +
 +    if (whence == AVSEEK_SIZE) return length;
 +    if (whence == SEEK_END) offset += length;

@@ -1,0 +1,123 @@
+name: Native i386 TEB diagnostic (sealed 57)
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [develop]
+permissions:
+  contents: read
+concurrency:
+  group: native-i386-teb57
+  cancel-in-progress: false
+jobs:
+  paired:
+    if: >-
+      github.repository == 'CaskPort/wine' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'diag/native-i386-teb57' &&
+      github.event.pull_request.draft && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Verify diagnostic commit
+        run: bash scripts/ci/teb57.sh --seal
+      - name: Same multilib packages as pinned build plus virtual X
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+          sudo apt-get install -y --no-install-recommends xvfb xauth
+      - name: Verify native FFmpeg linker inputs
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends \
+            libswscale-dev:i386 libswresample-dev:i386
+          probe="$(mktemp --suffix=.c)"
+          trap 'rm -f "$probe" "${probe%.c}"' EXIT
+          cat > "$probe" <<'EOF'
+          extern unsigned swscale_version(void);
+          extern unsigned swresample_version(void);
+          int main(void) { return !swscale_version() || !swresample_version(); }
+          EOF
+          gcc -m32 "$probe" -o "${probe%.c}" -lswscale -lswresample
+          "${probe%.c}"
+      - name: Pair, install and verify PE inputs
+        id: pair
+        run: bash scripts/ci/teb57.sh --pair
+      - name: Seal pre-smoke inputs
+        id: archive
+        env:
+          WORK: ${{ steps.pair.outputs.work }}
+        run: bash scripts/ci/teb57.sh --archive
+      - name: Preserve diagnostic binaries (runtime NOT verified)
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-i386-unverified-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}
+          path: ${{ steps.pair.outputs.work }}/teb57.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+      - name: Smoke staged native i386 on fresh prefix after explicit init
+        id: smoke
+        if: ${{ !cancelled() && steps.pair.outcome == 'success' }}
+        env:
+          WORK: ${{ steps.pair.outputs.work }}
+        run: |
+          set -euo pipefail
+          cd "$WORK"
+          xvfb-run -a timeout -k 10s 300s python3 "$GITHUB_WORKSPACE/scripts/ci/teb57.py" \
+            "$WORK/candidate/dlls/ntdll/tests/i386-windows/ntdll_test.exe"
