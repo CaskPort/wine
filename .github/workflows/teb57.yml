@@ -1,7 +1,7 @@
 name: Native i386 TEB diagnostic (sealed 57)
 on:
   pull_request:
-    types: [opened]
+    types: [synchronize]
     branches: [develop]
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Verify diagnostic commit
         run: bash scripts/ci/teb57.sh --seal
@@ -80,5 +80,19 @@ jobs:
             libgstreamer-plugins-base1.0-dev
 
           sudo apt-get install -y --no-install-recommends xvfb xauth
+      - name: Verify native FFmpeg linker inputs
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends \
+            libswscale-dev:i386 libswresample-dev:i386
+          probe="$(mktemp --suffix=.c)"
+          trap 'rm -f "$probe" "${probe%.c}"' EXIT
+          cat > "$probe" <<'EOF'
+          extern unsigned swscale_version(void);
+          extern unsigned swresample_version(void);
+          int main(void) { return !swscale_version() || !swresample_version(); }
+          EOF
+          gcc -m32 "$probe" -o "${probe%.c}" -lswscale -lswresample
+          "${probe%.c}"
       - name: Pair and test
         run: xvfb-run -a bash scripts/ci/teb57.sh --pair

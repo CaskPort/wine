@@ -16,7 +16,11 @@ case ${1:-} in
 --seal|--pair) ;;
 *) usage >&2; exit 2 ;;
 esac
-[[ $(git show -s --format=%P HEAD) == "$base" ]]
+reviewed=3734a5411421cb7ad64f03ce3ed0a8dede85cd19
+[[ $(git show -s --format=%P HEAD) == "$reviewed" ]]
+[[ $(git show -s --format=%P "$reviewed") == "$base" ]]
+diff -u <(printf 'M\t%s\n' .github/workflows/teb57.yml docs/teb57.md scripts/ci/teb57.sh) \
+    <(git diff --name-status "$reviewed" HEAD)
 echo "f580faf99b3bdace37973d0579c450634b70d040969dfcfdc9db8c30ab2a0e07  $patch" | sha256sum -c -
 diff -u <(printf 'A\t%s\n' .github/workflows/teb57.yml docs/teb57.md "$patch" scripts/ci/teb57.{c,py,sh}) <(git diff --name-status "$base" HEAD)
 git diff --quiet HEAD --

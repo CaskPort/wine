@@ -1,9 +1,12 @@
 # Native i386 TEB: sealed one-shot diagnostic
 
 For source 3b9048dec84a7ed3fe9cc9857d186fdfd4b6aba3 only. Apply this diff as
-one child commit; review before opening a same-repo draft from
-diag/native-i386-teb57 to develop. No update/rerun trigger, no release. Existing
-pull_request workflows may run separately. Never merge this diagnostic as-is.
+one sealed child commit and one harness-only follow-up on the same draft PR.
+The follow-up adds the i386 FFmpeg development packages and an early native
+link/run preflight, because the first hosted run stopped in winedmo without
+them. Only the draft branch synchronization with the sealed ancestry may run
+this follow-up; no manual rerun or release. Existing pull_request workflows
+may run separately. Never merge this diagnostic as-is.
 
 valve-kernel/0003 follows 0001 + 0002. Keep x86-64's early setter, leave i386
 FS setup in init_syscall_frame. No new setter or read of an unallocated TEB.
