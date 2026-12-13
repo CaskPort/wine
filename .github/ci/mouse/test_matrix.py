@@ -1,0 +1,90 @@
+"""Source-only checks. No device, Wine, binary build or display server required."""
+from pathlib import Path
+import unittest
+
+from matrix import Event, buttons, dropped, geometry, idle
+from seat import Pointer, words
+
+
+def row(name, bits=0, x=355, y=170, value=0, capture=0):
+    return Event(name, 42, bits, bits, x, y, value, capture)
+
+
+class Checks(unittest.TestCase):
+    def test_clicks(self):
+        pair = [row("Ld", 1), row("Lu")]
+        buttons(pair, "Ld Lu")
+        buttons(pair + [row("L2", 1), row("Lu")], "Ld Lu L2 Lu")
+        self.assertRaises(AssertionError, buttons, pair + pair, "Ld Lu L2 Lu")
+        self.assertRaises(AssertionError, buttons, pair + [row("Lu")], "Ld Lu")
+        self.assertRaises(AssertionError, buttons, [row("Ld", 1), row("Lu", 1)], "Ld Lu")
+        self.assertRaises(AssertionError, buttons, pair[:1], "Ld Lu")
+
+    def test_idle(self):
+        idle([row("move"), row("tick")])
+        for bad in [row("move", 1), row("move")._replace(mask=1), row("move", capture=1),
+                    row("move")._replace(keys=1), row("exit")]:
+            self.assertRaises(AssertionError, idle, [bad, row("tick")])
+
+    def test_geometry(self):
+        r = (100, 100, 450, 320)
+        moved = (150, 150, 450, 320)
+        resized = (100, 100, 500, 370)
+        geometry(r, moved, [moved]*4, False)
+        geometry(r, resized, [resized]*4, True)
+        self.assertRaises(AssertionError, geometry, r, moved, [moved, r, moved], False)
+        self.assertRaises(AssertionError, geometry, r, moved, [moved], True)
+        self.assertRaises(AssertionError, geometry, r, r, [r], False)
+
+    def test_ole(self):
+        success = row("end", 1, value=0x40100)
+        copy = row("payload", value=1)
+        reject = row("end", value=0x40100)
+        dropped([copy, success], True)
+        dropped([row("leave"), reject], False)
+        for bad in [[success], [copy, copy, success], [copy._replace(x=99), success],
+                    [row("bad_payload"), success], [copy, reject]]:
+            self.assertRaises(AssertionError, dropped, bad, True)
+        self.assertRaises(AssertionError, dropped, [copy, row("leave"), reject], False)
+
+    def test_wire(self):
+        class Fake:
+            stream = words(2, 52 << 16, 17, 32) + b"zwlr_virtual_pointer_manager_v1\0" + words(2)
+            stream += words(3, 12 << 16, 123)
+            sent = []
+
+            def connect(self, path):
+                pass
+
+            def settimeout(self, _):
+                pass
+
+            def recv(self, n):
+                data, self.stream = self.stream[:min(n, 3)], self.stream[min(n, 3):]
+                return data
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+        from unittest.mock import patch
+        with patch("seat.socket.socket", return_value=Fake()):
+            p = Pointer("unused", 1280, 800)
+            p.move(25, 25)
+            p.button("R", True)
+            p.button("R", False)
+            self.assertRaises(ValueError, p.button, "R", False)
+            self.assertRaises(ValueError, p.move, -1, 1)
+            self.assertEqual(Fake.sent[-2][12:], words(273, 0))
+            self.assertEqual(Fake.sent[-1], words(5, (8 << 16) | 4))
+            self.assertEqual(Fake.sent[3], words(4, 16 << 16, 0, 5))
+
+    def test_fixture(self):
+        cpp = Path(__file__).with_name("observer.cpp").read_text()
+        for name in ["DoDragDrop(", "RegisterDragDrop(", "GetAsyncKeyState(", "CS_DBLCLKS"]:
+            self.assertIn(name, cpp)
+        for name in ["SendInput(", "SetCursorPos(", "mouse_event(", "PostMessage("]:
+            self.assertNotIn(name, cpp)
+
+
+if __name__ == "__main__":
+    unittest.main()
