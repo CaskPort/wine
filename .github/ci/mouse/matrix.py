@@ -1,0 +1,320 @@
+"""Synthetic seat -> Sway -> Wine -> Win32 and OLE. No SendInput or desktop capture."""
+
+from collections import namedtuple
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+from time import monotonic, sleep
+
+from seat import Pointer
+
+Event = namedtuple("Event", "name stamp keys mask x y value capture")
+BITS = dict(L=1, R=2, M=16, X=32, Y=64)
+BUTTONS = {k+s for k in BITS for s in "du2"}
+
+
+def check(test, detail):
+    if not test:
+        raise AssertionError(str(detail))
+
+
+def ipc(kind):
+    return json.loads(sp.check_output(["swaymsg", "-r", "-t", "get_" + kind], timeout=4))
+
+
+def find(view):
+    if view.get("name") == "CaskMouseObserver" and view.get("shell") == "xdg_shell":
+        yield view
+    for child in view.get("nodes", []) + view.get("floating_nodes", []):
+        yield from find(child)
+
+
+def rect():
+    views = list(find(ipc("tree")))
+    if len(views) != 1:
+        return None
+    v = views[0]
+    r = v["rect"]
+    return tuple(r[k] for k in ("x", "y", "width", "height"))
+
+
+def buttons(rows, names):
+    actual = [e for e in rows if e.name in BUTTONS]
+    check([e.name for e in actual] == names.split(), ("sequence", names, actual))
+    held = 0
+    for e in actual:
+        bit = BITS[e.name[0]]
+        held = held & ~bit if e.name[1] == "u" else held | bit
+        check(e.keys == held and e.mask & 115 == held, ("button state", e, held))
+    return actual
+
+
+def idle(rows):
+    moves = [e for e in rows if e.name == "move"]
+    ticks = [e for e in rows if e.name == "tick"]
+    check(moves and ticks, "no new hover or timer")
+    check(not any(e.mask & 115 or e.keys or e.capture for e in moves), ("stuck", moves))
+    check(not ticks[-1].keys and not ticks[-1].capture, ticks[-1])
+
+
+def dropped(rows, accept):
+    ends = [e for e in rows if e.name == "end"]
+    received = [e for e in rows if e.name in ("payload", "bad_payload")]
+    check(len(ends) == 1 and ends[0].value == 0x40100 and ends[0].mask == int(accept),
+          ("DoDragDrop result", ends))
+    check(len(received) == int(accept), ("Drop count", received))
+    if accept:
+        e = received[0]
+        check(e.name == "payload" and e.value == 1 and 310 <= e.x < 415 and 130 <= e.y < 230,
+              ("Drop target/data", e))
+        check(rows.index(e) < rows.index(ends[0]), "late Drop")
+    else:
+        check(any(e.name == "leave" for e in rows), "no DragLeave")
+
+
+def geometry(before, during, after, resize):
+    check(before and during and after, "missing xdg_toplevel")
+    x, y, w, h = (b - a for a, b in zip(before, during))
+    if resize:
+        check(w > 20 and h > 15 and not x and not y, ("no resize", before, during))
+    else:
+        check(x > 20 and y > 15 and not w and not h, ("no move", before, during))
+    check(all(r == during for r in after), ("continued after release", during, after))
+
+
+class Matrix:
+    def __init__(self, work, logs, bits):
+        self.logs = logs
+        self.trace = logs / "observer.log"
+        outputs = ipc("outputs")
+        check(len(outputs) == 1 and outputs[0]["name"].startswith("HEADLESS-"), outputs)
+        r = outputs[0]["rect"]
+        check(not r["x"] and not r["y"] and outputs[0]["scale"] == 1, outputs)
+        path = work / os.environ["WAYLAND_DISPLAY"]
+        check(path.parent == work and path.is_socket(), "not the private socket")
+        self.p = Pointer(str(path), r["width"], r["height"])
+        self.p.move(10, 10)
+        sleep(.3)
+        devices = ipc("inputs")
+        print("seat", ipc("seats"), devices, outputs)
+        check(any(d["type"] == "pointer" for d in devices), "no virtual pointer")
+        with self.trace.open("wb") as stdout, (logs / "wine.log").open("wb") as stderr:
+            self.proc = sp.Popen([os.environ["WINELOADER"], str(work / "observer.exe")],
+                                 stdout=stdout, stderr=stderr)
+        self.start = 0
+        self.wait(lambda: self.event("tick") and rect(), "no native window", 90)
+        ready = self.event("ready")
+        check(ready and ready.value == bits, ("wrong PE", ready))
+        sleep(.5)
+        (logs / "initial.json").write_text(json.dumps(ipc("tree")))
+        self.delay = self.event("tick").mask / 1000
+        check(0 < self.delay < 3, self.delay)
+        x, y, w, h = rect()
+        self.p.move(x+w//2, y+h//3)
+        sleep(.2)
+        m = self.event("move")
+        check(m, "no client input")
+        self.dx, self.dy = w//2-m.x, h//3-m.y
+        print("calibration", rect(), self.dx, self.dy, ready, self.delay)
+        check(0 <= self.dx < 40 and 5 <= self.dy < 80, "invalid frame offset")
+
+    def rows(self):
+        check(self.proc.poll() is None, ("observer exited", self.proc.returncode))
+        lines = self.trace.read_text().splitlines(keepends=True)
+        rows = []
+        for line in lines[self.start:]:
+            if line.endswith("\n"):
+                name, *args = line.split()
+                rows.append(Event(name, *map(int, args)))
+        return rows
+
+    def mark(self):
+        self.start += len(self.rows())
+
+    def event(self, name):
+        return next((e for e in reversed(self.rows()) if e.name == name), None)
+
+    def wait(self, condition, message, limit=1.5):
+        end = monotonic() + limit
+        while monotonic() < end:
+            if condition():
+                return
+            sleep(.03)
+        raise AssertionError(message)
+
+    def move(self, x, y, pause=.1):
+        a, b, _, _ = rect()
+        self.p.move(a+self.dx+x, b+self.dy+y)
+        sleep(pause)
+
+    def button(self, key, down, pause=.065):
+        self.p.button(key, down)
+        sleep(pause)
+
+    def hover(self):
+        self.mark()
+        self.move(144, 65, .15)
+        self.move(254, 65, .2)
+        idle(self.rows())
+        m = self.event("move")
+        check(abs(m.x-254) <= 2 and abs(m.y-65) <= 2, ("wrong client point", m))
+
+    def click(self, key, kind):
+        self.move(175, 65)
+        self.mark()
+        self.button(key, True)
+        self.button(key, False)
+        names = "d u"
+        if kind != "single":
+            if kind == "slow":
+                sleep(self.delay+.15)
+            if kind == "apart":
+                self.move(290, 65, .04)
+            self.button(key, True)
+            self.button(key, False)
+            names += " 2 u" if kind == "double" else " d u"
+        sleep(.15)
+        actual = buttons(self.rows(), " ".join(key+x for x in names.split()))
+        if key == "R":
+            check(sum(e.name == "menu" for e in self.rows()) == len(actual)//2, "context menu")
+        if kind != "single":
+            gap = (actual[2].stamp-actual[0].stamp) & 0xffffffff
+            check((gap > 1000*self.delay) == (kind == "slow"), ("timing", gap))
+            if kind == "apart":
+                check(abs(actual[2].x-actual[0].x) > 90, ("distance", actual))
+
+    def chord(self):
+        self.move(175, 65)
+        for k in "LR":
+            self.button(k, True)
+        self.move(195, 80)
+        m = self.event("move")
+        for k in "LR":
+            self.button(k, False)
+        buttons(self.rows(), "Ld Rd Lu Ru")
+        check(m and m.keys == 3 and m.mask & 3 == 3, ("chord", m))
+
+    def scroll(self, axis, direction):
+        self.move(185, 65)
+        self.p.scroll(axis, direction)
+        sleep(.25)
+        events = [(e.name, e.value) for e in self.rows() if e.name in ("wheel", "hwheel")]
+        expected = ("hwheel", direction*120) if axis else ("wheel", -direction*120)
+        check(events == [expected], ("wheel", events, expected))
+
+    def drag(self, outside):
+        self.move(205, 165)
+        self.button("L", True, .2)
+        self.move(265, 190)
+        if outside:
+            self.move(-45, 190, .25)
+        self.button("L", False, .25)
+        rows = self.rows()
+        down, up = buttons(rows, "Ld Lu")
+        grab = self.event("grab")
+        check(grab and grab.capture and self.event("lost"), "capture lifecycle")
+        check(up.capture and (up.x < 0 if outside else abs(up.x-265) <= 2), ("release", up))
+        check(any(e.name == "move" and e.capture and e.keys == 1 and e.mask & 1
+                  and e.x > down.x+30 for e in rows), "no held motion")
+
+    def ole(self, accept):
+        self.move(80, 170)
+        self.button("L", True, .22)
+        self.move(180, 170)
+        self.move(355, 170, .22)
+        if not accept:
+            self.move(240, 170, .22)
+        over = self.event("over")
+        self.button("L", False, .25)
+        check(self.event("start") and self.event("enter") and over and over.mask & 1
+              and over.value == int(accept), ("target while held", over))
+        check(abs(over.x-(355 if accept else 240)) <= 2, over)
+        dropped(self.rows(), accept)
+
+    def leave(self):
+        self.move(165, 65)
+        self.move(-45, 65, .3)
+        check(self.event("exit"), "no WM_MOUSELEAVE")
+        self.mark()
+        self.move(94, 85)
+        m = self.event("move")
+        check(m and abs(m.x-94) <= 2, ("reentry", m))
+
+    def window(self, resize):
+        before = rect()
+        x, y, w, h = before
+        if resize:
+            candidates = [(x+w-i, y+h-i) for i in range(2, 10)]
+            hit = 17  # HTBOTTOMRIGHT
+        else:
+            candidates = [(x+w//2, y+j) for j in range(self.dy-6, 2, -3)]
+            hit = 2  # HTCAPTION
+        for a, b in candidates:
+            self.mark()
+            self.p.move(a, b)
+            sleep(.16)
+            tick = self.event("tick")
+            if tick and tick.value == hit:
+                break
+        else:
+            raise AssertionError(("unverified nonclient hit", hit))
+        self.button("L", True, .22)
+        for distance in (10, 24, 50):
+            self.p.move(a+distance, b+distance)
+            sleep(.15)
+        sleep(.25)
+        during = rect()
+        self.button("L", False, .25)
+        nc = self.event("nc")
+        after = [rect()]
+        self.mark()
+        for dx in (-55, -150, -95):
+            self.p.move(a+dx, y+h//3)
+            sleep(.23)
+            after.append(rect())
+        print("geometry", before, during, after, nc)
+        check(nc and nc.value == hit and nc.keys == 1, ("nc down", nc))
+        geometry(before, during, after, resize)
+        idle(self.rows())
+
+    def run(self):
+        cases = [(k+"-"+kind, self.click, (k, kind)) for k in "LRMXY"
+                 for kind in (("single", "double") if k in "LRM" else ("single",))]
+        cases += [
+            ("timeout", self.click, ("L", "slow")), ("distance", self.click, ("L", "apart")),
+            ("chord", self.chord, ()), ("leave-reenter", self.leave, ()),
+            ("up", self.scroll, (0, -1)), ("down", self.scroll, (0, 1)),
+            ("left", self.scroll, (1, -1)), ("right", self.scroll, (1, 1)),
+            ("capture", self.drag, (False,)), ("release-outside", self.drag, (True,)),
+            ("OLE-copy", self.ole, (True,)), ("OLE-reject", self.ole, (False,)),
+            ("caption", self.window, (False,)), ("repeat-caption", self.window, (False,)),
+            ("resize", self.window, (True,)),
+        ]
+        result = {name: "NOT_RUN" for name, _, _ in cases}
+        report = self.logs / "result.json"
+        report.write_text(json.dumps(result, indent=2))
+        for name, fn, args in cases:
+            sleep(self.delay+.1)
+            self.mark()
+            print("CASE", name, "start_line", self.start+1)
+            try:
+                fn(*args)
+                self.hover()
+                result[name] = "PASS"
+            except AssertionError as error:
+                result[name] = "FAIL: " + str(error)
+                print("tail", self.rows()[-10:])
+            finally:
+                for key in list(self.p.held):
+                    self.button(key, False)
+            print(name, result[name])
+            report.write_text(json.dumps(result, indent=2))
+        return int(any(status != "PASS" for status in result.values()))
+
+
+if __name__ == "__main__":
+    if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        sys.exit("hosted CI only")
+    sys.exit(Matrix(Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])).run())
