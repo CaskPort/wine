@@ -1,0 +1,185 @@
+name: Unpatched upstream control on the Wine 59 source (not a release)
+on:
+  push:
+    branches: [diag/stock-wayland-59]
+permissions:
+  contents: read
+concurrency:
+  group: stock-wayland-59
+  cancel-in-progress: false
+jobs:
+  stock:
+    if: >-
+      github.repository == 'CaskPort/wine' && github.event.created &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 140
+    env:
+      STOCK: 9375e13e1e0d25bed4aa7b3eaf318def8bcc74bd
+      BASE: 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+      CCACHE_DISABLE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Only the diagnostic workflow may differ from Wine 59
+        run: |
+          set -euo pipefail
+          [[ $(git show -s --format=%P HEAD) == "$BASE" ]]
+          file=.github/workflows/stock-wayland-59.yml
+          [[ $(git diff --name-status "$BASE" HEAD) == $'A\t'"$file" ]]
+          git diff --quiet HEAD --
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: wine-mirror/wine
+          ref: ${{ env.STOCK }}
+          path: stock
+          persist-credentials: false
+      - name: Same upstream tree as 59 before overlay (not the release tag)
+        run: |
+          set -euo pipefail
+          [[ $(git -C stock rev-parse HEAD) == "$STOCK" ]]
+          tree=d7b6571c0ca8736590d5d74e84922d2b3ce32201
+          [[ $(git -C stock rev-parse 'HEAD^{tree}') == "$tree" ]]
+          [[ $(cat stock/VERSION) == 'Wine version 12.0-rc1' ]]
+          git ls-tree "$BASE" | awk '$4 !~ /^(\.gitignore|\.github|AGENTS.md|docs|patches|scripts)$/' > "$RUNNER_TEMP/base"
+          git -C stock ls-tree HEAD > "$RUNNER_TEMP/stock"
+          diff -u "$RUNNER_TEMP/base" "$RUNNER_TEMP/stock"
+          git -C stock diff --quiet HEAD --
+          [[ -z $(git -C stock ls-files --others) ]]
+          echo 'Unpatched upstream control only. No screenshot or input verdict.'
+      - name: Install build dependencies
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Configure (WOW64)
+        working-directory: stock
+        shell: bash
+        run: |
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC="ccache gcc" \
+            x86_64_CC="ccache x86_64-w64-mingw32-gcc" \
+            i386_CC="ccache i686-w64-mingw32-gcc"
+
+      - name: Build
+        working-directory: stock
+        shell: bash
+        run: |
+          make -j"$(nproc)"
+          test -s dlls/winewayland.drv/winewayland.so
+
+      - name: Package WOW64 candidate (M1a, not a release)
+        shell: bash
+        env:
+          STAGE: ${{ runner.temp }}/wow64-install
+          OUTPUT: ${{ runner.temp }}/wow64-candidate
+        run: |
+          set -euo pipefail
+          mkdir -p "$STAGE"
+          make -C stock -j"$(nproc)" install DESTDIR="$STAGE"
+          export PATCH_TREE_SHA=none
+          export SERIES_SHA256=none
+          test -s "$STAGE/usr/lib/wine/x86_64-unix/winewayland.so"
+          GITHUB_SHA="$STOCK" GITHUB_REF="$STOCK" GITHUB_REPOSITORY=wine-mirror/wine \
+            bash scripts/ci/package-wow64.sh "$STAGE/usr" "$OUTPUT"
+          {
+            echo "diagnostic_head=$GITHUB_SHA"
+            echo "base_before_overlay=$BASE"
+            echo 'overlays=0'
+            echo 'role=unpatched-control-not-screenshot-enabled'
+          } >> "$OUTPUT/BUILD-INFO.txt"
+          cat "$OUTPUT/BUILD-INFO.txt" "$OUTPUT/SHA256SUMS"
+
+      - name: Upload unverified WOW64 candidate
+        id: wow64-candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stock59-wow64-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Download the exact candidate from this workflow
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.wow64-candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/wow64-downloaded
+          # A one-element artifact-ids list still follows the multiple-artifact path.
+          merge-multiple: true
+
+      - name: Smoke PE32 and PE64 in fresh prefixes (M1b, boot only)
+        id: wow64-boot
+        shell: bash
+        timeout-minutes: 8
+        env:
+          ORIGINAL: ${{ runner.temp }}/wow64-candidate
+          DOWNLOADED: ${{ runner.temp }}/wow64-downloaded
+          LOGS: ${{ runner.temp }}/wow64-boot-log
+        run: |
+          set -euo pipefail
+          mkdir -p -- "$LOGS"
+          {
+            cmp -- "$ORIGINAL/SHA256SUMS" "$DOWNLOADED/SHA256SUMS" || exit $?
+            bash scripts/ci/smoke-wow64-boot.sh "$DOWNLOADED" "$LOGS"
+          } 2>&1 | tee "$LOGS/boot-step.log"
+
+      - name: Upload WOW64 boot evidence
+        if: ${{ always() && (steps.wow64-boot.outcome == 'success' || steps.wow64-boot.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stock59-wow64-boot-log-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-boot-log/
+          retention-days: 7
