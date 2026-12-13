@@ -319,7 +319,6 @@ jobs:
               try:
                   rc = modal.observe([wine, 'wineboot.exe', '-i'], env, stage, modal.Screen())
                   teb57.require(rc == 0, f'modal-gated boot failed {rc}; remaining tests NOT RUN')
-                  teb57.require('#arch=win32' in (prefix / 'system.reg').read_text().splitlines(), 'wrong prefix')
                   env['WINEDEBUG'] = '-all'
                   teb57.run_stage('native probe', [wine, work / 'probe.exe'], env, 35,
                                   lambda pid: teb57.verify_maps(pid, stage, library))
@@ -330,6 +329,7 @@ jobs:
                       i in line for i in ('thread.c:218:', 'thread.c:219:', 'thread.c:220:', ':thread:')))[-4096:], flush=True)
                   teb57.check_thread(source.decode(), result)
                   teb57.run_stage('server wait', [server, '-w'], env, 30)
+                  teb57.require('#arch=win32' in (prefix / 'system.reg').read_text().splitlines(), 'wrong prefix')
               finally:
                   subprocess.run([server, '-k'], env=env, timeout=10)
               print('PASS native i386 TEB probe and thread; WoW64/x64 not tested in this replay.', flush=True)
