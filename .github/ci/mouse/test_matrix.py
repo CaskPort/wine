@@ -50,7 +50,9 @@ class Checks(unittest.TestCase):
     def test_wire(self):
         class Fake:
             stream = words(2, 52 << 16, 17, 32) + b"zwlr_virtual_pointer_manager_v1\0" + words(2)
-            stream += words(3, 12 << 16, 123)
+            sync = words(3, 12 << 16, 123)
+            xdg = words(2, 32 << 16, 18, 12) + b"xdg_wm_base\0"
+            stream += xdg + words(5) + sync
             sent = []
 
             def connect(self, path):
@@ -77,6 +79,22 @@ class Checks(unittest.TestCase):
             self.assertEqual(Fake.sent[-2][12:], words(273, 0))
             self.assertEqual(Fake.sent[-1], words(5, (8 << 16) | 4))
             self.assertEqual(Fake.sent[3], words(4, 16 << 16, 0, 5))
+
+        for version in (0, 2, 3):
+            device = Fake()
+            device.sent = []
+            device.stream = Fake.stream[:52]
+            if version:
+                device.stream += Fake.xdg + words(version)
+            device.stream += Fake.sync
+            with patch("seat.socket.socket", return_value=device):
+                if version < 3:
+                    with self.assertRaisesRegex(RuntimeError, "NOT_RUN"):
+                        Pointer("unused", 1280, 800)
+                    self.assertEqual(len(device.sent), 2)  # registry + sync only
+                else:
+                    Pointer("unused", 1280, 800)
+                    self.assertEqual(len(device.sent), 4)
 
     def test_fixture(self):
         cpp = Path(__file__).with_name("observer.cpp").read_text()

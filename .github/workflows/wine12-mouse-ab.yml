@@ -1,18 +1,18 @@
 name: Wine 12 native Wayland mouse input comparison (diagnostic)
 on:
   push:
-    branches: [diag/wine12-mouse-ab]
+    branches: [diag/wine12-mouse-ab-v5]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: wine12-mouse-ab
+  group: wine12-mouse-ab-v5
   cancel-in-progress: false
 jobs:
   compare:
     if: github.repository == 'CaskPort/wine' && github.event.created && github.run_attempt == 1
     name: ${{ matrix.wine.label }} PE${{ matrix.bits }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -37,9 +37,9 @@ jobs:
       - name: Verify diagnostic source and test assertions
         run: |
           set -euo pipefail
-          test "$(git show -s --format=%P HEAD)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+          test "$(git show -s --format=%P HEAD)" = 20c39d2123a25ffeeaf33a241a3f681d68dab17c
           git diff --quiet HEAD --
-          diff -u <(printf 'A\t%s\n' .github/ci/mouse/{README.md,matrix.py,observer.cpp,run.sh,seat.py,test_matrix.py,verify_artifact.py} .github/workflows/wine12-mouse-ab.yml) <(git diff --name-status HEAD^ HEAD)
+          diff -u <(printf 'M\t%s\n' .github/ci/mouse/{seat.py,test_matrix.py} .github/workflows/wine12-mouse-ab.yml) <(git diff --name-status HEAD^ HEAD)
           cd .github/ci/mouse
           python3 -B -m unittest -v test_matrix.py
       - name: Install isolated compositor and test runtime dependencies
@@ -47,6 +47,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends sway g++-mingw-w64-i686 g++-mingw-w64-x86-64 zstd libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbregistry0 libxkbcommon0 libfreetype6 libfontconfig1 libgl1 libvulkan1 libgnutls30t64 libunwind8
+          dpkg-query -W sway
       - name: Download and verify exact Wine archive and provenance
         env:
           GH_TOKEN: ${{ github.token }}

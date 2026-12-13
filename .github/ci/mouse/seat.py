@@ -20,6 +20,7 @@ class Pointer:
         self.request(1, 1, words(2))
         self.request(1, 0, words(3))
         manager = None
+        xdg_version = 0
         while True:
             obj, header = struct.unpack("=II", self.read(8))
             size, opcode = header >> 16, header & 65535
@@ -33,8 +34,14 @@ class Pointer:
             if obj == 2 and opcode == 0:
                 name, n = struct.unpack_from("=II", data)
                 interface = data[8:8+n]
+                if interface == b"xdg_wm_base\0":
+                    xdg_version, = struct.unpack_from("=I", data, 8 + ((n + 3) & ~3))
                 if interface == b"zwlr_virtual_pointer_manager_v1\0":
                     manager = words(name, n) + interface.ljust((n + 3) & ~3, b"\0")
+        # Overlay ge-wine-wayland/0031 needs v3. Stock accepts v2, so gate the pair.
+        print("registry xdg_wm_base", xdg_version, flush=True)
+        if xdg_version < 3:
+            raise RuntimeError("NOT_RUN: comparison requires xdg_wm_base >= 3")
         if not manager:
             raise RuntimeError("missing wlr virtual pointer protocol")
         self.request(2, 0, manager + words(1, 4))
