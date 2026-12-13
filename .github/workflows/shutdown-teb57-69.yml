@@ -346,11 +346,11 @@ jobs:
               env.update(WINEARCH='win32',WINEPREFIX=str(prefix),WINELOADER=str(wine),WINESERVER=str(server),
                          WINEDEBUG='-all,err+all,+timestamp,+pid,+wineboot,+service,+process,+dialog,+mscoree,+appwizcpl')
               try:
-                  rc = modal.observe([wine,'wineboot.exe','-i'], env, stage, modal.Screen())
+                  rc = modal.observe([wine,'wineboot.exe','--shutdown'], env, stage, modal.Screen())
                   if rc != 0:
                       raise RuntimeError(f'boot control failed: {rc}; no wait verdict')
                   env['WINEDEBUG'] = '-all'
-                  print('BEGIN boot-only server wait, no PE probe or thread suite run', flush=True)
+                  print('BEGIN auto-init-only server wait, no explicit init, PE probe or thread suite', flush=True)
                   rc = shutdown_observe.observe_wait(server, env, stage)
                   reg = prefix / 'system.reg'
                   valid_reg = reg.is_file() and '#arch=win32' in reg.read_text().splitlines()
