@@ -1,0 +1,366 @@
+name: Native i386 boot-only server exit observation
+'on':
+  push:
+    branches: ['diag/shutdown-teb57-69']
+    paths: ['.github/workflows/shutdown-teb57-69.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  observe:
+    if: github.repository == 'CaskPort/wine' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Retrieve original pre-smoke inputs
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          fetch() {
+            curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL \
+              -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/CaskPort/wine/$1" -o "$2"
+          }
+          fetch actions/runs/49082056287 49082056287.json
+          fetch actions/jobs/150979083289 150979083289.json
+          fetch actions/artifacts/16663682279 16663682279.json
+          fetch actions/artifacts/16663682279/zip artifact.zip
+      - name: Check both log digests and embedded manifest
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import hashlib,json,tarfile,zipfile,shutil
+          from pathlib import Path as P
+          def need(ok,key):
+              if not ok: raise ValueError(key)
+          def sha(f):
+              with f.open('rb') as src: return hashlib.file_digest(src,'sha256').hexdigest()
+          H='e852db9f65e322af5ac6f8823bbd886e192e0c64'
+          D='05ea9602757d27cd1b78f5985b676a7ed2f0c0f810580fc9a582f5b75490b241'
+          T='9945de2095bea6c84a6fc695f0733c64b68470744173161f9170817efd75dfaa'
+          def metadata():
+              r,j,a=[json.loads(P(str(x)+'.json').read_bytes()) for x in (49082056287,150979083289,16663682279)]
+              need((r['id'],r['run_attempt'],r['event'],r['head_sha'],r['path'],r['repository']['id'])==
+                   (49082056287,1,'pull_request',H,'.github/workflows/teb57.yml',1389904798),'run')
+              need(any(p['number']==69 and p['head']['sha']==H for p in r['pull_requests']),'PR')
+              need((j['id'],j['run_id'],j['conclusion'])==(150979083289,r['id'],'failure') and
+                   any(s['name']=='Preserve diagnostic binaries (runtime NOT verified)' and
+                       s['conclusion']=='success' for s in j['steps']),'upload')
+              w=a['workflow_run']
+              need((w['id'],w['head_sha'],w['repository_id'],w['head_repository_id'])==
+                   (49082056287,H,1389904798,1389904798),'origin')
+              need((a['id'],a['name'],a['size_in_bytes'],a['digest'],a['expired'])==
+                   (16663682279,'native-i386-unverified-'+H+'-49082056287',334416406,'sha256:'+D,False),'artifact')
+          def unpack(p,size,digest,inner):
+              need(p.stat().st_size==size and sha(p)==digest,'outer')
+              t=P('teb57.tar.gz')
+              with zipfile.ZipFile(p) as z:
+                  need(z.namelist()==[t.name],'members')
+                  z.extract(t.name)
+              need(sha(t)==inner,'inner')
+              out=P('work');out.mkdir()
+              with tarfile.open(t,'r|gz') as tar:
+                  entries={}
+                  for i in tar:
+                      n=i.name
+                      need(n not in entries and str(P(n))==n and '..' not in P(n).parts and
+                           (n in ('stage','probe.exe','manifest.json','candidate/dlls/ntdll/tests/i386-windows/ntdll_test.exe')
+                            or n.startswith('stage/')) and (i.isreg() or i.issym() or i.isdir()) and
+                           not (i.mode & 0o6000),'member')
+                      tar.extract(i,out,filter='data')
+                      v=entries[n]={'mode':i.mode}
+                      if i.isreg(): v['sha256']=sha(out/n)
+                      if i.issym(): v['symlink']=i.linkname
+              entries.pop('manifest.json')
+              m=json.loads((out/'manifest.json').read_bytes())
+              need(m['entries']==entries and m['head']==H and m['run']=='49082056287' and
+                   m['status']=='pre-smoke only' and m['base']=='3b9048dec84a7ed3fe9cc9857d186fdfd4b6aba3' and
+                   m['patch_sha256']=='f580faf99b3bdace37973d0579c450634b70d040969dfcfdc9db8c30ab2a0e07' and
+                   m['source_sha256']['scripts/ci/teb57.py']=='2ad7c957b3ed2cc08e8db1ce24cc94199dd9a5da4bc13dc6320053de87b3f83d','manifest')
+              print('Verified pre-smoke candidate',inner,len(entries))
+          if __name__=='__main__':
+              metadata()
+              unpack(P('artifact.zip'),334416406,D,T)
+          PYTHON
+      - name: Original runner dependencies
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+          sudo apt-get install -y --no-install-recommends xvfb xauth
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends \
+            libswscale-dev:i386 libswresample-dev:i386
+          sudo apt-get install -y --no-install-recommends python3-xlib
+      - name: Observe server exit after boot only
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          cat > modal.py <<'PYTHON'
+          import os,signal,time,tempfile,subprocess as sp
+          from pathlib import Path as P
+          TITLE='Wine Mono Installer'
+          def owner(pid,stage):
+              d=P('/proc')/str(pid)
+              try:
+                  if not (d/'exe').readlink().is_relative_to(stage): return False
+                  mods={P(r.split()[-1]).name.lower() for r in (d/'maps').read_text().splitlines()}
+                  return {'control.exe','appwiz.cpl','ntdll.so'}<=mods
+              except OSError: return False
+          class Screen:
+              def __init__(self):
+                  from Xlib import display,X,Xatom,protocol
+                  from Xlib.protocol import event
+                  self.d=display.Display()
+                  self.X=X; self.atom=Xatom; self.event=event
+                  self.pid=self.d.intern_atom('_NET_WM_PID')
+                  self.delete=self.d.intern_atom('WM_DELETE_WINDOW')
+              def windows(self,stage):
+                  from Xlib.error import BadWindow
+                  found=[]
+                  for w in self.d.screen().root.query_tree().children:
+                      try:
+                          if w.get_attributes().map_state!=self.X.IsViewable: continue
+                          name=w.get_full_property(self.d.intern_atom('_NET_WM_NAME'),self.d.intern_atom('UTF8_STRING'))
+                          title=bytes(name.value).decode('utf8',errors='replace') if name else w.get_wm_name()
+                          if title not in (TITLE,'Wine Gecko Installer'): continue
+                          pid=w.get_full_property(self.pid,self.atom.CARDINAL)
+                          if not pid or len(pid.value)!=1: continue
+                          p=int(pid.value[0])
+                          if self.delete in (w.get_wm_protocols() or []) and owner(p,stage):
+                              found.append((title,w.id,p))
+                      except BadWindow: continue
+                  return found
+              def cancel(self,key,stage):
+                  if self.windows(stage)!=[key]: raise ValueError('modal identity changed')
+                  w=self.d.create_resource_object('window',key[1])
+                  w.send_event(self.event.ClientMessage(window=w,client_type=self.d.intern_atom('WM_PROTOCOLS'),
+                               data=(32,[self.delete,self.X.CurrentTime,0,0,0])),event_mask=0)
+                  self.d.sync()
+          def markers(data):
+              return {k for k,v in (
+                  ('missing',b'mono runtime not found'),('invoke',b'install_mono'),
+                  ('caption',b'CAPTION L"Wine Mono Installer"'),('gecko',b'CAPTION L"Wine Gecko Installer"'),
+                  ('updated',b'has been updated.'),('done',b'Operation done'),
+                  ('enddialog',b':dialog:EndDialog ')) if v in data}
+          class Gate:
+              def __init__(self):
+                  self.key=None; self.sent=False; self.gone=False; self.released=False
+              def tick(self,t,windows,flags,alive):
+                  if self.sent:
+                      if self.key not in windows: self.gone=True
+                      if not alive: self.released=True
+                      return False
+                  if len(windows)!=1 or windows[0][0]!=TITLE or not {'caption','invoke'}<=flags:
+                      self.key=None
+                      return False
+                  if self.key!=windows[0]: self.key=windows[0];self.start=t
+                  if t-self.start<5: return False
+                  if {'updated','done'} & flags: raise ValueError('already progressed')
+                  self.sent=True
+                  return True
+          def observe(cmd,env,stage,screen):
+              g=Gate()
+              with tempfile.TemporaryFile() as log:
+                  child=sp.Popen(cmd,env=env,stdin=sp.DEVNULL,stdout=log,stderr=sp.STDOUT,start_new_session=True)
+                  start=time.monotonic();prev=None
+                  try:
+                      while True:
+                          elapsed=time.monotonic()-start
+                          rc=child.poll()
+                          size=os.fstat(log.fileno()).st_size
+                          if size>32*1024*1024: raise ValueError('trace limit')
+                          data=os.pread(log.fileno(),size,0)
+                          flags=markers(data)
+                          wins=screen.windows(stage)
+                          alive=g.key and owner(g.key[2],stage)
+                          fire=g.tick(elapsed,wins,flags,alive) if rc is None and elapsed<80 else False
+                          state=(wins,sorted(flags),g.sent,g.gone,g.released,rc)
+                          if state!=prev:
+                              print(round(elapsed,2),state,flush=True);prev=state
+                          if rc is not None or elapsed>=80: break
+                          if fire:
+                              screen.cancel(g.key,stage)
+                              print('SENT one WM_DELETE_WINDOW (Mono only)',flush=True)
+                          time.sleep(.25)
+                      if g.sent and not owner(g.key[2],stage): g.released=True
+                      if g.sent and g.key not in wins: g.gone=True
+                      print('sent/gone/owner released/rc',g.sent,g.gone,g.released,rc)
+                      print('Diagnostic only. No native TEB/thread result.')
+                      if rc is None: return 124
+                      if rc!=0: return 1
+                      return 0 if g.sent and g.gone and g.released and {'updated','done'}<=flags else 2
+                  finally:
+                      if child.poll() is None:
+                          try: os.killpg(child.pid,signal.SIGKILL)
+                          except ProcessLookupError: pass
+                          child.wait(timeout=5)
+                      log.seek(0)
+                      for line in log:
+                          if any(x in line for x in (b':wineboot:',b':mscoree:',b':appwizcpl:',b'CAPTION ',b':dialog:EndDialog ')):
+                              print('evidence',repr(line[:384]))
+          def main():
+              stage=P.cwd()/'stage/usr';prefix=P.cwd()/'fresh'
+              wine=stage/'bin/wine';server=stage/'bin/wineserver'
+              lib,=stage.glob('lib*/wine/i386-unix/ntdll.so')
+              if prefix.exists() or list(stage.rglob('x86_64-unix')): raise ValueError('isolation')
+              for f in (wine,server,lib):
+                  with f.open('rb') as src:
+                      if src.read(5)!=b'\x7fELF\x01': raise ValueError(f)
+              env={k:v for k,v in os.environ.items() if k in ('DISPLAY','XAUTHORITY','HOME','PATH','LC_ALL')}
+              env.update(WINEARCH='win32',WINEPREFIX=str(prefix),WINELOADER=str(wine),WINESERVER=str(server),
+                         WINEDEBUG='-all,err+all,+timestamp,+pid,+wineboot,+service,+process,+dialog,+mscoree,+appwizcpl',
+                         WINETEST_REPORT_SUCCESS='1',WINETEST_REPORT_FLAKY='1')
+              try:
+                  rc=observe([wine,'wineboot.exe','-i'],env,stage,Screen())
+                  print('boot observation only; no TEB or thread verdict; rc',rc)
+                  return rc
+              finally:
+                  sp.run([server,'-k'],env=env,timeout=10)
+          if __name__=='__main__': raise SystemExit(main())
+          PYTHON
+          cat > shutdown_observe.py <<'PYTHON'
+          """Observe staged clients while a disposable test prefix waits for its server."""
+          import os
+          from pathlib import Path
+          import subprocess
+          import time
+
+          def scoped_processes(proc, stage, prefix):
+              marker = b'WINEPREFIX=' + os.fsencode(prefix)
+              known = {'wine', 'wine-preloader', 'wineserver'}
+              rows = []
+              for p in proc.iterdir():
+                  if not p.name.isdecimal():
+                      continue
+                  try:
+                      exe = (p / 'exe').readlink()
+                      if not exe.is_relative_to(stage) or exe.name not in known:
+                          continue
+                      if marker not in (p / 'environ').read_bytes().split(b'\0'):
+                          continue
+                      fields = (p / 'stat').read_text().rsplit(')', 1)[1].split()
+                      # Linux comm, bounded ASCII only. Never print argv or environment.
+                      name = (p / 'comm').read_bytes().rstrip(b'\n')[:64]
+                      name = ''.join(chr(c) if 32 <= c <= 126 else '?' for c in name)
+                      rows.append((int(p.name), name, fields[0], int(fields[19])))
+                  except (OSError, IndexError, ValueError):
+                      continue
+              return sorted(rows)
+
+          def observe_wait(server, env, stage, samples=(0, 1, 4, 7, 15, 29), timeout=30):
+              prefix = Path(env['WINEPREFIX'])
+              start = time.monotonic()
+              with subprocess.Popen([server, '-w'], env=env, stdin=subprocess.DEVNULL) as child:
+                  try:
+                      for next_sample in samples:
+                          remain = max(0, start + next_sample - time.monotonic())
+                          try:
+                              return child.wait(timeout=remain)
+                          except subprocess.TimeoutExpired:
+                              pass
+                          print('wait sample', next_sample,
+                                [row for row in scoped_processes(Path('/proc'), stage, prefix)
+                                 if row[0] != child.pid], flush=True)
+                      try:
+                          return child.wait(timeout=max(0, start + timeout - time.monotonic()))
+                      except subprocess.TimeoutExpired:
+                          print('still waiting at', timeout, flush=True)
+                          return 124
+                  finally:
+                      if child.poll() is None:
+                          child.kill()
+                          child.wait(timeout=5)
+          PYTHON
+          cat > shutdown-replay.py <<'PYTHON'
+          """Fresh boot-only control for the sealed native i386 server wait timeout."""
+          import os
+          from pathlib import Path
+          import subprocess
+
+          import modal
+          import shutdown_observe
+
+          def main():
+              work = Path.cwd()
+              stage = work / 'stage/usr'
+              prefix = work / 'fresh'
+              wine, server = (stage / 'bin' / exe for exe in ('wine', 'wineserver'))
+              lib, = stage.glob('lib*/wine/i386-unix/ntdll.so')
+              if prefix.exists() or list(stage.rglob('x86_64-unix')):
+                  raise ValueError('not isolated')
+              for exe in (wine, server, lib):
+                  with exe.open('rb') as stream:
+                      h = stream.read(20)
+                  if h[:6] != b'\x7fELF\x01\x01' or h[18:] != b'\x03\x00':
+                      raise ValueError(f'not ELF32 i386: {exe}')
+              env = {k:v for k,v in os.environ.items() if k in ('DISPLAY','XAUTHORITY','HOME','PATH','LC_ALL')}
+              env.update(WINEARCH='win32',WINEPREFIX=str(prefix),WINELOADER=str(wine),WINESERVER=str(server),
+                         WINEDEBUG='-all,err+all,+timestamp,+pid,+wineboot,+service,+process,+dialog,+mscoree,+appwizcpl')
+              try:
+                  rc = modal.observe([wine,'wineboot.exe','-i'], env, stage, modal.Screen())
+                  if rc != 0:
+                      raise RuntimeError(f'boot control failed: {rc}; no wait verdict')
+                  env['WINEDEBUG'] = '-all'
+                  print('BEGIN boot-only server wait, no PE probe or thread suite run', flush=True)
+                  rc = shutdown_observe.observe_wait(server, env, stage)
+                  reg = prefix / 'system.reg'
+                  valid_reg = reg.is_file() and '#arch=win32' in reg.read_text().splitlines()
+                  print(f'BOOT_ONLY wait_rc={rc} persisted_win32={valid_reg}', flush=True)
+                  return rc or (0 if valid_reg else 3)
+              finally:
+                  subprocess.run([server,'-k'],env=env,timeout=15)
+
+          if __name__ == '__main__':
+              raise SystemExit(main())
+          PYTHON
+          cd work
+          xvfb-run -a timeout -k 10s 170s /usr/bin/python3 ../shutdown-replay.py
