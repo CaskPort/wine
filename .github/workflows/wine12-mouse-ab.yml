@@ -1,0 +1,79 @@
+name: Wine 12 PE32 first GetMessage trace only
+on:
+  push:
+    branches: [diag/wine12-mouse-pump32]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine12-mouse-pump32
+  cancel-in-progress: false
+jobs:
+  startup:
+    if: github.repository == 'CaskPort/wine' && github.event.created && github.run_attempt == 1
+    name: ${{ matrix.wine.label }} PE${{ matrix.bits }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        bits: [32]
+        wine:
+          - label: overlay
+            artifact: '16559835509'
+            run: '48850854902'
+            source: '4771695dfa3da01e96b8154c60504eaf1a2b5c06'
+            digest: 'ddf64954a3c9da87f00f1c8c7dfb20882e86a9baef75b0cd58e02ac2a5b1b8f1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify diagnostic source and test assertions
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format=%P HEAD)" = 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+          git diff --quiet HEAD --
+          diff -u <(printf 'A\t%s\n' .github/ci/mouse/{README.md,matrix.py,observer.cpp,run.sh,seat.py,startup.py,test_matrix.py,test_startup.py,verify_artifact.py} .github/workflows/wine12-mouse-ab.yml) <(git diff --name-status HEAD^ HEAD)
+          cd .github/ci/mouse
+          python3 -B -m unittest -v test_matrix.py test_startup.py
+      - name: Install isolated compositor and test runtime dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sway g++-mingw-w64-i686 g++-mingw-w64-x86-64 zstd libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbregistry0 libxkbcommon0 libfreetype6 libfontconfig1 libgl1 libvulkan1 libgnutls30t64 libunwind8
+          dpkg-query -W sway
+      - name: Download and verify exact Wine archive and provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN: ${{ matrix.wine.run }}
+          INPUT_ARTIFACT: ${{ matrix.wine.artifact }}
+          INPUT_SOURCE: ${{ matrix.wine.source }}
+          INPUT_DIGEST: ${{ matrix.wine.digest }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/input"
+          mkdir -- "$work"
+          [[ $INPUT_ARTIFACT =~ ^[0-9]+$ && $INPUT_RUN =~ ^[0-9]+$ && $INPUT_DIGEST =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$INPUT_ARTIFACT" | jq -e --arg run "$INPUT_RUN" --arg sha "sha256:$INPUT_DIGEST" '(.workflow_run.id|tostring)==$run and .digest==$sha and .expired==false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$INPUT_ARTIFACT/zip" > "$work/artifact.zip"
+          python3 -B .github/ci/mouse/verify_artifact.py "$work/artifact.zip" "$work/verified" "$INPUT_DIGEST" "$INPUT_SOURCE" "$INPUT_RUN"
+          mkdir -- "$work/install"
+          tar --extract --zstd --no-same-owner --no-same-permissions --file "$work/verified/wine-wow64.tar.zst" --directory "$work/install"
+          test -s "$work/install/lib/wine/x86_64-unix/winewayland.so"
+      - name: Observe startup only, without running any mouse cases
+        env:
+          BITS: ${{ matrix.bits }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mouse-evidence"
+          cp "$RUNNER_TEMP/input/verified/"{BUILD-INFO.txt,SHA256SUMS} "$RUNNER_TEMP/mouse-evidence/"
+          bash .github/ci/mouse/run.sh "$RUNNER_TEMP/input/install" "$RUNNER_TEMP/mouse-evidence/observed" "$BITS"
+      - name: Retain isolated startup evidence even on failure
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pump-${{ matrix.wine.label }}-pe${{ matrix.bits }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/mouse-evidence/
+          if-no-files-found: error
+          retention-days: 7
