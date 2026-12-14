@@ -1,0 +1,91 @@
+name: Wine 68 sealed media format batch
+'on':
+  push:
+    branches: ['dot/diag-wine68-format-batch-v1']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-format-batch-v1
+  cancel-in-progress: false
+jobs:
+  media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      SOURCE_RUN: '48944410402'
+      SOURCE_JOB: '150536733591'
+      SOURCE_HEAD: e8d97a18d492ecb64eab5bf172a8eaaad30a934f
+      SOURCE_BASE: 6412bf8f4074ee229683e0c9d69ae3b42361cbda
+      SOURCE_MERGE: 1be0430174d0ad1ec9a2dbec46810830071cdcab
+      SOURCE_BRANCH: dot/wine59-mpeg1-parser-eos
+      REPO_ID: '1389904798'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require a single diagnostic-only commit directly on the tested head
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/results"
+          echo 'INCOMPLETE — no final gate evidence' >"$RUNNER_TEMP/results/summary.md"
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$SOURCE_HEAD" ]]
+          git diff --name-status --no-renames "$SOURCE_HEAD" HEAD >"$RUNNER_TEMP/changed"
+          awk -F '\t' '$1!="A" || ($2!=".github/workflows/wine68-format-batch.yml" && $2!~/^diagnostics\/wine68-format-batch\/[A-Za-z0-9_.-]+$/){exit 1}' "$RUNNER_TEMP/changed"
+          git ls-tree -r HEAD -- diagnostics/wine68-format-batch | awk '$1!="100644" {exit 1}'
+      - name: Check archived build, both ZIP hashes and inner boot seal
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash diagnostics/wine68-format-batch/seal.sh
+      - name: Compile only the standalone observers and verify oracle controls
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            ffmpeg xvfb xauth x11-utils zstd libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 \
+            libxcursor1 libxrender1 libxinerama1 libgl1 libgnutls30t64 libwayland-client0 \
+            libxkbcommon0 libxkbregistry0
+          cd "$RUNNER_TEMP"
+          mkdir media68
+          cp "$GITHUB_WORKSPACE"/diagnostics/wine68-format-batch/* media68/
+          cd media68
+          ln -s "$RUNNER_TEMP/results" results
+          bash compile.sh
+          python3 verify.py --self-test >selftest.log
+          python3 negative.py
+          readelf -d "$RUNNER_TEMP/install68/lib/wine/x86_64-unix/winedmo.so" >results/elf.txt
+          grep -F libavcodec.so.60 results/elf.txt
+          grep -F libavformat.so.60 results/elf.txt
+      - name: Compare numbered tails on the exact archive
+        timeout-minutes: 32
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/media68"
+          env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$PWD" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" bash run.sh "$RUNNER_TEMP/install68" | tee batch.log
+          grep -Fx BATCH_GATE_PASS batch.log >results/gate.txt
+      - name: Require explicit completion and preserve partial results
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/results"
+          cat summary.md >>"$GITHUB_STEP_SUMMARY"
+          if ! grep -Fx BATCH_GATE_PASS gate.txt >>"$GITHUB_STEP_SUMMARY"; then
+            echo 'INCOMPLETE or FAILED' >>"$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine68-media-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          retention-days: 7
+          if-no-files-found: error
