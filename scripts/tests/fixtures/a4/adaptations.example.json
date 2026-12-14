@@ -1,0 +1,11 @@
+{
+  "_note": "EXAMPLE ONLY -- provisional adaptations shape for census.py (Issue #31 A4). Entries here are illustrative, NOT documentary evidence; a real adaptations file must cite definition/audit records in `ref`. verdict.py reads recorded/ref/allowed_lines/sublabel; census.py additionally reads tag/expires.",
+  "valve-0403-example": {
+    "tag": "EXAMPLE-TAG-ONLY",
+    "recorded": true,
+    "ref": "example: replace with definition:<name>-<topic> pointer",
+    "allowed_lines": [],
+    "sublabel": "adapted-documented",
+    "expires": "2099-12-31"
+  }
+}

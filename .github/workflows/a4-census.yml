@@ -1,0 +1,87 @@
+# A4 census (report-only) -- Issue #31 A4.
+#
+# The `census` job runs the first A4 census on GitHub-hosted runners and
+# NEVER gates anything: `continue-on-error: true` at the job level, so the
+# census result (including degenerate all-unpairable distributions) cannot
+# turn --check red or fail the build. The `unit` job pins the aggregation
+# semantics and DOES gate like any other code test.
+
+name: a4-census
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - "scripts/ci/census.py"
+      - "scripts/tests/test_census.py"
+      - "scripts/tests/test_census_e2e.py"
+      - "scripts/tests/fixtures/a4/**"
+      - ".github/workflows/a4-census.yml"
+  pull_request:
+    paths:
+      - "scripts/ci/census.py"
+      - "scripts/tests/test_census.py"
+      - "scripts/tests/test_census_e2e.py"
+      - "scripts/tests/fixtures/a4/**"
+      - ".github/workflows/a4-census.yml"
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: census aggregation tests
+        run: |
+          python3 scripts/tests/test_census.py
+          python3 scripts/tests/test_census_e2e.py
+
+  census:
+    if: github.event_name == 'workflow_dispatch'
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: run first census (report-only)
+        run: |
+          set -u
+          mkdir -p .golden origin-effects
+          # No origins.lock exists in this tree yet (A3): every prefix is
+          # therefore unpairable(unknown-origin) by design priority 1.
+          # No documented adaptations are claimed: adaptations stay empty.
+          echo '{}' > /tmp/a4-adaptations.json
+          python3 scripts/ci/prefix-delta.py \
+            --series patches/series.conf --tree . --patches-dir patches \
+            --base-sha "$GITHUB_SHA" --out-dir .golden
+          python3 scripts/ci/verdict.py \
+            --lock /dev/null --series patches/series.conf \
+            --effects-dir .golden --origin-effects-dir origin-effects \
+            --adaptations /tmp/a4-adaptations.json \
+            --base-sha "$GITHUB_SHA" \
+            --out-tsv census-verdict.tsv \
+            --out-summary census-verdict-summary.json
+          python3 scripts/ci/census.py \
+            --verdict-tsv census-verdict.tsv --effects-dir .golden \
+            --series patches/series.conf --patches-dir patches \
+            --base-sha "$GITHUB_SHA" \
+            --adaptations /tmp/a4-adaptations.json \
+            --out-tsv census.tsv --out-summary census-summary.json \
+            --out-state census-state.json
+          echo "## A4 first census (report-only)" >> "$GITHUB_STEP_SUMMARY"
+          python3 -c "import json;s=json.load(open('census-summary.json'));print('counts:',s['counts']);print('ratios:',{k:round(v,4) for k,v in s['ratios'].items()});print('state:',s['state']);print('base:',s['base_sha'][:12],'series:',s['series_sha'][:12]);print('guidance:',s['triage_guidance'])" >> "$GITHUB_STEP_SUMMARY"
+      - name: upload census artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: a4-first-census
+          path: |
+            census.tsv
+            census-summary.json
+            census-state.json
+            census-verdict.tsv
+            census-verdict-summary.json
+            .golden/manifest.json
