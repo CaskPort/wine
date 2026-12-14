@@ -30,7 +30,8 @@ that choice in the output):
 * unit: distinct ``(file, function)`` pairs per patchset, parsed from
   the normalized candidate ``E_i``. Multiple hunks touching the same
   function count once (in-patchset dedup). Re-touches across prefixes
-  count per prefix AND as a cumulative unique total (both reported).
+  count per prefix AND collapse into a cumulative unique total keyed
+  by (file, function) alone (both reported). *
 * function name: the ``@@ ... @@ <func>`` hunk trailer when present,
   else ``(file-scope)``. Only C-family files (``.c/.h/.cpp/.hpp/.cc``)
   yield function pairs; every other path lands in the ``non_c_files``
@@ -185,7 +186,7 @@ def build_census(verdict_rows, effects, adaptations, base_sha, series_sha,
     for r in verdict_rows:
         name = r.get("patchset", "")
         pairs, non_c = parse_hunk_functions(effects.get(name, ""))
-        cumulative |= {(name, f, fn) for (f, fn) in pairs}
+        cumulative |= {(f, fn) for (f, fn) in pairs}
         staged.append((r, name, pairs, non_c))
         changed_funcs += len(pairs)
         non_c_total += len(non_c)
@@ -243,7 +244,11 @@ def build_census(verdict_rows, effects, adaptations, base_sha, series_sha,
     diverged_changed = sum(row["functions_changed"] for row in rows
                            if row["verdict"] == "diverged")
     diverged_share = (diverged_changed / changed_funcs) if changed_funcs else 0.0
-    if diverged_share < 0.20:
+    if counts["clean"] + counts["drift-only"] + counts["diverged"] == 0:
+        guidance = ("no paired verdicts (all rows unpairable-conflicted): "
+                    "triage guidance is not applicable until origin pairing "
+                    "exists (material only, no action taken).")
+    elif diverged_share < 0.20:
         guidance = ("diverged is below ~20% of changed functions: "
                     "in-place adaptation is the candidate path "
                     "(material only, no action taken).")

@@ -129,6 +129,22 @@ class BuildCensusTest(unittest.TestCase):
         self.assertIn("in-place", summary["triage_guidance"])
         self.assertIn("no re-port", summary["guidance_note"])
 
+    def test_triage_guidance_not_applicable_when_all_unpairable(self):
+        rows_v = [_row("a", "unpairable-conflicted"),
+                  _row("b", "unpairable-conflicted")]
+        effects = {"a": EFFECT_ONE_FUNC, "b": EFFECT_ONE_FUNC}
+        _rows, summary = census.build_census(
+            rows_v, effects, {}, "B" * 40, "S" * 64, 2)
+        self.assertIn("not applicable", summary["triage_guidance"])
+
+    def test_cumulative_unique_collapses_cross_prefix_retouch(self):
+        rows_v = [_row("a", "clean"), _row("b", "clean")]
+        effects = {"a": EFFECT_ONE_FUNC, "b": EFFECT_ONE_FUNC}
+        _rows, summary = census.build_census(
+            rows_v, effects, {}, "B" * 40, "S" * 64, 2)
+        self.assertEqual(summary["functions"]["changed_total"], 2)
+        self.assertEqual(summary["functions"]["cumulative_unique"], 1)
+
     def test_adapted_limit_denominator_recorded(self):
         rows_v = [_row("a", "clean")]
         _rows, summary = census.build_census(
