@@ -1,0 +1,44 @@
+name: a4-prefix-verdict
+
+# Issue #31 A4: prefix cumulative delta + four-way verdict unit tests.
+# Stdlib-only, no Wine build, no tree mutation. Report-only evidence job.
+
+on:
+  push:
+    paths:
+      - 'scripts/ci/prefix-delta.py'
+      - 'scripts/ci/verdict.py'
+      - 'scripts/tests/test_prefix_delta.py'
+      - 'scripts/tests/test_verdict.py'
+      - '.github/workflows/a4-prefix-verdict.yml'
+  pull_request:
+    paths:
+      - 'scripts/ci/prefix-delta.py'
+      - 'scripts/ci/verdict.py'
+      - 'scripts/tests/test_prefix_delta.py'
+      - 'scripts/tests/test_verdict.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a4-prefix-verdict-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: prefix-delta + verdict unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run prefix-delta tests
+        run: python3 scripts/tests/test_prefix_delta.py
+
+      - name: Run verdict tests
+        run: python3 scripts/tests/test_verdict.py
