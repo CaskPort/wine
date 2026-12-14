@@ -1,0 +1,60 @@
+name: a4-diverged-fixture
+
+# Issue #31 A4: proven-origin diverged regression fixture (ckey drop).
+# Stdlib-only, no Wine build, no tree mutation. Runs the real
+# verdict.decide() path and prints the measured verdict for the log.
+
+on:
+  push:
+    paths:
+      - 'scripts/tests/test_a4_ckey_diverged_fixture.py'
+      - 'scripts/ci/verdict.py'
+      - 'scripts/ci/prefix-delta.py'
+      - '.github/workflows/a4-diverged-fixture.yml'
+  pull_request:
+    paths:
+      - 'scripts/tests/test_a4_ckey_diverged_fixture.py'
+      - 'scripts/ci/verdict.py'
+      - 'scripts/ci/prefix-delta.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a4-diverged-fixture-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fixture:
+    name: ckey-drop diverged fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run diverged fixture tests
+        run: python3 scripts/tests/test_a4_ckey_diverged_fixture.py
+
+      - name: Print measured verdict
+        run: |
+          python3 - <<'EOF'
+          import sys
+          sys.path.insert(0, 'scripts/tests')
+          from test_a4_ckey_diverged_fixture import (
+              ORIGIN_SHA, BASE_SHA, PATCHSET, PREFIX_CHAIN,
+              ORIGIN_EFFECT, CANDIDATE_DIVERGED, CANDIDATE_CLEAN,
+              decide_ckey,
+          )
+          import json
+          print('origin_sha=%s base_sha=%s patchset=%s' % (
+              ORIGIN_SHA, BASE_SHA, PATCHSET))
+          print('prefix_chain=%s' % ('->'.join(PREFIX_CHAIN),))
+          print('DIVERGED_CASE=' + json.dumps(
+              decide_ckey(CANDIDATE_DIVERGED)))
+          print('CONTROL_CASE=' + json.dumps(
+              decide_ckey(CANDIDATE_CLEAN)))
+          EOF
