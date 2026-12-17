@@ -49185,7 +49185,7 @@ index 77907de2cb030be972d46960c912d8667c898cf0..7659358fd164273c9bd85272b273ede5
   * Note: Windows ignores HKL parameter and uses current active layout instead
   */
 diff --git a/dlls/winex11.drv/mouse.c b/dlls/winex11.drv/mouse.c
-index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c7982996dd7d 100644
+index cb79ed55fee3255c380a8747243d1ad515fcda8c..5e1542bda49471f399084cf08b2efbfabf3e6729 100644
 --- a/dlls/winex11.drv/mouse.c
 +++ b/dlls/winex11.drv/mouse.c
 @@ -60,6 +60,7 @@ MAKE_FUNCPTR(XcursorLibraryLoadCursor);
@@ -49281,15 +49281,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
  
      thread_data->x_valuator.value = 0;
      thread_data->y_valuator.value = 0;
-@@ -324,6 +381,7 @@ static void update_relative_valuators( XIAnyClassInfo **classes, int num_classes
-  */
- void x11drv_xinput2_enable( Display *display, Window window )
- {
-+    struct x11drv_thread_data *thread_data = x11drv_thread_data();
-     XIEventMask mask;
-     unsigned char mask_bits[XIMaskLen(XI_LASTEVENT)];
- 
-@@ -335,6 +393,14 @@ void x11drv_xinput2_enable( Display *display, Window window )
+@@ -335,6 +392,14 @@ void x11drv_xinput2_enable( Display *display, Window window )
          TRACE( "Incrementing root_window_users to %d\n", data->root_window_users + 1 );
          if (data->root_window_users++) return;
          XISetMask( data->root_mask, XI_RawMotion );
@@ -49304,7 +49296,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
          pXISelectEvents( data->display, DefaultRootWindow( data->display ), &data->root_events, 1 );
          return;
      }
-@@ -357,10 +423,12 @@ void x11drv_xinput2_enable( Display *display, Window window )
+@@ -357,10 +422,12 @@ void x11drv_xinput2_enable( Display *display, Window window )
   */
  void x11drv_xinput2_disable( Display *display, Window window )
  {
@@ -49317,7 +49309,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
  
      if (window == DefaultRootWindow( display ))
      {
-@@ -368,6 +436,11 @@ void x11drv_xinput2_disable( Display *display, Window window )
+@@ -368,6 +435,11 @@ void x11drv_xinput2_disable( Display *display, Window window )
          TRACE( "Decrementing root_window_users to %d\n", data->root_window_users - 1 );
          if (--data->root_window_users) return;
          XIClearMask( data->root_mask, XI_RawMotion );
@@ -49329,7 +49321,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
          pXISelectEvents( data->display, DefaultRootWindow( data->display ), &data->root_events, 1 );
          return;
      }
-@@ -608,12 +681,6 @@ static void send_mouse_input( HWND hwnd, POINT pos, UINT flags, UINT data, UINT
+@@ -608,12 +680,6 @@ static void send_mouse_input( HWND hwnd, POINT pos, UINT flags, UINT data, UINT
  
      if ((flags & MOUSEEVENTF_ABSOLUTE) || pos.x || pos.y) flags |= MOUSEEVENTF_MOVE;
  
@@ -49342,7 +49334,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
      NtUserSendHardwareInput( hwnd, SEND_HWMSG_RAWINPUT, &input, (LPARAM)raw );
  }
  
-@@ -1438,48 +1505,15 @@ BOOL X11DRV_SetCursorPos( INT x, INT y )
+@@ -1438,48 +1504,15 @@ BOOL X11DRV_SetCursorPos( INT x, INT y )
          return FALSE;
      }
  
@@ -49393,7 +49385,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
  /***********************************************************************
   *		ClipCursor (X11DRV.@)
   */
-@@ -1679,6 +1713,106 @@ static BOOL X11DRV_DeviceChanged( XGenericEventCookie *xev )
+@@ -1679,6 +1712,106 @@ static BOOL X11DRV_DeviceChanged( XGenericEventCookie *xev )
      return TRUE;
  }
  
@@ -49500,7 +49492,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
  static POINT map_raw_event_coords( XIRawEvent *event, POINT *raw )
  {
      struct x11drv_thread_data *thread_data = x11drv_thread_data();
-@@ -1710,7 +1844,8 @@ static POINT map_raw_event_coords( XIRawEvent *event, POINT *raw )
+@@ -1710,7 +1843,8 @@ static POINT map_raw_event_coords( XIRawEvent *event, POINT *raw )
              raw->x = round( thread_data->raw_x );
              thread_data->raw_x -= raw->x;
              x_value = *values;
@@ -49510,7 +49502,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
          }
          if (i == y->number)
          {
-@@ -1718,7 +1853,8 @@ static POINT map_raw_event_coords( XIRawEvent *event, POINT *raw )
+@@ -1718,7 +1852,8 @@ static POINT map_raw_event_coords( XIRawEvent *event, POINT *raw )
              raw->y = round( thread_data->raw_y );
              thread_data->raw_y -= raw->y;
              y_value = *values;
@@ -49520,7 +49512,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
          }
          raw_values++;
          values++;
-@@ -1750,6 +1886,7 @@ static POINT map_raw_event_coords( XIRawEvent *event, POINT *raw )
+@@ -1750,6 +1885,7 @@ static POINT map_raw_event_coords( XIRawEvent *event, POINT *raw )
   */
  static BOOL X11DRV_RawMotion( XGenericEventCookie *xev )
  {
@@ -49528,7 +49520,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
      XIRawEvent *event = xev->data;
      UINT time = EVENT_x11_time_to_win32_time( event->time );
      struct raw_mouse raw = { .count = 1 };
-@@ -1761,6 +1898,23 @@ static BOOL X11DRV_RawMotion( XGenericEventCookie *xev )
+@@ -1761,6 +1897,23 @@ static BOOL X11DRV_RawMotion( XGenericEventCookie *xev )
          return FALSE;
      }
  
@@ -49552,7 +49544,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
      pt = map_raw_event_coords( event, raw.data );
      send_mouse_input( NULL, pt, 0, 0, time, &raw );
      return TRUE;
-@@ -1799,6 +1953,23 @@ static BOOL X11DRV_RawButtonEvent( XGenericEventCookie *cookie )
+@@ -1799,6 +1952,23 @@ static BOOL X11DRV_RawButtonEvent( XGenericEventCookie *cookie )
          flags = button_down_flags[button];
      }
  
@@ -49576,7 +49568,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
      pt = map_raw_event_coords( event, raw.data );
      send_mouse_input( NULL, pt, flags, data, time, &raw );
      return TRUE;
-@@ -1816,7 +1987,6 @@ static BOOL X11DRV_TouchEvent( HWND hwnd, XGenericEventCookie *xev )
+@@ -1816,7 +1986,6 @@ static BOOL X11DRV_TouchEvent( HWND hwnd, XGenericEventCookie *xev )
      pt = map_event_coords( hwnd, event->event, event->root, root, pt );
      pos.x = pt.x * 65535 / (virtual.right - virtual.left);
      pos.y = pt.y * 65535 / (virtual.bottom - virtual.top);
@@ -49584,7 +49576,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
      switch (event->evtype)
      {
      case XI_TouchBegin:
-@@ -1833,6 +2003,43 @@ static BOOL X11DRV_TouchEvent( HWND hwnd, XGenericEventCookie *xev )
+@@ -1833,6 +2002,43 @@ static BOOL X11DRV_TouchEvent( HWND hwnd, XGenericEventCookie *xev )
          TRACE("XI_TouchUpdate detail %u pos %dx%d, flags %#x\n", event->detail, pos.x, pos.y, flags);
          break;
      }
@@ -49628,7 +49620,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
  
      input.hi.wParamL = event->detail;
      input.hi.wParamH = POINTER_MESSAGE_FLAG_INRANGE | POINTER_MESSAGE_FLAG_INCONTACT | flags;
-@@ -1849,7 +2056,7 @@ static BOOL X11DRV_TouchEvent( HWND hwnd, XGenericEventCookie *xev )
+@@ -1849,7 +2055,7 @@ static BOOL X11DRV_TouchEvent( HWND hwnd, XGenericEventCookie *xev )
   */
  void x11drv_xinput2_load(void)
  {
@@ -49637,7 +49629,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
      int event, error;
      void *libxi_handle = dlopen( SONAME_LIBXI, RTLD_NOW );
  
-@@ -1865,14 +2072,20 @@ void x11drv_xinput2_load(void)
+@@ -1865,14 +2071,20 @@ void x11drv_xinput2_load(void)
          return; \
      }
  
@@ -49658,17 +49650,7 @@ index cb79ed55fee3255c380a8747243d1ad515fcda8c..1603d4b04c77c08b440b1a61e1e6c798
  #undef LOAD_FUNCPTR
  
      xinput2_available = XQueryExtension( gdi_display, "XInputExtension", &xinput2_opcode, &event, &error );
-@@ -1908,16 +2121,18 @@ BOOL X11DRV_GenericEvent( HWND hwnd, XEvent *xev )
-     case XI_RawMotion:
-         ret = X11DRV_RawMotion( event );
-         break;
--    case XI_RawButtonPress:
--    case XI_RawButtonRelease:
--        ret = X11DRV_RawButtonEvent( event );
--        break;
-     case XI_TouchBegin:
-     case XI_TouchUpdate:
-     case XI_TouchEnd:
+@@ -1918,6 +2130,12 @@ BOOL X11DRV_GenericEvent( HWND hwnd, XEvent *xev )
          ret = X11DRV_TouchEvent( hwnd, event );
          break;
  
