@@ -1,0 +1,30 @@
+name: Proton 18 native named-pipe diagnostic
+on:
+  push:
+    branches:
+      - dot/diag-proton18-npfs-native-20261221
+    paths:
+      - '.github/workflows/proton18-npfs-native.yml'
+      - 'diagnostics/proton18/pipe-close-probe.c'
+      - 'diagnostics/proton18/run-native.ps1'
+permissions:
+  contents: read
+jobs:
+  native-reference:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Probe both architectures exactly once
+        shell: pwsh
+        run: ./diagnostics/proton18/run-native.ps1
+      - name: Preserve diagnostic results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: proton18-npfs-native-${{ github.run_id }}
+          path: diagnostic-output/
+          if-no-files-found: error
+          retention-days: 5
