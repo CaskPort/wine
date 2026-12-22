@@ -179,6 +179,23 @@ def validate(row,stdout,trace):
         if ds and codec=="mpeg1video":
             check(pts==[5000000+i*400000 for i in range(50)],"MPEG1 timestamps")
 
+def parse_mpeg2_trace(trace):
+    ids = re.findall(r":trace:dmo:transform_create created transform (\S+) codec=mpeg2video\s*$", trace, re.M)
+    if len(ids) != 1:
+        raise ValueError("expected one MPEG-2 decoder")
+    addr = re.escape(ids[0])
+    pushes = [(int(size), int(pts)) for size, pts in re.findall(
+        rf":trace:dmo:transform_push_input transform {addr} size (\d+) pts (-?\d+) flags \S+", trace)]
+    transitions = re.findall(rf":trace:dmo:feed_mpeg1_decoder transform {addr} MPEG-2 (.+)$", trace, re.M)
+    tail = re.compile(r"packet accepted size ([1-9]\d*) pts (-?\d+) dts (-?\d+)")
+    if not pushes or len(transitions) != 4:
+        raise ValueError("missing input or EOF trace")
+    last = tail.fullmatch(transitions[1])
+    if (not last or transitions != [
+            f"parser EOF size {last[1]}", last[0], "parser EOF size 0", "decoder drain accepted"]):
+        raise ValueError("wrong parser/decoder transition order")
+    return {"input_sizes_and_pts": pushes, "eof_packet_size_pts_dts": list(map(int,last.groups()))}
+
 def run(row,f):
     ds=row["api"]=="DS"
     target=row["codec"]=="mpeg1video" and ds
@@ -198,6 +215,11 @@ def run(row,f):
     row.update(rc=p.returncode,observed=stdout[:6000],
         witness=[s[:240] for s in trace.splitlines() if re.search(
             r"created transform|feed_mpeg1_decoder|transform_drain |(winedmo|quartz|mfreadwrite|winegstreamer)\.dll",s,re.I)][:30])
+    if ds and row["codec"] == "mpeg2video":
+        try:
+            row["timestamp_trace"] = parse_mpeg2_trace(trace)
+        except ValueError as ex:
+            row["timestamp_trace_error"] = str(ex)
     if p.returncode==77 and stdout.startswith("UNSUPPORTED ") and not target:
         row.update(status="UNSUPPORTED",reason=stdout.strip())
         return
@@ -231,17 +253,17 @@ def save():
 
 EXPECTED = {('mpeg1video', 'mpg', 0): 'd4f9ce14131923600f5762f1d1b0e3c5c09c3250dd276980c59e5fa0a41d4dab', ('mpeg1video', 'mpg', 1): '01159f2ddfe4c6b5ffa90ed619ddb90db52fff1a2dfabdb766a7495043f24e98', ('mpeg2video', 'mpg', 0): '0f72900f0018a5e3be9c19720075399361baa007eb90d2dbf2b258e80682971d', ('mpeg2video', 'mpg', 1): '5e1eed28dc563e9df2ccc2d005e1efc473b44926da8c1f630a87f6f2dff92e64', ('mpeg2video', 'ts', 0): '7ccb260d0167ab36265a38370acfd65755cb3726e46b06a3b70dcbbc23e46c0d', ('mpeg2video', 'ts', 1): '5f952fc351035e824700bf112789a3dad869faaaec97e21b93619ec6ecae5d58', ('h264', 'mp4', 0): '4710d5ae7f044b948a7920dd92ec1a2f5ad58c95f81174aa34959feefcb69330', ('h264', 'mp4', 1): 'ce38d61e375e72cef4bd49b0c1253771c7c47a392d66d0111752240541e89189', ('h264', 'ts', 0): 'e4ec64ae198981248f0f67db5d383d794d89697f54414f30d8acc9e3c8c5fec0', ('h264', 'ts', 1): '3641f6e35fd2f02bc490bd69ad2135991c2d09f268697d05ad71f1e3de515e94', ('h264', 'mov', 0): 'daa65983a92e0a99a959da3701038c08bf30b182beccd80bf4019813ff38679d', ('h264', 'mov', 1): '5829b56a3c9d82edbe07c58af08cccf81e020b88a2fd42c6b2a7a0d7186833dd'}
 def wanted(api,c,x):
-    return ((api=="DS" and c in {"mpeg1video","mpeg2video"})
-            or (api=="MF" and c=="h264"))
+    return api=="DS" and c=="mpeg2video"
 if __name__=="__main__":
     rows=[dict(kind="video",codec=c,encoder=video[c][0],ext=x,api=a,bits=n,
                tail=b,status="NOT_RUN",reason="pending")
           for c,x,b in EXPECTED for a in ("DS","MF") if wanted(a,c,x) for n in (32,64)]
-    check(len(rows)==24,"exact row contract")
+    check(len(rows)==8,"exact row contract")
     save()
     encoders=inventory()
     for (c,x,b),expected in EXPECTED.items():
         group=[r for r in rows if (r["codec"],r["ext"],r["tail"])==(c,x,b)]
+        if not group: continue
         try:
             e=video[c][0]
             check(e in encoders,"required encoder unavailable")
