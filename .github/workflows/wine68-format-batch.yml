@@ -1,4 +1,4 @@
-name: Wine 68 MPEG-2 timestamp trace
+name: Wine 68 MPEG-2 PTS candidate playback
 'on':
   push:
     branches: ['dot/diag-wine68-format-batch-v2']
@@ -22,19 +22,19 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Require a two-file diagnostic-only commit
+      - name: Require a three-file diagnostic-only commit
         run: |
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/results"
           echo 'INCOMPLETE — no final gate evidence' >"$RUNNER_TEMP/results/summary.md"
-          parent=102b8baefa413f13a9fe69c8eb2807d26e177ef7
+          parent=e867e9720a1e3da9c457782edb69c4908ba33bbb
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_RUN_ATTEMPT" == 1 &&
              "$GITHUB_REF_NAME" == dot/diag-wine68-format-batch-v2 &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" ]]
           git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
-          printf 'M\t.github/workflows/wine68-format-batch.yml\nM\tdiagnostics/wine68-format-batch/batch.py\n' | cmp - "$RUNNER_TEMP/changed"
+          printf 'M\t.github/workflows/wine68-format-batch.yml\nM\tdiagnostics/wine68-format-batch/batch.py\nM\tdiagnostics/wine68-format-batch/seal.sh\n' | cmp - "$RUNNER_TEMP/changed"
           git ls-tree -r HEAD -- diagnostics/wine68-format-batch | awk '$1!="100644" {exit 1}'
       - name: Check archived build, both ZIP hashes and inner boot seal
         timeout-minutes: 13
