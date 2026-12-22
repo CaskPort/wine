@@ -1,39 +1,11 @@
-name: build
+name: Wine 68 MPEG-2 PTS candidate build
 
 # Wine WOW64 ビルド検証 + 未検証の成果物保存 (公開なし)。
 # ubuntu-24.04 で全 patchset 適用 → configure --enable-archs=i386,x86_64 → make。
 
 on:
   push:
-    branches:
-      - master
-      - develop
-    paths:
-      - 'patches/**'
-      - 'patches/series.conf'
-      - 'scripts/apply-patches.sh'
-      - 'scripts/ci/**'
-      - 'configure.ac'
-      - 'dlls/**'
-      - 'libs/**'
-      - 'loader/**'
-      - 'server/**'
-      - 'tools/**'
-      - '.github/workflows/build.yml'
-  pull_request:
-    paths:
-      - 'patches/**'
-      - 'patches/series.conf'
-      - 'scripts/apply-patches.sh'
-      - 'scripts/ci/**'
-      - 'configure.ac'
-      - 'dlls/**'
-      - 'libs/**'
-      - 'loader/**'
-      - 'server/**'
-      - 'tools/**'
-      - '.github/workflows/build.yml'
-  workflow_dispatch:
+    branches: [dot/diag-wine68-mpeg2-pts-build]
 
 permissions:
   contents: read
@@ -55,9 +27,24 @@ jobs:
       CCACHE_COMPILERCHECK: content
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 1
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Require the exact diagnostic branch and two-file change
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=a91184eb5a5e231fee610e7bdc5abfe82071229a
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_EVENT_NAME" == push && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$GITHUB_REF_NAME" == dot/diag-wine68-mpeg2-pts-build && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" ]]
+          git diff --name-status --no-renames "$parent" HEAD > "$RUNNER_TEMP/wine68-diff"
+          printf 'M\t.github/workflows/build.yml\nA\tpatches/ge-video-rework/0110-experimental-ds-mpeg2-presentation-time.patch\n' | cmp - "$RUNNER_TEMP/wine68-diff"
+          test "$(git ls-tree HEAD -- patches/ge-video-rework/0110-experimental-ds-mpeg2-presentation-time.patch | cut -d' ' -f1)" = 100644
 
       - name: Run PR tool fixture tests
         shell: bash
@@ -212,9 +199,3 @@ jobs:
         shell: bash
         run: ccache --show-stats || true
 
-      - name: Save compiler cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-wow64-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
