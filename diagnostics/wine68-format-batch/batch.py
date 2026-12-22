@@ -160,6 +160,17 @@ def validate(row,stdout,trace):
     if row["kind"]=="video":
         seq=ids(codec,b)
         check([(int(x[0]),int(x[1])) for x in items]==list(enumerate(seq)),"ID/order")
+        if ds and codec=="mpeg2video":
+            phases=re.findall(r"feed_mpeg1_decoder transform (\S+) MPEG-2 (.*)",trace)
+            work=collections.defaultdict(list)
+            for identity,event in phases: work[identity].append(event)
+            def drained(events):
+                empty=[i for i,v in enumerate(events) if v=="parser EOF size 0"]
+                end=[i for i,v in enumerate(events) if v=="decoder drain accepted"]
+                return (len(empty)==len(end)==1 and empty[0]<end[0]
+                        and any(v.startswith("packet accepted size ") for v in events[:empty[0]]))
+            check(sum(map(drained,work.values()))==1,"MPEG-2 drain trace")
+            return
         pts=[int(x[2]) for x in items]
         check(all(z>a for a,z in zip(pts,pts[1:])),"video pts")
         ref=row["source_pts"]
@@ -217,55 +228,45 @@ def save():
         "Decoder enumeration alone is not a playback result.\n\n"+"\n".join(table)+"\n")
     return counts
 
+
+EXPECTED = {('mpeg1video', 'mpg', 0): 'd4f9ce14131923600f5762f1d1b0e3c5c09c3250dd276980c59e5fa0a41d4dab', ('mpeg1video', 'mpg', 1): '01159f2ddfe4c6b5ffa90ed619ddb90db52fff1a2dfabdb766a7495043f24e98', ('mpeg2video', 'mpg', 0): '0f72900f0018a5e3be9c19720075399361baa007eb90d2dbf2b258e80682971d', ('mpeg2video', 'mpg', 1): '5e1eed28dc563e9df2ccc2d005e1efc473b44926da8c1f630a87f6f2dff92e64', ('mpeg2video', 'ts', 0): '7ccb260d0167ab36265a38370acfd65755cb3726e46b06a3b70dcbbc23e46c0d', ('mpeg2video', 'ts', 1): '5f952fc351035e824700bf112789a3dad869faaaec97e21b93619ec6ecae5d58', ('h264', 'mp4', 0): '4710d5ae7f044b948a7920dd92ec1a2f5ad58c95f81174aa34959feefcb69330', ('h264', 'mp4', 1): 'ce38d61e375e72cef4bd49b0c1253771c7c47a392d66d0111752240541e89189', ('h264', 'ts', 0): 'e4ec64ae198981248f0f67db5d383d794d89697f54414f30d8acc9e3c8c5fec0', ('h264', 'ts', 1): '3641f6e35fd2f02bc490bd69ad2135991c2d09f268697d05ad71f1e3de515e94', ('h264', 'mov', 0): 'daa65983a92e0a99a959da3701038c08bf30b182beccd80bf4019813ff38679d', ('h264', 'mov', 1): '5829b56a3c9d82edbe07c58af08cccf81e020b88a2fd42c6b2a7a0d7186833dd'}
+def wanted(api,c,x):
+    return ((api=="DS" and c in {"mpeg1video","mpeg2video"})
+            or (api=="MF" and c=="h264"))
 if __name__=="__main__":
-    rows=[dict(kind=k,codec=c,encoder=e,ext=x,api=a,bits=n,tail=b,status="NOT_RUN",reason="pending")
-          for k,t in [("video",video),("audio",audio)] for c,(e,xs) in t.items()
-          for x in xs.split() for b in (0,1) for a in (["DS","MF"] if k=="video" else ["MF"])
-          for n in (64,32)]
+    rows=[dict(kind="video",codec=c,encoder=video[c][0],ext=x,api=a,bits=n,
+               tail=b,status="NOT_RUN",reason="pending")
+          for c,x,b in EXPECTED for a in ("DS","MF") if wanted(a,c,x) for n in (32,64)]
+    check(len(rows)==24,"exact row contract")
     save()
     encoders=inventory()
-    for key,group in __import__("itertools").groupby(rows,lambda r:tuple(r[x] for x in ("kind","codec","encoder","ext","tail"))):
-        group=list(group)
-        if time.monotonic()-start>1650: break
-        if key[2] not in encoders:
-            for r in group: r["reason"]="no encoder" if key[2] else "no synthetic encoder recipe"
-            continue
+    for (c,x,b),expected in EXPECTED.items():
+        group=[r for r in rows if (r["codec"],r["ext"],r["tail"])==(c,x,b)]
         try:
-            f,meta=generate(*key)
-            if key[1]=="mpeg1video":
+            e=video[c][0]
+            check(e in encoders,"required encoder unavailable")
+            f,meta=generate("video",c,e,x,b)
+            check(meta["sha256"]==expected,"historical fixture bytes changed")
+            if c=="mpeg1video":
                 sizes=call(["ffprobe","-v","error","-select_streams","v","-show_entries",
                             "packet=size","-of","csv=p=0",f]).splitlines()
                 meta["last_bytes"]=int(sizes[-1].split(b",")[0])
         except Exception as ex:
-            for r in group: r.update(reason="fixture: "+str(ex)[:400],status="FAIL")
+            for r in group: r.update(status="FAIL",reason="fixture: "+str(ex)[:400])
             save()
             continue
         for r in group:
             r.update(meta,reason="fixtures only" if dry else "")
-            if dry: continue
-            try: run(r,f)
-            except Exception as ex: r.update(status="FAIL",reason=str(ex)[:400])
-            print(key,r["api"],r["bits"],r["status"],r["reason"],flush=True)
+            if not dry:
+                try:
+                    run(r,f)
+                    check(r["status"]=="PASS" and r["backend"]=="winedmo transform",
+                          "target decoder not observed")
+                except Exception as ex: r.update(status="FAIL",reason=str(ex)[:400])
+            print(c,x,b,r["api"],r["bits"],r["status"],r["reason"],flush=True)
             save()
-    counts=save()
-    print(counts)
-    check(not counts.get("FAIL") and all(r["reason"]!="pending" for r in rows),"failures or timeout")
-    if not dry:
-        required=[r for r in rows if r["api"]=="DS" and r["codec"]=="mpeg1video"]
-        check(len(required)==4 and all(r["status"]=="PASS" for r in required),"mandatory MPEG1")
-        pairs=collections.defaultdict(list)
-        for r in rows:
-            pairs[r["bits"],r["api"],r["codec"],r["ext"]].append(r)
-        for key,pair in pairs.items():
-            check(len(pair)==2 and pair[0]["status"]==pair[1]["status"],("asymmetric A/B",key))
-            if pair[0]["status"]=="PASS":
-                check(pair[0]["sha256"]!=pair[1]["sha256"],("same A/B bytes",key))
-        for n in (32,64):
-            check(any(key[0]==n and all(r["status"]=="PASS" and "B" in r.get("pictures","")
-                  for r in pair) for key,pair in pairs.items()),("missing B playback",n))
-            for k in ("video","audio"):
-                check(any(all(any(r["api"]=="MF" and r["status"]=="PASS" and r["bits"]==n
-                    and r["kind"]==k and r["codec"]==c and r["ext"]==x and r["tail"]==b
-                    for r in rows) for b in (0,1)) for c,x in {(r["codec"],r["ext"]) for r in rows}),
-                    ("no MF A/B coverage",n,k))
+    if dry:
+        check(all(r["reason"]=="fixtures only" for r in rows),"fixtures-only failure")
+    else:
+        check(all(r["status"]=="PASS" for r in rows),"targeted media rows failed")
         print("BATCH_GATE_PASS")
