@@ -1,0 +1,99 @@
+Subject: [PATCH] winedmo: Keep MF video presentation and decode timestamps separate
+
+diff --git a/dlls/winedmo/main.c b/dlls/winedmo/main.c
+index f5b20afe53f0d40fdfdf3cbf88abb5171f13e644..ad1cf2431b3a919a891f828010c86290c8a9cef1 100644
+--- a/dlls/winedmo/main.c
++++ b/dlls/winedmo/main.c
+@@ -490,7 +490,8 @@ NTSTATUS CDECL winedmo_demuxer_destroy( struct winedmo_demuxer *demuxer )
+     return status;
+ }
+ 
+-NTSTATUS CDECL winedmo_demuxer_read( struct winedmo_demuxer demuxer, UINT *stream, DMO_OUTPUT_DATA_BUFFER *buffer, UINT *buffer_size )
++NTSTATUS winedmo_demuxer_read_with_timestamps( struct winedmo_demuxer demuxer, UINT *stream,
++        DMO_OUTPUT_DATA_BUFFER *buffer, UINT *buffer_size, struct winedmo_demuxer_timestamps *timestamps )
+ {
+     struct demuxer_read_params params = {.demuxer = demuxer};
+     NTSTATUS status;
+@@ -519,10 +520,21 @@ NTSTATUS CDECL winedmo_demuxer_read( struct winedmo_demuxer demuxer, UINT *strea
+         return status;
+     }
+ 
++    if (timestamps)
++    {
++        timestamps->pts = params.sample.pts;
++        timestamps->dts = params.sample.dts;
++    }
+     TRACE( "Got buffer %p, buffer_size %#x on stream %u\n", buffer->pBuffer, *buffer_size, *stream );
+     return status;
+ }
+ 
++NTSTATUS CDECL winedmo_demuxer_read( struct winedmo_demuxer demuxer, UINT *stream,
++        DMO_OUTPUT_DATA_BUFFER *buffer, UINT *buffer_size )
++{
++    return winedmo_demuxer_read_with_timestamps( demuxer, stream, buffer, buffer_size, NULL );
++}
++
+ NTSTATUS CDECL winedmo_demuxer_seek( struct winedmo_demuxer demuxer, INT64 timestamp )
+ {
+     struct demuxer_seek_params params = {.demuxer = demuxer, .timestamp = timestamp};
+diff --git a/dlls/winedmo/media_source.c b/dlls/winedmo/media_source.c
+index 53450981ed0c56682e57a38242379da9a82c1b77..5010bd9d23809e96664642ebeabb5c2c99cc68d9 100644
+--- a/dlls/winedmo/media_source.c
++++ b/dlls/winedmo/media_source.c
+@@ -1182,6 +1182,7 @@ static DWORD CALLBACK source_demux_thread(void *arg)
+     {
+         struct simple_buffer *sbuf;
+         DMO_OUTPUT_DATA_BUFFER output = {0};
++        struct winedmo_demuxer_timestamps timestamps;
+         UINT stream_idx = 0, needed_size;
+         NTSTATUS status;
+         struct media_stream *stream;
+@@ -1217,7 +1218,8 @@ static DWORD CALLBACK source_demux_thread(void *arg)
+         needed_size = buffer_size;
+ 
+         EnterCriticalSection(&source->demuxer_cs);
+-        status = winedmo_demuxer_read(source->demuxer, &stream_idx, &output, &needed_size);
++        status = winedmo_demuxer_read_with_timestamps(source->demuxer, &stream_idx, &output,
++                &needed_size, &timestamps);
+         LeaveCriticalSection(&source->demuxer_cs);
+ 
+         if (status == STATUS_BUFFER_TOO_SMALL)
+@@ -1277,10 +1279,15 @@ static DWORD CALLBACK source_demux_thread(void *arg)
+         {
+             memcpy(pkt->data, src_data, data_len);
+             pkt->size = data_len;
+-            pkt->dts      = (output.dwStatus & DMO_OUTPUT_DATA_BUFFERF_TIME)
+-                            ? output.rtTimestamp : INT64_MIN;
+-            pkt->pts      = (output.dwStatus & DMO_OUTPUT_DATA_BUFFERF_TIME)
+-                            ? output.rtTimestamp : INT64_MIN;
++            /* Video samples need presentation and decode times separately. */
++            if (stream->is_video)
++            {
++                pkt->pts = timestamps.pts;
++                pkt->dts = timestamps.dts;
++            }
++            else
++                pkt->pts = pkt->dts = (output.dwStatus & DMO_OUTPUT_DATA_BUFFERF_TIME)
++                        ? output.rtTimestamp : INT64_MIN;
+             pkt->duration = (output.dwStatus & DMO_OUTPUT_DATA_BUFFERF_TIMELENGTH)
+                             ? output.rtTimelength : INT64_MIN;
+             list_init(&pkt->entry);
+diff --git a/dlls/winedmo/winedmo_private.h b/dlls/winedmo/winedmo_private.h
+index eb361fe6fe933475c9dc368c893c95bc7903c3a6..9b8547ed20590884a4a9dc5f48a1d4bc73d10db4 100644
+--- a/dlls/winedmo/winedmo_private.h
++++ b/dlls/winedmo/winedmo_private.h
+@@ -41,6 +41,14 @@
+ 
+ bool array_reserve(void **elements, size_t *capacity, size_t count, size_t size);
+ 
++struct winedmo_demuxer;
++struct winedmo_demuxer_timestamps
++{
++    INT64 pts, dts;
++};
++NTSTATUS winedmo_demuxer_read_with_timestamps(struct winedmo_demuxer demuxer, UINT *stream,
++        DMO_OUTPUT_DATA_BUFFER *buffer, UINT *buffer_size, struct winedmo_demuxer_timestamps *timestamps);
++
+ union winedmo_format;
+ struct winedmo_transform;
+ NTSTATUS winedmo_transform_create_with_latency(GUID major_type,
