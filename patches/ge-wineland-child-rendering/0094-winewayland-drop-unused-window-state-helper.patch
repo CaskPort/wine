@@ -1,0 +1,21 @@
+diff --git a/dlls/winewayland.drv/wayland_surface.c b/dlls/winewayland.drv/wayland_surface.c
+index 15a2765..e164129 100644
+--- a/dlls/winewayland.drv/wayland_surface.c
++++ b/dlls/winewayland.drv/wayland_surface.c
+@@ -728,16 +728,6 @@ static void wayland_hwnd_dmabuf_surface_destroy(struct wayland_hwnd_dmabuf_surfa
+     free(surface);
+ }
+ 
+-/* Roundtrip through WindowPosChanged to refresh the host window state. */
+-static void update_window_state(HWND hwnd)
+-{
+-    static const UINT swp_flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE |
+-                                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW;
+-    static const RECT rect;
+-
+-    NtUserSetRawWindowPos(hwnd, rect, swp_flags, FALSE);
+-}
+-
+ static void wayland_surface_clear_direct_dmabuf(struct wayland_surface *surface,
+                                                 struct wayland_win_data *data);
+ void wayland_surface_update_hwnd_dmabufs(struct wayland_surface *surface);
