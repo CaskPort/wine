@@ -1,0 +1,32 @@
+diff --git a/dlls/winewayland.drv/opengl.c b/dlls/winewayland.drv/opengl.c
+index 0adfbc96707c5fc82d67e7842ff32b7c4e36d414..0b2a8daf75630806fa3164bbdd4516f9b522bc30 100644
+--- a/dlls/winewayland.drv/opengl.c
++++ b/dlls/winewayland.drv/opengl.c
+@@ -139,19 +139,6 @@ static EGLConfig egl_config_for_format(int format)
+     return egl->configs[(format - 1) % egl->config_count];
+ }
+ 
+-static void wayland_gl_drawable_sync_size(struct wayland_gl_drawable *gl)
+-{
+-    int client_width, client_height;
+-    RECT client_rect = {0};
+-
+-    NtUserGetClientRect(gl->base.client->hwnd, &client_rect, NtUserGetDpiForWindow(gl->base.client->hwnd));
+-    client_width = client_rect.right - client_rect.left;
+-    client_height = client_rect.bottom - client_rect.top;
+-    if (client_width == 0 || client_height == 0) client_width = client_height = 1;
+-
+-    wl_egl_window_resize(gl->wl_egl_window, client_width, client_height, 0, 0);
+-}
+-
+ static EGLSurface wayland_gl_drawable_create_egl_surface(struct wayland_gl_drawable *gl)
+ {
+     EGLint attribs[5], *attrib = attribs;
+@@ -231,7 +218,6 @@ static BOOL wayland_opengl_surface_create(struct client_surface *client, int for
+ {
+     struct wayland_client_surface *surface = impl_from_client_surface(client);
+     EGLConfig config = egl_config_for_format(format);
+-    EGLint attribs[5], *attrib = attribs;
+     struct wayland_gl_drawable *gl;
+     struct wgl_pixel_format desc;
+     HWND hwnd = client->hwnd;
