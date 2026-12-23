@@ -1,4 +1,4 @@
-name: Wine 68 MPEG-2 PTS candidate playback
+name: Wine 68 MPEG-2 paired timestamp playback
 'on':
   push:
     branches: ['dot/diag-wine68-format-batch-v2']
@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/results"
           echo 'INCOMPLETE — no final gate evidence' >"$RUNNER_TEMP/results/summary.md"
-          parent=e867e9720a1e3da9c457782edb69c4908ba33bbb
+          parent=36caf97336e4f9e79cc58e5207e14c793f615612
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_RUN_ATTEMPT" == 1 &&
              "$GITHUB_REF_NAME" == dot/diag-wine68-format-batch-v2 &&

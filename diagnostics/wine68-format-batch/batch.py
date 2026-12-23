@@ -201,6 +201,18 @@ def validate(row,stdout,trace):
         if ds and codec=="mpeg1video":
             check(pts==[5000000+i*400000 for i in range(50)],"MPEG1 timestamps")
 
+def paired_input_witness(trace):
+    # The Unix transform identity is independent from the PE-side IMediaSample.
+    # Match the created MPEG-2 decoder and the actual flag on its Unix input.
+    creators = set(re.findall(r"created transform (\S+) codec=mpeg2video\s*$", trace, re.M))
+    pushes = []
+    for identity, size, pts, flags in re.findall(
+            r"transform_push_input transform (\S+) size (\d+) pts (-?\d+) flags (0x[0-9a-fA-F]+|[0-9]+)\s*$",
+            trace, re.M):
+        if identity in creators and int(flags, 0) & 0x100:
+            pushes.append((identity, int(size), int(pts), int(flags, 0)))
+    return pushes
+
 def run(row,f):
     ds=row["api"]=="DS"
     target=row["codec"]=="mpeg1video" and ds
@@ -231,6 +243,13 @@ def run(row,f):
     names=aliases.get(row["codec"],set())|{row["codec"]}
     row["backend"]=("winedmo transform" if names.intersection(row["transforms"])
                     and "winedmo.dll" in trace.lower() else "API only, decoder unattributed")
+    if ds and row["codec"] == "mpeg2video":
+        tagged = paired_input_witness(trace)
+        row["paired_input_count"] = len(tagged)
+        row["paired_inputs"] = tagged[:64]
+        row["paired_packet_trace"] = [line[:240] for line in trace.splitlines()
+            if re.search(r"feed_mpeg1_decoder transform \S+ MPEG-2 packet accepted size ", line)][:64]
+        check(bool(tagged), "MPEG-2 explicit paired timestamp input not witnessed")
     validate(row,stdout,trace)
     row["status"]="PASS"
 
