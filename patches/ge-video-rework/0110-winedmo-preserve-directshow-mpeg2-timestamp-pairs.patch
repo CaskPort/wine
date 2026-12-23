@@ -103,20 +103,6 @@ index ad1cf2431b3a919a891f828010c86290c8a9cef1..e0e4f31a1ffb3860abbef6201ce22d74
  
      return TRUE;
  }
-diff --git a/dlls/winedmo/media_format.h b/dlls/winedmo/media_format.h
-index e158d61002de5a0fce64be36839ebd4234a9bd42..216aeb1194109639490e33c37cb1ee6ad1e30825 100644
---- a/dlls/winedmo/media_format.h
-+++ b/dlls/winedmo/media_format.h
-@@ -174,6 +174,9 @@ struct winedmo_codec_format
-     } u;
- };
- 
-+/* Private transform_push_input flag for a synchronous DirectShow MPEG-2 pair. */
-+#define WINEDMO_PUSH_FLAG_MPEG2_PAIR 0x100
-+
- enum winedmo_sample_flag
- {
-     WINEDMO_SAMPLE_FLAG_INCOMPLETE = 1,
 diff --git a/dlls/winedmo/quartz_transform.c b/dlls/winedmo/quartz_transform.c
 index 174e680f3299fb12de37a078c621b2774c9c9d19..f067c3773774b154361d52bb53586725f4a0a3e2 100644
 --- a/dlls/winedmo/quartz_transform.c
@@ -352,3 +338,15 @@ index 0a311fd68f08fcb5110340dc1cee35d6dbe4ab5d..a9fc33d9e8102e8a2e47628142f8cc60
                  if (FAILED(hr) && hr != VFW_E_FLUSHING)
                  {
                      WARN("Receive failed, hr %#lx.\n", hr);
+diff --git a/include/wine/winedmo.h b/include/wine/winedmo.h
+--- a/include/wine/winedmo.h
++++ b/include/wine/winedmo.h
+@@ -47,6 +47,8 @@
+ /* Flags for winedmo_transform_push_input */
+ #define WINEDMO_SAMPLE_FLAG_SYNC_POINT      0x01
+ #define WINEDMO_SAMPLE_FLAG_DISCONTINUITY   0x02
++/* Private marker for a synchronous DirectShow MPEG-2 timestamp pair. */
++#define WINEDMO_PUSH_FLAG_MPEG2_PAIR         0x100
+ /* Flags returned by winedmo_transform_get_output */
+ #define WINEDMO_SAMPLE_FLAG_INCOMPLETE      0x04  /* more output pending without new input */
+ #define WINEDMO_SAMPLE_FLAG_FORMAT_CHANGED  0x08  /* output format changed; call get_output_format */
