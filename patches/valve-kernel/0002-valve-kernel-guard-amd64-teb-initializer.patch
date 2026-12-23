@@ -1,0 +1,13 @@
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index 1c339ad9464822c4c83b88e1ec4bba79bc3a20ae..44e3852947ce8c309446183d6bd2fdba08fc0adb 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -2501,7 +2501,7 @@ static void start_main_thread(void)
+     init_cpu_info();
+     init_files();
+ 
+-#if defined(__x86_64__) || defined(__i386__)
++#ifdef __x86_64__
+     set_thread_teb( data->teb );
+ #endif
+ 
