@@ -59,8 +59,19 @@ def instrument():
     original=path.read_text()
     start=original.index("static HRESULT WINAPI sample(")
     end=original.index("static const ObserverOps ops=",start)
-    pre=original[:start]
+    pre="#include <stdarg.h>\n"+original[:start]
     sample=r'''static HANDLE old_sample_event;
+static void seek_log(const char *format, ...) {
+    char line[512];
+    DWORD written=0;
+    va_list args;
+    va_start(args,format);
+    int n=vsnprintf(line,sizeof(line),format,args);
+    va_end(args);
+    if(n<0 || n>=(int)sizeof(line) ||
+       !WriteFile(GetStdHandle(STD_ERROR_HANDLE),line,(DWORD)n,&written,NULL) ||
+       written!=(DWORD)n) ExitProcess(3);
+}
 static HRESULT WINAPI sample(Observer *o, double clock, IMediaSample *s) {
     REFERENCE_TIME t=0, end=0;
     BYTE *p=NULL;
@@ -71,19 +82,18 @@ static HRESULT WINAPI sample(Observer *o, double clock, IMediaSample *s) {
     (void)clock;
     if (!o->video || n<160*120*4 || n>IMediaSample_GetSize(s) ||
         FAILED(IMediaSample_GetPointer(s,&p)) || !p || timing!=S_OK) {
-        fprintf(stderr,"SEEK_INVALID sample length=%ld hr=%08lx\n",n,(unsigned long)timing);
+        seek_log("SEEK_INVALID sample length=%ld hr=%08lx\n",n,(unsigned long)timing);
         return E_FAIL;
     }
     for(int i=0;i<6;i++) {
         BYTE *pixel=p+4*(60*160+12+24*i);
         if(pixel[0]>180 && pixel[1]>180 && pixel[2]>180) id|=1<<i;
         else if(pixel[0]>70 || pixel[1]>70 || pixel[2]>70) {
-            fprintf(stderr,"SEEK_INVALID ID pixel\n");return E_FAIL;
+            seek_log("SEEK_INVALID ID pixel\n");return E_FAIL;
         }
     }
-    fprintf(stderr,"SEEK_SAMPLE id=%d pts=%lld end=%lld preroll=%d discontinuity=%d tid=%lu\n",
+    seek_log("SEEK_SAMPLE id=%d pts=%lld end=%lld preroll=%d discontinuity=%d tid=%lu\n",
         id,t,end,preroll,discontinuity,(unsigned long)GetCurrentThreadId());
-    fflush(stderr);
     if(id>=2 && id<40 && t>=0 && !preroll) SetEvent(old_sample_event);
     return S_OK;
 }
@@ -123,14 +133,14 @@ static HRESULT WINAPI sample(Observer *o, double clock, IMediaSample *s) {
     HRESULT h=IMediaSeeking_GetCapabilities(seeking,&caps);
     HRESULT f=IMediaSeeking_IsFormatSupported(seeking,&TIME_FORMAT_MEDIA_TIME);
     if(h!=S_OK || f!=S_OK || !(caps&AM_SEEKING_CanSeekAbsolute)) {
-        fprintf(stderr,"SEEK_UNSUPPORTED caps=%08lx hr=%08lx format=%08lx\n",
+        seek_log("SEEK_UNSUPPORTED caps=%08lx hr=%08lx format=%08lx\n",
              (unsigned long)caps,(unsigned long)h,(unsigned long)f);return 77;
     }
     OK(IMediaSeeking_SetTimeFormat(seeking,&TIME_FORMAT_MEDIA_TIME));
     OK(IMediaSeeking_GetDuration(seeking,&duration));
     OK(IMediaSeeking_GetRate(seeking,&rate));
     MUST(duration>target && rate==1.0);
-    fprintf(stderr,"SEEK_CONTROL configured duration=%lld target=%lld\n",duration,target);
+    seek_log("SEEK_CONTROL configured duration=%lld target=%lld\n",duration,target);
     OK(IMediaControl_Run(ctrl));
     MUST(WaitForSingleObject(old_sample_event,10000)==WAIT_OBJECT_0);
     OK(IMediaControl_GetState(ctrl,2000,&state));
@@ -140,17 +150,17 @@ static HRESULT WINAPI sample(Observer *o, double clock, IMediaSample *s) {
     while(IMediaEvent_GetEvent(events,&event,&e1,&e2,0)==S_OK) {
         IMediaEvent_FreeEventParams(events,event,e1,e2);
         if(event==EC_COMPLETE || event==EC_ERRORABORT) {
-            fprintf(stderr,"SEEK_CONTROL old_graph_completed event=%ld\n",event);
+            seek_log("SEEK_CONTROL old_graph_completed event=%ld\n",event);
             return 78;
         }
     }
-    fprintf(stderr,"SEEK_CONTROL request target=%lld old_position=%lld tid=%lu\n",
+    seek_log("SEEK_CONTROL request target=%lld old_position=%lld tid=%lu\n",
         target,before,(unsigned long)GetCurrentThreadId());
     h=IMediaSeeking_SetPositions(seeking,&target,AM_SEEKING_AbsolutePositioning,NULL,AM_SEEKING_NoPositioning);
-    fprintf(stderr,"SEEK_CONTROL returned hr=%08lx target=%lld\n",(unsigned long)h,target);
+    seek_log("SEEK_CONTROL returned hr=%08lx target=%lld\n",(unsigned long)h,target);
     MUST(h==S_OK);
     h=IMediaEvent_WaitForCompletion(events,15000,&code);
-    fprintf(stderr,"SEEK_CONTROL completion hr=%08lx event=%ld\n",(unsigned long)h,code);
+    seek_log("SEEK_CONTROL completion hr=%08lx event=%ld\n",(unsigned long)h,code);
     MUST(h==S_OK && code==EC_COMPLETE);
     OK(IMediaControl_Stop(ctrl));
     IMediaSeeking_Release(seeking); IMediaEvent_Release(events); IMediaControl_Release(ctrl);
@@ -279,12 +289,17 @@ def runtime():
             data=stderr.read_bytes()
             row["trace_sha256"]=hashlib.sha256(data).hexdigest()
             require(len(data)<64_000_000,"trace too large")
+            text=data.decode(errors="replace").replace("\r","")
+            row["raw_observations"]=[dict(id=int(m[1]),pts=int(m[2]),end=int(m[3]),preroll=int(m[4]),
+                                              discontinuity=int(m[5]),tid=int(m[6]))
+                                      for line in text.splitlines() if (m:=SAMPLE.fullmatch(line))]
+            row["control_markers"]=[line for line in text.splitlines() if line.startswith("SEEK_CONTROL")]
             if p.returncode in (77,78):
                 row["status"]="UNSUPPORTED_OR_OLD_EOS"
                 row["reason"]="seek support absent or old stream already completed"
             else:
                 require(p.returncode==0,"observer exit "+str(p.returncode))
-                row.update(verify(data.decode(errors="replace").replace("\r","")),status="PASS")
+                row.update(verify(text),status="PASS")
         except Exception as exc:
             row.update(status="FAIL",reason=repr(exc))
         rows.append(row)
