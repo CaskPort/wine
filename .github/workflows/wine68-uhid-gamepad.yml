@@ -5,6 +5,7 @@ name: Wine 68 actual generic UHID gamepad native and DirectInput transitions
     paths: ['.github/workflows/wine68-uhid-gamepad.yml']
 permissions:
   actions: read
+  pull-requests: read
   contents: read
 concurrency:
   group: wine68-uhid-gamepad
@@ -25,14 +26,15 @@ jobs:
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/results"
           echo 'INCOMPLETE: no guest UHID runtime result' >"$RUNNER_TEMP/results/status.txt"
-          parent=a41598832a0c0fc9bb4903157fb410cfc3e16ffe
+          parent=ea55ede623569d3af4e6007bb907bae0117f6343
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 &&
              "$GITHUB_REF_NAME" == dot/diag-wine68-uhid-gamepad &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == d6f852a26f5e32d549cc355125fb4476808b6190 ]]
+             "$(git rev-parse "$parent^{tree}")" == 2d69788b8db1de8c0b6052c0b9a006cc38d4ed1c ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal-historical.sh)" == 1c9912531fe130882d89ded8cf6a335e6211eb9b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/boot.sh)" == dc0633bfc8223c28674b7f544f804fb3c8df9ac1 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/fixture.c)" == a5c509b4cd299e892d48e85d1b77a934a60bfc3a ]]
@@ -46,18 +48,17 @@ jobs:
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/selftest.c)" == c21bf5c26faacf7f1b190dbd2a2979530d7fb687 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/selftest.py)" == 7a2e6a2cadc562db93cefe978e60ce8d92eb641b ]]
           git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
-          {
-            printf 'A\t.github/workflows/wine68-uhid-gamepad.yml\n'
-            for file in boot.sh fixture.c fixture.h guest-init.sh native.py peers.py probe.c provision.sh run.py selftest.c selftest.py; do
-              printf 'A\tdiagnostics/wine68-uhid-gamepad/%s\n' "$file"
-            done
-          } | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' $'M\t.github/workflows/wine68-uhid-gamepad.yml' $'A\tdiagnostics/wine68-format-batch/seal-historical.sh' | cmp - "$RUNNER_TEMP/changed"
           git ls-tree -r HEAD -- diagnostics/wine68-uhid-gamepad | awk '$1!="100644" {exit 1}'
       - name: Verify and extract existing official archived Wine
         timeout-minutes: 13
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash diagnostics/wine68-format-batch/seal.sh
+        run: |
+          set -euo pipefail
+          bash diagnostics/wine68-format-batch/seal-historical.sh --self-test | grep -Fx "HISTORICAL_SEAL_METADATA_SELFTEST_PASS 48 controls"
+          bash diagnostics/wine68-format-batch/seal-historical.sh
+          grep -Fx HISTORICAL_ARCHIVE_SEAL_PASS "$RUNNER_TEMP/results/seal-status.txt"
       - name: Install runner tools (no host module loading or host device changes)
         timeout-minutes: 8
         run: |
