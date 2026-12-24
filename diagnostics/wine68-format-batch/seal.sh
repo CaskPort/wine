@@ -6,35 +6,35 @@ install="$RUNNER_TEMP/install68"
 mkdir "$work" "$install"
 api=repos/CaskPort/wine
 read_api() { timeout --kill-after=3s 22s gh api --hostname github.com "$1"; }
-readonly SOURCE_RUN=51287048252 SOURCE_JOB=158428607633 REPO_ID=1389904798
-readonly SOURCE_HEAD=f076a5450f7afe6e3e58e0708795bbdd594f6864
-readonly SOURCE_BASE=498e6e048bf529ed53893dd1c657202ca400e96f
-readonly SOURCE_MERGE=f076a5450f7afe6e3e58e0708795bbdd594f6864
-readonly SOURCE_BRANCH=dot/diag-wine68-mpeg2-pts-build
+readonly SOURCE_RUN=51321214284 SOURCE_JOB=158544663013 REPO_ID=1389904798
+readonly SOURCE_HEAD=fa2fa9d5d0ebe5c736ab2aa2bce5697ecfe7281c
+readonly SOURCE_BASE=6412bf8f4074ee229683e0c9d69ae3b42361cbda
+readonly SOURCE_MERGE=4656c10125e51322945ac11eee74bf42f91806e8
+readonly SOURCE_BRANCH=dot/wine59-mpeg1-parser-eos
 export SOURCE_MERGE SOURCE_RUN
 phase=source
 read_api "$api/actions/runs/$SOURCE_RUN" >"$work/run.json"
 jq -e --argjson run "$SOURCE_RUN" --argjson repo "$REPO_ID" \
   --arg head "$SOURCE_HEAD" --arg base "$SOURCE_BASE" --arg branch "$SOURCE_BRANCH" '
   .id == $run and .head_sha == $head and .head_branch == $branch and .run_attempt == 1 and
-  .repository.id == $repo and .head_repository.id == $repo and .event == "push" and
+  .repository.id == $repo and .head_repository.id == $repo and .event == "pull_request" and
   .path == ".github/workflows/build.yml" and .workflow_id == 400219039 and
-  .status == "completed" and .conclusion == "success"
+  .status == "completed" and .conclusion == "success" and
+  ([.pull_requests[] | select(.number == 68 and .head.sha == $head and .base.sha == $base)] | length) == 1
 ' "$work/run.json" >/dev/null
 read_api "$api/git/commits/$SOURCE_MERGE" >"$work/merge.json"
 jq -e --arg head "$SOURCE_HEAD" --arg base "$SOURCE_BASE" --arg merge "$SOURCE_MERGE" '
-  .sha == $merge and .tree.sha == "2e21b7c044e944de0fe14b15205bcc52a09a91ed" and
-  ([.parents[].sha] == [$base])
+  .sha == $merge and .tree.sha == "da0f8893c03f7a890d3e6ea25d570a369bd201f2" and
+  ([.parents[].sha] == [$base, $head])
 ' "$work/merge.json" >/dev/null
 read_api "$api/actions/jobs/$SOURCE_JOB" >"$work/job.json"
 jq -e --argjson job "$SOURCE_JOB" --argjson run "$SOURCE_RUN" --arg head "$SOURCE_HEAD" '
   def ok($name): ([.steps[] | select(.name == $name)] | length) == 1 and ([.steps[] | select(.name == $name and .status == "completed" and .conclusion == "success")] | length) == 1;
   .id == $job and .run_id == $run and .run_attempt == 1 and .head_sha == $head and
   .name == "WOW64 build (i386,x86_64)" and .status == "completed" and .conclusion == "success" and
-  ok("Build winedmo first, then WOW64 with failure evidence") and ok("Package WOW64 candidate (M1a, not a release)") and ok("Upload unverified WOW64 candidate") and
+  ok("Build") and ok("Package WOW64 candidate (M1a, not a release)") and ok("Upload unverified WOW64 candidate") and
   ok("Download the exact candidate from this workflow") and
-  ok("Smoke PE32 and PE64 in fresh prefixes (M1b, boot only)") and ok("Upload WOW64 boot evidence") and
-  ok("Require exact paired candidate, diagnostics only")
+  ok("Smoke PE32 and PE64 in fresh prefixes (M1b, boot only)") and ok("Upload WOW64 boot evidence")
 ' "$work/job.json" >/dev/null
 
 fetch() {
@@ -54,13 +54,13 @@ fetch() {
   printf '%s  %s\n' "$digest" "$dest" | sha256sum --strict --check --status -
 }
 phase=boot-zip
-fetch 17648341818 "wow64-boot-log-$SOURCE_MERGE-1" 865 \
-  8e7614912a84decf3cd2a04b759a99d5090987827053a95bd0b0291f3bd26a39 \
-  2026-12-30T09:41:05Z "$work/boot.zip"
+fetch 17657603466 "wow64-boot-log-$SOURCE_MERGE-1" 8938 \
+  b58c6535f62d7ac6ddcc137ade224b94e031e4ec26261e76626083747e9dca5f \
+  2026-12-30T11:41:52Z "$work/boot.zip"
 phase=candidate-zip
-fetch 17648911108 "wow64-candidate-$SOURCE_MERGE-1" 521236506 \
-  724cf99eaf967d479a5da8116adda7652ddc9a20ef718afb4832a92fb2beda84 \
-  2026-12-30T09:40:21Z "$work/candidate.zip"
+fetch 17658396706 "wow64-candidate-$SOURCE_MERGE-1" 521234170 \
+  98476603b5a6dfbeb38ddcdd24ee3b8b1d7972421b041c2546b9e98eed45decf \
+  2026-12-30T11:40:31Z "$work/candidate.zip"
 unset GH_TOKEN GITHUB_TOKEN
 
 phase=members-and-inner-seal
@@ -91,13 +91,15 @@ def check_members(z, expected):
 
 with zipfile.ZipFile(work / "boot.zip") as boot:
     check_members(boot, {"boot-step.log": 30000, "pe32.log": 8192, "pe64.log": 8192,
-                         "tested-SHA256SUMS": 128})
+                         "tested-SHA256SUMS": 128, "mpeg1-pass.log": 128, "mpeg1-source.log": 512, "mpeg1-pe32.log": 30000, "mpeg1-pe64.log": 30000})
+    require(boot.read("mpeg1-pass.log") == b"MPEG1_VERIFIED PE64 PE32\n")
+    require(boot.read("mpeg1-source.log") == b"MPEG1_BASE=6412bf8f4074ee229683e0c9d69ae3b42361cbda HEAD=fa2fa9d5d0ebe5c736ab2aa2bce5697ecfe7281c MERGE=4656c10125e51322945ac11eee74bf42f91806e8\n")
     for bits in (32, 64):
         require(boot.read(f"pe{bits}.log").splitlines().count(f"wow64-probe-ok:{bits}".encode()) == 1)
     tested = boot.read("tested-SHA256SUMS")
     match = re.fullmatch(rb"([0-9a-f]{64})  wine-wow64\.tar\.zst\n", tested)
     require(match is not None)
-    require(match[1] == b"61e1d2b8c8df60530b2e68d795b690ca1601701ecda9cb125f4fd9cfd6f7d3b1")
+    require(match[1] == b"ae68aec21dbb250d9342203fa31dce4a6e2e6339d96977d21e5ef5b5b30dd026")
     summary = boot.read("boot-step.log").splitlines()
     require(all(summary.count(f"PASS PE{n} (fresh prefix)".encode()) == 1 for n in (32, 64)))
 
@@ -106,7 +108,7 @@ with zipfile.ZipFile(work / "candidate.zip") as candidate:
     require(candidate.read("SHA256SUMS") == tested)
     info = candidate.read("BUILD-INFO.txt").decode("utf-8").splitlines()
     for key, expected in {"source_sha": os.environ["SOURCE_MERGE"], "repository": "CaskPort/wine",
-                          "source_ref": "refs/heads/dot/diag-wine68-mpeg2-pts-build", "run_id": os.environ["SOURCE_RUN"],
+                          "source_ref": "refs/pull/68/merge", "run_id": os.environ["SOURCE_RUN"],
                           "run_attempt": "1", "runtime_gate": "not_run",
                           "patch_tree_sha": "ce74dd809a27434f04b3b984e95df94751a2fcdd",
                           "series_sha256": "4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3"}.items():
@@ -129,5 +131,5 @@ with tarfile.open(sys.argv[1], "r:") as tar:
 PY_TAR
 [[ -x "$install/bin/wine" && -x "$install/bin/wineserver" &&
    -s "$install/lib/wine/x86_64-unix/winewayland.so" ]]
-[[ $(cat "$work/inner.sha256") == 61e1d2b8c8df60530b2e68d795b690ca1601701ecda9cb125f4fd9cfd6f7d3b1 ]]
+[[ $(cat "$work/inner.sha256") == ae68aec21dbb250d9342203fa31dce4a6e2e6339d96977d21e5ef5b5b30dd026 ]]
 cp "$work/inner.sha256" "$RUNNER_TEMP/results/"

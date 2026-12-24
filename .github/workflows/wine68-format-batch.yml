@@ -1,4 +1,4 @@
-name: Wine 68 MPEG-2 completion phase diagnostic
+name: Wine 68 official archive and extra video formats
 'on':
   push:
     branches: ['dot/diag-wine68-format-batch-v2']
@@ -11,7 +11,7 @@ concurrency:
 jobs:
   media:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 90
     env:
       REPO_ID: '1389904798'
     defaults:
@@ -22,31 +22,30 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Require a four-file diagnostic-only commit
+      - name: Require an exact diagnostic-only three-file commit
         run: |
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/results"
           echo 'INCOMPLETE — no final gate evidence' >"$RUNNER_TEMP/results/summary.md"
-          parent=3e616256d1d88fe19baba9ff16a516e90972c05c
+          parent=f466db926e6d2f40ef8d88f9c866f12084c2a249
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
-             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 &&
              "$GITHUB_REF_NAME" == dot/diag-wine68-format-batch-v2 &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/run-variants.sh)" == c72e7892d6adc8ef66242c82dd81a56818a08ada ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/variants.py)" == a7fb67e10bce93b8073bf7430ba04768bc3fb106 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/ds-phase.c)" == 9708a46201ad9e05cc5b23fb4c5b1fc309e5ad67 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/phase-variants.py)" == 7a24ac1d8f9a8fb758cfe168fc2f81964a2cf77f ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/run-phase.sh)" == aeaf0ed5ec84211bf1142dc04deb88ab9667b9b9 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/extra.py)" == 3903d09a3857217853e5b4f3ce76eda7e9f4da50 ]]
           git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
-          printf 'M\t.github/workflows/wine68-format-batch.yml\nA\tdiagnostics/wine68-format-batch/ds-phase.c\nA\tdiagnostics/wine68-format-batch/phase-variants.py\nA\tdiagnostics/wine68-format-batch/run-phase.sh\n' | cmp - "$RUNNER_TEMP/changed"
+          printf 'M\t.github/workflows/wine68-format-batch.yml\nA\tdiagnostics/wine68-format-batch/extra.py\nM\tdiagnostics/wine68-format-batch/seal.sh\n' | cmp - "$RUNNER_TEMP/changed"
           git ls-tree -r HEAD -- diagnostics/wine68-format-batch | awk '$1!="100644" {exit 1}'
       - name: Check archived build, both ZIP hashes and inner boot seal
+        id: seal
         timeout-minutes: 13
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash diagnostics/wine68-format-batch/seal.sh
       - name: Compile only the standalone observers and verify oracle controls
+        id: observers
         timeout-minutes: 7
         run: |
           set -euo pipefail
@@ -60,21 +59,39 @@ jobs:
           cp "$GITHUB_WORKSPACE"/diagnostics/wine68-format-batch/* media68/
           cd media68
           ln -s "$RUNNER_TEMP/results" results
-          cp ds-phase.c ds.c
           bash compile.sh
           python3 verify.py --self-test >selftest.log
           python3 negative.py
           readelf -d "$RUNNER_TEMP/install68/lib/wine/x86_64-unix/winedmo.so" >results/elf.txt
           grep -F libavcodec.so.60 results/elf.txt
           grep -F libavformat.so.60 results/elf.txt
-      - name: Trace WaitForCompletion, Stop and release on two exact fixtures
+      - name: Replay the original 24 strict cases against the official archive
         timeout-minutes: 32
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/media68"
           env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$PWD" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
-            xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" bash run-phase.sh "$RUNNER_TEMP/install68" | tee batch.log
+            xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" bash run.sh "$RUNNER_TEMP/install68" | tee batch.log
           grep -Fx BATCH_GATE_PASS batch.log >results/gate.txt
+      - name: Additional formats on the same official archive, independent prefix
+        # Keep independent coverage running after a baseline playback failure.
+        if: always() && steps.seal.outcome == 'success' && steps.observers.outcome == 'success'
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir extra68 "$RUNNER_TEMP/results/extra"
+          cp media68/{ds32.exe,ds64.exe,mf32.exe,mf64.exe,batch.py,extra.py,verify.py,terminal.py,run.sh} extra68/
+          cd extra68
+          ln -s "$RUNNER_TEMP/results/extra" results
+          # Keep the original matrix byte-for-byte; extra-only temporary copy allows the
+          # observer's internal 15s completion wait to finish before outer timeout.
+          python3 -c 'from pathlib import Path; p=Path("batch.py"); s=p.read_text(); assert s.count("\"2\",\"14\"")==1 and s.count("timeout=20)")==1; p.write_text(s.replace("\"2\",\"14\"","\"2\",\"26\"").replace("timeout=20)","timeout=31)"))'
+          # Only select a different test entrypoint in temporary copy; original run.sh untouched.
+          sed 's/python3 -u batch.py/python3 -u extra.py/' run.sh >run-extra.sh
+          env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$PWD" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" bash run-extra.sh "$RUNNER_TEMP/install68" | tee extra.log
+          grep -Fx EXTRA_GATE_PASS extra.log >results/gate.txt
       - name: Require explicit completion and preserve partial results
         if: always()
         run: |
@@ -85,6 +102,8 @@ jobs:
             cat startup.tsv >>"$GITHUB_STEP_SUMMARY"
             printf '```\n' >>"$GITHUB_STEP_SUMMARY"
           fi
+          if [[ -f extra/extra-summary.md ]]; then cat extra/extra-summary.md >>"$GITHUB_STEP_SUMMARY"; fi
+          grep -Fx EXTRA_GATE_PASS extra/gate.txt >>"$GITHUB_STEP_SUMMARY"
           if ! grep -Fx BATCH_GATE_PASS gate.txt >>"$GITHUB_STEP_SUMMARY"; then
             echo 'INCOMPLETE or FAILED' >>"$GITHUB_STEP_SUMMARY"
             exit 1
