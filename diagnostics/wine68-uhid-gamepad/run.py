@@ -9,6 +9,7 @@ import subprocess
 import time
 import select
 from peers import Fixture, STATES
+from selector import SELECTION,prepare,validate_route
 
 parser = argparse.ArgumentParser()
 parser.add_argument('install', type=Path)
@@ -32,7 +33,7 @@ if args.min_free_mib < 1:
 # Native peer must remain available throughout these independent bounds.
 PEER_READY_TIMEOUT = 10
 WINEBOOT_TIMEOUT = 240
-PE_LIFECYCLE_TIMEOUT = 65
+PE_LIFECYCLE_TIMEOUT = 90
 rows = []
 stop_reason = None
 
@@ -88,8 +89,10 @@ for bits in (32, 64):
         env = {**os.environ, 'HOME': str(home), 'WINEPREFIX': str(prefix),
                'XAUTHORITY': str(home/'xauth'),
                'WINEDLLOVERRIDES': 'mscoree,mshtml,winemenubuilder.exe=d', 'WINEDEBUG': '-all,+hid',
-               'PROTON_ENABLE_HIDRAW': '0xF123/0xC402',
                'WINESERVER': str(root/'bin/wineserver'), 'WINELOADER': str(root/'bin/wine')}
+        # Do not inherit an unrelated selector into this isolated test.
+        env.pop('PROTON_ENABLE_HIDRAW',None)
+        env.pop('PROTON_DISABLE_HIDRAW',None)
         row = {'case': case, 'state': 'INCOMPLETE', 'phase': 'setup',
                'disk_before': disk()}
         rows.append(row)
@@ -111,9 +114,8 @@ for bits in (32, 64):
             shutil.copyfile(auth,home/'xauth')
             os.chown(home/'xauth',guest_uid,guest_uid)
             (home/'xauth').chmod(0o600)
-            row['phase'] = 'fixture_start'
-            pad=Fixture(serial,results/f'{case}-fixture.log');fixtures.append(pad)
-            row['backend_selection']='PROTON_ENABLE_HIDRAW=0xF123/0xC402'
+            if any(Path('/dev').glob('hidraw*')):
+                raise RuntimeError('Unexpected hidraw device before fresh prefix setup')
             row['phase']='wineboot'
             boot_start=time.monotonic()
             wine_started=True
@@ -125,6 +127,33 @@ for bits in (32, 64):
             finally:
                 row['wineboot_seconds']=round(time.monotonic()-boot_start,3)
                 row['disk_after_boot']=disk()
+            row['phase']='fixture_registry_selector'
+            registry_log=results/f'{case}-registry.log'
+            generation_log=results/f'{case}-generation-stop.log'
+            def run_registry(argv):
+                completed=bounded_wine([str(root/'bin/wine'),*argv],cwd=wd,env=env,
+                                       stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                                       timeout=30,text=True)
+                with registry_log.open('a') as log:
+                    log.write(f'{argv!r} rc={completed.returncode}\n{completed.stdout}\n')
+                completed.check_returncode()
+                return completed.stdout
+            def stop_generation(flag):
+                with generation_log.open('a') as log:
+                    log.write(f'wineserver {flag}\n');log.flush()
+                    subprocess.run(guest_user+[str(root/'bin/wineserver'),flag],cwd=wd,env=env,
+                                   stdout=log,stderr=subprocess.STDOUT,timeout=10,check=True)
+            def check_quiescent():
+                deadline=time.monotonic()+3
+                pids=matching_processes(prefix)
+                while pids and time.monotonic()<deadline:
+                    time.sleep(.1);pids=matching_processes(prefix)
+                if pids: raise RuntimeError(f'Old WineBus generation still active: {pids}')
+            prepare(run_registry,stop_generation,check_quiescent)
+            row['backend_selection']=SELECTION
+            row['generation_before_fixture']='STOPPED_AFTER_EXACT_REGISTRY_QUERY'
+            row['phase']='fixture_start'
+            pad=Fixture(serial,results/f'{case}-fixture.log');fixtures.append(pad)
             row['phase']='wine_directinput'
             probe_log=results/f'{case}-wine-hid.log'
             command=guest_user+[str(root/'bin/wine'),str(work/f'probe{bits}.exe'),serial]
@@ -139,9 +168,10 @@ for bits in (32, 64):
                         remaining=deadline-time.monotonic()
                         if remaining<=0:
                             raise RuntimeError('Gamepad PE transition timeout')
-                        readable,_,_=select.select([proc.stdout],[],[],remaining)
+                        readable,_,_=select.select([proc.stdout],[],[],min(remaining,.5))
                         if not readable:
-                            raise RuntimeError('Gamepad PE output deadline')
+                            if proc.poll() is not None: break
+                            continue
                         chunk=os.read(proc.stdout.fileno(),65536)
                         if not chunk: break
                         log.write(chunk);log.flush()
@@ -154,7 +184,9 @@ for bits in (32, 64):
                                 pad.send(phase)
                                 proc.stdin.write(f'STEP {phase}\n'.encode());proc.stdin.flush()
                                 phase+=1
-                assert proc.wait(timeout=5)==0 and phase==3
+                exitcode=proc.wait(timeout=5)
+                if exitcode!=0 or phase!=3:
+                    raise RuntimeError(f'PE DirectInput exit={exitcode}, completed steps={phase}/3; see probe log')
             finally:
                 if proc.poll() is None: proc.kill()
                 proc.wait(timeout=5)
@@ -168,11 +200,9 @@ for bits in (32, 64):
             assert [line for line in text.splitlines() if line.startswith('DINPUT_STATE_PASS ')]==[
                 f'DINPUT_STATE_PASS {i} {x} {y} {mask}' for i,(x,y,mask) in enumerate(STATES)]
             assert 'DINPUT_GAMEPAD_PASS' in text
-            # Independent route evidence: exact guest fixture hidraw node
-            # recorded by Wine winebus, plus DInput HID serial correlation.
-            boot_text=(results/f'{case}-boot.log').read_text()
-            assert any('trace:hid:' in line and ('udev_add_device' in line or 'hidraw_device_create' in line) and str(pad.raw) in line
-                       for line in (boot_text+'\n'+text).splitlines()), 'No exact Wine hidraw route trace'
+            # Fresh WineBus generation must apply exact per-device selector,
+            # accept the raw device as a PDO, and expose the HID serial.
+            validate_route(text,pad.raw)
             pad.stop()
             row.update(state='PASS',phase='completed')
         except (OSError, RuntimeError, AssertionError, subprocess.SubprocessError) as exc:

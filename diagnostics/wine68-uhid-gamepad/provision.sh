@@ -72,7 +72,7 @@ for bits in 32 64; do
     "$target-gcc" -std=c11 -Wall -Wextra -Werror -O2 "$source/probe.c" -o "root/test/probe$bits.exe" -ldinput8 -ldxguid -lhid -luser32
     "$target-objdump" -f "root/test/probe$bits.exe" | grep -F "file format $fmt" >"$results/pe$bits-format.txt"
 done
-cp "$source/"{run.py,peers.py,native.py} root/test/
+cp "$source/"{run.py,peers.py,native.py,selector.py} root/test/
 cp -a "$install" root/install68
 # Verify essential loader and HID implementation bytes survived the image staging.
 files=(bin/wine bin/wineserver lib/wine/x86_64-unix/winebus.so
@@ -82,7 +82,7 @@ files=(bin/wine bin/wineserver lib/wine/x86_64-unix/winebus.so
 (cd "$install" && sha256sum "${files[@]}") >"$results/wine-source-bytes.sha256"
 (cd root/install68 && sha256sum -c "$results/wine-source-bytes.sha256") >"$results/wine-staged-bytes.txt"
 cp "$results/wine-source-bytes.sha256" root/test/wine-source-bytes.sha256
-sha256sum root/test/{fixture,probe32.exe,probe64.exe,run.py,peers.py,native.py} >"$results/observers.sha256"
+sha256sum root/test/{fixture,probe32.exe,probe64.exe,run.py,peers.py,native.py,selector.py} >"$results/observers.sha256"
 # Ext4 via regular sparse file (no mount, no loop device or privileged node creation).
 size_mib=$(du -sm root | cut -f1)
 payload_mib=$(du -sm root/install68 | cut -f1)

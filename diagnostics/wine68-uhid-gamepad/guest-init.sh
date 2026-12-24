@@ -55,7 +55,7 @@ mkdir -p /results /test/home
 chown -hR 0:0 /results /test
 chmod 0755 /test /test/home
 chmod 0555 /test/fixture /test/probe32.exe /test/probe64.exe
-chmod 0444 /test/{run.py,peers.py,native.py,wine-source-bytes.sha256}
+chmod 0444 /test/{run.py,peers.py,native.py,selector.py,wine-source-bytes.sha256}
 {
     uname -a
     grep -m 1 '^vendor_id' /proc/cpuinfo
