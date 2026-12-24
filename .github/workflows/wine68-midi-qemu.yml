@@ -25,27 +25,29 @@ jobs:
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/results"
           echo 'INCOMPLETE: no guest runtime result' >"$RUNNER_TEMP/results/status.txt"
-          parent=46c8fd9669b011698093123a0ff391135280141c
+          parent=d3e0f79f8557d6afb52d7ff3532abf14bb1ed9b9
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 &&
              "$GITHUB_REF_NAME" == dot/diag-wine68-midi-qemu &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == eb43f1d57a6fd7fc44402dbbf42e28b1a7ea1f3b ]]
+             "$(git rev-parse "$parent^{tree}")" == 65849f92d78f0e38045d92f53e1c04384ef10f6c ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/boot.sh)" == d90544aece5f29a3d319d5675e171f101d7684ca ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/boot.sh)" == cd1aad388ce3482091b74ca63837d8b6794b8bfb ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/cc.h)" == b3d70b36c7df075d7939b7d08724a2c16c7c79ca ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/guest-init.sh)" == a32a4f618669963edff52c619765526bc98c0637 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/guest-init.sh)" == c45ffc97ec7318ea006b1f185265d85b332bb3ff ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/native.c)" == 067513a4e8334e866289267e395fd8fde6921899 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/peer.c)" == a5a351be1f0b09a6683d276c1ddd4b6ef3f46f9b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/probe.c)" == 9a1e5e93d67c02ec0cd181b14b53eb8ff8f5c9a9 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/provision.sh)" == 1ed4acb75800263e966c44fa41e482c1f6b3bec5 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/run.py)" == 034f4885ddd4f13148b5b9ab8dbda015c61b19e5 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/run.py)" == bfccf61c743513dec91f79d073388f1905b2603b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/selftest.c)" == 11ca2f255abd9548c73f1ccd03a97a5dfd580a52 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/drain-selftest.c)" == c26f57be572c3c6ac819a840ceb732ecc8862ae5 ]]
           git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
-          printf 'M\t.github/workflows/wine68-midi-qemu.yml\nA\tdiagnostics/wine68-midi-qemu/drain-selftest.c\nM\tdiagnostics/wine68-midi-qemu/native.c\nM\tdiagnostics/wine68-midi-qemu/peer.c\n' | cmp - "$RUNNER_TEMP/changed"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/test-oserrors.py)" == b5512b59031c6438d75848d27f07b2d681a3f6b7 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/test-permissions.py)" == 30aa57f4c822fa83f3cce798396be92d302b80e5 ]]
+          printf 'M\t.github/workflows/wine68-midi-qemu.yml\nM\tdiagnostics/wine68-midi-qemu/boot.sh\nM\tdiagnostics/wine68-midi-qemu/guest-init.sh\nM\tdiagnostics/wine68-midi-qemu/run.py\nA\tdiagnostics/wine68-midi-qemu/test-oserrors.py\nA\tdiagnostics/wine68-midi-qemu/test-permissions.py\n' | cmp - "$RUNNER_TEMP/changed"
           git ls-tree -r HEAD -- diagnostics/wine68-midi-qemu | awk '$1!="100644" {exit 1}'
       - name: Verify and extract existing official archived Wine
         timeout-minutes: 13
@@ -65,6 +67,14 @@ jobs:
             -o "$RUNNER_TEMP/midi-drain-selftest" -lasound
           "$RUNNER_TEMP/midi-drain-selftest" | tee "$RUNNER_TEMP/results/drain-selftest.log"
           grep -Fx 'DRAIN_UNIT_CONTROLS_PASS 7/7' "$RUNNER_TEMP/results/drain-selftest.log"
+      - name: Verify extracted mode and error propagation regressions
+        run: |
+          set -euo pipefail
+          src="$GITHUB_WORKSPACE/diagnostics/wine68-midi-qemu"
+          python3 "$src/test-permissions.py" | tee "$RUNNER_TEMP/results/permissions-selftest.log"
+          python3 "$src/test-oserrors.py" | tee "$RUNNER_TEMP/results/oserror-selftest.log"
+          grep -Fx SYNTHETIC_MODE_ACCESS_HASH_PASS "$RUNNER_TEMP/results/permissions-selftest.log"
+          grep -Fx 'OSERROR_MATRIX_PRESERVES_STARTUP_AND_CLEANUP 4/4' "$RUNNER_TEMP/results/oserror-selftest.log"
       - name: Provision signed snapshot guest without root or host mount operations
         timeout-minutes: 19
         run: |

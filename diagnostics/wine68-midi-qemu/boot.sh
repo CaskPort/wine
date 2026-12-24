@@ -37,6 +37,8 @@ fi
 grep -Fx MIDI_GATE_PASS "$results/guest/results/gate.txt"
 grep -Fx NATIVE_ALSA_CC_PASS "$results/guest/results/native.log"
 [[ "$(grep -c ': OK$' "$results/guest/results/wine-bytes.txt")" == 5 ]]
+grep -Fx WINE_READONLY_NONROOT_ACCESS_PASS "$results/guest/results/wine-bytes.txt"
+grep -Fx WINE_READONLY_NONROOT_ACCESS_PASS "$console"
 python3 - "$results/guest/results/matrix.json" <<'PY'
 import json,sys
 from pathlib import Path

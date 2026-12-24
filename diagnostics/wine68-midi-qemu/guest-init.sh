@@ -33,7 +33,49 @@ chown 65534:65534 /dev/snd/seq
 chmod 0600 /dev/snd/seq
 mkdir -p /results /test/home
 chown -R 65534:65534 /results /test
-(cd /install68 && sha256sum -c /test/wine-source-bytes.sha256) | tee /results/wine-bytes.txt
+# Preserve the existing host seal and only change permissions inside the offline
+# guest. The seal's umask 077 and tarfile data filter leave archive directories
+# private, which are copied by cp -a into /install68. The probe runs as UID 65534.
+# Root owns all package objects; only the dedicated test group gets read/traverse.
+# Never follow symlinks during ownership/mode changes or grant package write.
+files=(bin/wine bin/wineserver lib/wine/x86_64-unix/winealsa.so
+       lib/wine/i386-windows/winmm.dll lib/wine/x86_64-windows/winmm.dll)
+{
+    echo 'BEFORE'
+    for f in "${files[@]}"; do namei -l "/install68/$f"; done
+    stat -c '%a %u:%g %n' /install68 /install68/bin /install68/bin/wine
+} > /results/wine-access.txt
+chown -hRP 0:65534 /install68
+find -P /install68 -xdev -type d -exec chmod 0550 {} +
+find -P /install68 -xdev -type f -exec chmod u=rX,g=rX,o= {} +
+{
+    echo 'AFTER'
+    for f in "${files[@]}"; do namei -l "/install68/$f"; done
+    stat -c '%a %u:%g %n' /install68 /install68/bin /install68/bin/wine
+    bad="$(find -P /install68 -xdev \( -type d -o -type f \) ! -user root -print -quit)"
+    test -z "$bad"
+} >> /results/wine-access.txt
+# Verify the same sealed loader and MIDI implementation bytes under the actual
+# dedicated user, not root. Also fail if the test user can modify any package
+# file or directory, or cannot traverse/read any package directory/file.
+setpriv --reuid=65534 --regid=65534 --clear-groups bash -euo pipefail -c '
+    test "$(id -u)" = 65534
+    test -x /install68/bin/wine
+    test -x /install68/bin/wineserver
+    for f in "$@"; do
+        test -r "/install68/$f"
+        test ! -w "/install68/$f"
+    done
+    bad="$(find -P /install68 -xdev -type d ! -executable -print -quit)"
+    test -z "$bad"
+    bad="$(find -P /install68 -xdev -type f ! -readable -print -quit)"
+    test -z "$bad"
+    bad="$(find -P /install68 -xdev \( -type d -o -type f \) -writable -print -quit)"
+    test -z "$bad"
+    cd /install68
+    sha256sum -c /test/wine-source-bytes.sha256
+    echo WINE_READONLY_NONROOT_ACCESS_PASS
+' bash "${files[@]}" | tee /results/wine-bytes.txt
 cd /test
 export HOME=/test/home RUNNER_ENVIRONMENT=github-hosted
 setpriv --reuid=65534 --regid=65534 --clear-groups ./native | tee /results/native.log
