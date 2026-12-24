@@ -27,21 +27,23 @@ jobs:
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-xorg-mouse &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git show -s --format=%P HEAD)" == be82ab277073acb6f56771b5868ac7ca82d9a528 &&
-             "$(git rev-parse HEAD^1^{tree})" == c8ea9eb6703ecbacee05c5f7b15f9e5b757dcd58 &&
+             "$(git show -s --format=%P HEAD)" == d081576472d00b33e4562ec8a28ff829169dc44a &&
+             "$(git rev-parse HEAD^1^{tree})" == 04f2a861f34c436ff7fde771843428136c736ade &&
              "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal-historical.sh)" == 1c9912531fe130882d89ded8cf6a335e6211eb9b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-consumer.c)" == 89c4266ef687d667a6c4aba37d7c948912893793 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/oracle.py)" == 8ef1d1056f13e4a5a19d1e0fead83e5102e09552 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_oracle.py)" == df2e8c643affa1c687051a86fb1cf05e8f2950ea ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == 3860e1822aa6ab4a347eab166ee2cd15d0094011 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == d7d6e6fb1400ed48f578df1ea6dfc26fb1513576 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/lane.sh)" == 802a1a4af857b0c253ccc2d2046a31c9c1731c51 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == 83123464a89a369574b9af3dcdf621d066987bb4 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/sink_oracle.py)" == 90d5b7cafe3e73dfe8878d220fc1076151941a30 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_sink_oracle.py)" == 4579e414ea9af9efec2d81826fd2de52dc545f51 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/focus_gate.py)" == 84143a9906b084dc6df6b06c8a67937ceb3e430f ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_focus_gate.py)" == 13f009d4c09cf1b3b1be12652d651d181ff63ac3 ]]
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-xorg-mouse.yml diagnostics/wine68-format-batch/seal-historical.sh diagnostics/wine68-xorg-mouse/{run.py,native-away.c,sink_oracle.py,test_sink_oracle.py} | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-xorg-mouse.yml diagnostics/wine68-xorg-mouse/{run.py,focus_gate.py,test_focus_gate.py} | sort | cmp - "$RUNNER_TEMP/changed"
       - name: Install isolated Xorg and observer dependencies
         run: |
           set -euo pipefail
@@ -57,6 +59,7 @@ jobs:
           mkdir "$RUNNER_TEMP/results"
           cd diagnostics/wine68-xorg-mouse
           PYTHONDONTWRITEBYTECODE=1 python3 test_oracle.py | tee "$RUNNER_TEMP/results/selftest.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test_focus_gate.py | tee "$RUNNER_TEMP/results/selftest-focus.txt"
           PYTHONDONTWRITEBYTECODE=1 python3 test_sink_oracle.py | tee "$RUNNER_TEMP/results/selftest-sink.txt"
           gcc -std=c11 -Wall -Wextra -Werror native-away.c -o "$RUNNER_TEMP/native-away" -lX11
           sha256sum "$RUNNER_TEMP/native-away" > "$RUNNER_TEMP/results/native-away-sha256.txt"
@@ -98,7 +101,7 @@ jobs:
                 [[ ! -f "$lane/$f" ]] || cp "$lane/$f" "$out/$abi-$mode/"
               done
               # Explicit synthetic diagnostics only, no auth cookie/prefix/home.
-              for f in app.log driver.log xi2.log bootstrap.log cleanup.log away.log native-preflight.log native-preflight-witness.txt pointer-witness.log xdpyinfo.txt xinput-list.txt xtest-id.txt exit.txt; do
+              for f in app.log driver.log xi2.log bootstrap.log cleanup.log away.log native-preflight.log native-preflight-witness.txt focus-witness.log pointer-witness.log xdpyinfo.txt xinput-list.txt xtest-id.txt exit.txt; do
                 [[ ! -f "$lane/probe/$f" ]] || cp "$lane/probe/$f" "$out/$abi-$mode/"
               done
               printf '%s %s %s\n' "$abi" "$mode" "$rc" | tee -a "$out/verdicts.txt"
@@ -111,6 +114,7 @@ jobs:
                   marker=BACKGROUND_DEFAULT_NO_INPUT_PASS
                   [[ "$mode" == bgdefault ]] || marker=BACKGROUND_INPUTSINK_PASS
                   if ! grep -Fxq NATIVE_MANAGED_PREFLIGHT_PASS "$out/$abi-$mode/native-preflight-witness.txt" ||
+                     [[ "$(grep -c '^MANAGED_FOCUS_STABLE ' "$out/$abi-$mode/focus-witness.log" || true)" != 6 ]] ||
                      ! grep -Fxq "FOREGROUND_CONTROL_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
                      ! grep -Fxq "NATIVE_BACKGROUND_CLICK_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
                      ! grep -Fxq "$marker $abi $mode" "$out/$abi-$mode-result.txt"; then

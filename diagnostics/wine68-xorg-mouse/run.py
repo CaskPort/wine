@@ -4,6 +4,7 @@ import os,re,sys,time,subprocess,signal,shutil,stat
 from pathlib import Path
 from oracle import verify
 from sink_oracle import verify as verify_sink
+from focus_gate import managed_focus
 root,exe,work,abi,mode=sys.argv[1:]
 background=mode in ("inputsink","bgdefault")
 root,exe,work=map(lambda p:Path(p).resolve(),(root,exe,work))
@@ -49,8 +50,13 @@ def focus(w):
     if background:
         # EWMH WM-managed activation is necessary for Wine's foreground
         # state, unlike XSetInputFocus on an override-redirect window.
-        run('xdotool','windowactivate','--sync',w)
-        waitfor(lambda:run('xdotool','getactivewindow')==w and run('xdotool','getwindowfocus')==w)
+        def invoke(*args):
+            return subprocess.run(['xdotool',*args],text=True,capture_output=True,
+                                  timeout=3,env={**env,'WINEDEBUG':'-all'})
+        with (work/'focus-witness.log').open('a') as f:
+            def record(line):
+                f.write(line+'\n');f.flush()
+            managed_focus(w,invoke,record)
     else:
         run('xdotool','windowfocus','--sync',w)
         waitfor(lambda:run('xdotool','getwindowfocus')==w)
