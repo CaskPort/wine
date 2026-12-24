@@ -106,3 +106,23 @@ def direct_wine_focus(window, invoke, describe, record, *, clock=time.monotonic,
         else:stable=0
         sleep(0.15)
     raise RuntimeError(f"Wine direct X focus did not stabilize for {target}")
+
+
+HIT = re.compile(r"NATIVE_HIT (\d+) (-?\d+) (-?\d+) (\d+) (\d+) focus (\d+) active (\d+) root-child (\d+)")
+
+def hover_away(hit, target, away, coords):
+    """Require real pointer target, but unchanged native focus and activation."""
+    m=HIT.fullmatch(hit)
+    if not m or int(m[1])!=int(target) or int(m[6])!=int(away) or int(m[7])!=int(away):
+        raise RuntimeError("hover unexpectedly activated target or missed target: "+hit)
+    if int(m[8])<=0 or (int(m[4]),int(m[5]))!=coords or int(target)==int(away):
+        raise RuntimeError("invalid hover geometry/identity: "+hit)
+    return m
+
+def click_preflight(log):
+    """Native receiver—not XSendEvent—must observe exactly one left pair in focus."""
+    edges=re.findall(r"(?m)^NATIVE_BUTTON (\d+) (down|up) (\d+) (\d+)$",log)
+    if edges!=[("1","down","0","1"),("1","up","0","1")]:
+        raise RuntimeError("native click-to-focus preflight lost/duplicated edge: "+str(edges))
+    if len(re.findall(r"(?m)^NATIVE_BUTTON ",log))!=2:
+        raise RuntimeError("malformed extra native edge")

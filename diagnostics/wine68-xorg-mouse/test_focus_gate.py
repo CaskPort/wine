@@ -85,3 +85,22 @@ dex([ok("42")],[desc(w=99)],False)
 dex([ok("42")],["malformed"],False)
 dex([ok("42")],[desc()],False,activation=CompletedProcess([],1,"","failed"))
 print("DIRECT_WINE_X_FOCUS_SELFTEST_PASS 2 positive 5 negative")
+
+
+from focus_gate import hover_away,click_preflight
+hit="NATIVE_HIT 42 190 230 150 150 focus 99 active 99 root-child 777"
+hover_away(hit,42,99,(150,150))
+for bad in (hit.replace("focus 99","focus 42"),hit.replace("active 99","active 42"),
+            hit.replace("NATIVE_HIT 42","NATIVE_HIT 43"),hit.replace("150 150","140 150"),
+            hit.replace("root-child 777","root-child 0"),""):
+    try:hover_away(bad,42,99,(150,150))
+    except RuntimeError:pass
+    else:raise AssertionError("hover accepted: "+bad)
+edges="NATIVE_BUTTON 1 down 0 1\nNATIVE_BUTTON 1 up 0 1\n"
+click_preflight(edges)
+for bad in (edges.replace("down 0","down 1"),edges.replace("up 0 1","up 0 0"),
+            edges.splitlines()[0],edges+edges,edges+"NATIVE_BUTTON malformed\n"):
+    try:click_preflight(bad)
+    except RuntimeError:pass
+    else:raise AssertionError("invalid edges accepted")
+print("CLICK_FOCUS_PREFLIGHT_SELFTEST_PASS 2 positive 11 negative")

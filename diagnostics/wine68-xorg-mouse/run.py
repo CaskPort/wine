@@ -4,7 +4,7 @@ import os,re,sys,time,subprocess,signal,shutil,stat
 from pathlib import Path
 from oracle import verify
 from sink_oracle import verify as verify_sink
-from focus_gate import managed_focus,direct_wine_focus
+from focus_gate import managed_focus,direct_wine_focus,hover_away,click_preflight
 root,exe,work,abi,mode=sys.argv[1:]
 background=mode in ("inputsink","bgdefault")
 activation=os.environ.get("WINE68_ACTIVATION_PROBE")=="1"
@@ -151,11 +151,28 @@ try:
         a_rect=place(aw,650,100); p_rect=place(pw,40,80)
         nonoverlap(a_rect,p_rect)
         with (work/'native-preflight-witness.txt').open('w') as f:
-            for name,w,rect in [('preflight',pw,p_rect),('away',aw,a_rect),('preflight-return',pw,p_rect)]:
+            for name,w,rect in [('preflight',pw,p_rect),('away',aw,a_rect)]+([] if activation else [('preflight-return',pw,p_rect)]):
                 focus(w)
                 x,y,width,height=rect
                 run('xdotool','mousemove','--sync',str(x+width//2),str(y+height//2))
                 f.write(name+' '+native_query(w,rect)+'\n');f.flush()
+            if activation:
+                x,y,width,height=p_rect
+                run('xdotool','mousemove','--sync',str(x+width//2),str(y+height//2))
+                for i in range(2):
+                    time.sleep(.3)
+                    hit=run(str(native),'--hit',pw)
+                    f.write(f'hover-{i} '+hit+'\n');f.flush()
+                    hover_away(hit,pw,aw,(width//2,height//2))
+                click(1)
+                # Do not use a programmatic focus call: only the XTEST click
+                # may activate the target. Two independent postclick witnesses.
+                for i in range(2):
+                    time.sleep(.3)
+                    post=native_query(pw,p_rect)
+                    f.write(f'clicked-{i} '+post+'\n');f.flush()
+                click_preflight((work/'native-preflight.log').read_text(errors='replace'))
+                f.write('NATIVE_CLICK_FOCUS_PREFLIGHT_PASS\n')
             f.write('NATIVE_MANAGED_PREFLIGHT_PASS\n')
         stop(pre)
     else:
@@ -216,13 +233,16 @@ try:
             # Actual click-to-focus, no direct focus API or simulated Win32 message.
             # The native client must still own X focus and EWMH activation before down.
             run('xdotool','mousemove','--window',w,'180','140')
-            phase('ACTIVATE',0)
             activation_log=work/'activation-witness.log'
             def hit(label):
                 r=run(str(native),'--hit',w)
                 assert re.fullmatch(r'NATIVE_HIT \d+ -?\d+ -?\d+ \d+ \d+ focus \d+ active \d+ root-child \d+',r),r
                 with activation_log.open('a') as f:f.write(label+' '+r+'\n')
                 return r.split()
+            first_hit=run(str(native),'--hit',w)
+            with (work/'focus-witness.log').open('a') as f:f.write('WINE_HOVER_BEFORE_PHASE '+first_hit+'\n')
+            hover_away(first_hit,w,aw,(180,140))
+            phase('ACTIVATE',0)
             pre=hit('before-down')
             assert int(pre[1])==int(w) and tuple(map(int,pre[4:6]))==(180,140)
             assert int(pre[7])==int(pre[9])==int(aw),pre

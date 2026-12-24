@@ -33,7 +33,14 @@ if [[ "$d" != 0 ]]; then
   xauth -f "$auth" add "$DISPLAY" . "$cookie"
 fi
 timeout 8s xdpyinfo | grep -E '^[[:space:]]+XTEST$'
-fvwm -f /dev/null > "$lane/fvwm.log" 2>&1 &
+# FVWM defaults to MouseFocus; explicitly preserve focus until a real click.
+if [[ ${WINE68_ACTIVATION_PROBE:-0} == 1 ]]; then
+  printf '%s\n' 'Style * ClickToFocus, ClickToFocusPassesClick' > "$lane/fvwm-activation.conf"
+  config="$lane/fvwm-activation.conf"
+else
+  config=/dev/null
+fi
+fvwm -f "$config" > "$lane/fvwm.log" 2>&1 &
 children+=("$!")
 deadline=$((SECONDS+10))
 until xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -F 'window id #' >/dev/null; do
