@@ -1,0 +1,27 @@
+name: install manifest audit fixtures
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/compare-install.py'
+      - 'scripts/tests/test_compare_install.py'
+      - '.github/workflows/install-manifest-check.yml'
+      - 'docs/verification/install-manifest-audit.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require fixture compressor
+        run: command -v zstd
+      - name: Test manifest and PE export mutations
+        run: python3 scripts/tests/test_compare_install.py
