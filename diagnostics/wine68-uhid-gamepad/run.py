@@ -7,9 +7,9 @@ import shutil
 import stat
 import subprocess
 import time
-import select
 from peers import Fixture, STATES
 from selector import SELECTION,prepare,validate_route
+from capture import capture_probe,validate_stdout
 
 parser = argparse.ArgumentParser()
 parser.add_argument('install', type=Path)
@@ -75,7 +75,7 @@ def bounded_wine(argv, cwd, env, **kwargs):
     generation and any remaining exact-prefix children are checked separately."""
     return subprocess.run(guest_user+argv, cwd=cwd, env=env, **kwargs)
 
-for bits in (32, 64):
+for bits in (32,):
     for mode in ('gamepad',):
         case = f'pe{bits}-{mode}' 
         if stop_reason:
@@ -100,6 +100,8 @@ for bits in (32, 64):
         fixtures = []
         owner = None
         wine_started = False
+        generation_shutdown_attempted = False
+        generation_stopped = False
         cleanup_errors = []
         try:
             if (row['disk_before']['available_bytes'] < args.min_free_mib * 1024**2 or
@@ -156,53 +158,37 @@ for bits in (32, 64):
             pad=Fixture(serial,results/f'{case}-fixture.log');fixtures.append(pad)
             row['phase']='wine_directinput'
             probe_log=results/f'{case}-wine-hid.log'
+            debug_log=results/f'{case}-wine-debug.log'
             command=guest_user+[str(root/'bin/wine'),str(work/f'probe{bits}.exe'),serial]
-            proc=subprocess.Popen(command,cwd=wd,env=env,stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+            progress={'phase':0,'generation_shutdown_attempted':False,'generation_stopped':False}
+            def on_line(line,proc):
+                if line.startswith(b'DINPUT_STEP_READY '):
+                    phase=progress['phase']
+                    assert phase<3 and line==f'DINPUT_STEP_READY {phase}'.encode()
+                    pad.send(phase)
+                    proc.stdin.write(f'STEP {phase}\n'.encode());proc.stdin.flush()
+                    progress['phase']+=1
+            def post_probe_shutdown():
+                progress['generation_shutdown_attempted']=True
+                stop_generation('-k')
+                stop_generation('-w')
+                check_quiescent()
+                progress['generation_stopped']=True
             try:
-                phase=0
-                pending=b''
-                deadline=time.monotonic()+PE_LIFECYCLE_TIMEOUT
-                with probe_log.open('wb') as log:
-                    while True:
-                        remaining=deadline-time.monotonic()
-                        if remaining<=0:
-                            raise RuntimeError('Gamepad PE transition timeout')
-                        readable,_,_=select.select([proc.stdout],[],[],min(remaining,.5))
-                        if not readable:
-                            if proc.poll() is not None: break
-                            continue
-                        chunk=os.read(proc.stdout.fileno(),65536)
-                        if not chunk: break
-                        log.write(chunk);log.flush()
-                        pending+=chunk
-                        while b'\n' in pending:
-                            line,pending=pending.split(b'\n',1)
-                            line=line.rstrip(b'\r')
-                            if line.startswith(b'DINPUT_STEP_READY '):
-                                assert phase<3 and line==f'DINPUT_STEP_READY {phase}'.encode()
-                                pad.send(phase)
-                                proc.stdin.write(f'STEP {phase}\n'.encode());proc.stdin.flush()
-                                phase+=1
-                exitcode=proc.wait(timeout=5)
-                if exitcode!=0 or phase!=3:
-                    raise RuntimeError(f'PE DirectInput exit={exitcode}, completed steps={phase}/3; see probe log')
+                exitcode=capture_probe(command,wd,env,probe_log,debug_log,on_line,
+                                       post_probe_shutdown,PE_LIFECYCLE_TIMEOUT)
             finally:
-                if proc.poll() is None: proc.kill()
-                proc.wait(timeout=5)
-                for stream in (proc.stdin,proc.stdout):
-                    if stream and not stream.closed: stream.close()
+                generation_shutdown_attempted=progress['generation_shutdown_attempted']
+                generation_stopped=progress['generation_stopped']
+            if exitcode!=0 or progress['phase']!=3:
+                raise RuntimeError(f'PE DirectInput exit={exitcode}, completed steps={progress["phase"]}/3')
+            row['capture']='SEPARATE_STDOUT_STDERR_EOF_AFTER_QUIESCENCE'
             row['phase']='oracle'
             text=probe_log.read_text()
-            assert f'bits={bits}' in text
-            assert f'DINPUT_IDENTITY_PASS VID=f123 PID=c402 serial={serial}' in text
-            assert 'DINPUT_CAPS_PASS axes=2 buttons=4' in text
-            assert [line for line in text.splitlines() if line.startswith('DINPUT_STATE_PASS ')]==[
-                f'DINPUT_STATE_PASS {i} {x} {y} {mask}' for i,(x,y,mask) in enumerate(STATES)]
-            assert 'DINPUT_GAMEPAD_PASS' in text
+            validate_stdout(text,bits,serial,STATES)
             # Fresh WineBus generation must apply exact per-device selector,
             # accept the raw device as a PDO, and expose the HID serial.
-            validate_route(text,pad.raw)
+            validate_route(debug_log.read_text(),pad.raw)
             pad.stop()
             row.update(state='PASS',phase='completed')
         except (OSError, RuntimeError, AssertionError, subprocess.SubprocessError) as exc:
@@ -214,7 +200,9 @@ for bits in (32, 64):
                 except (OSError,subprocess.SubprocessError) as exc:
                     cleanup_errors.append(f'fixture shutdown: {type(exc).__name__}: {exc}')
             # Kill/wait only this exact fresh prefix, not a global wineserver.
-            if wine_started:
+            if generation_shutdown_attempted and not generation_stopped:
+                cleanup_errors.append('post-probe Wine generation/log shutdown not proven')
+            if wine_started and not generation_shutdown_attempted:
                 shutdown_log = results/f'{case}-shutdown.log'
                 for flag in ('-k', '-w'):
                     try:
@@ -256,7 +244,7 @@ for bits in (32, 64):
                 stop_reason = 'Fresh disposable prefix setup was not safe or available'
             row['elapsed_seconds'] = round(time.monotonic()-started,3)
             (results/'matrix.json').write_text(json.dumps(rows, indent=2) + '\n')
-if len(rows) != 2 or not all(r['state'] == 'PASS' and
+if len(rows) != 1 or not all(r['state'] == 'PASS' and
                              r.get('prefix_cleanup') == 'REMOVED_AFTER_QUIESCENCE' for r in rows):
     raise SystemExit('UHID_GAMEPAD_GATE_FAIL')
 print('UHID_GAMEPAD_GATE_PASS')

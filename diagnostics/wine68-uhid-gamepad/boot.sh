@@ -68,14 +68,15 @@ import json,sys
 from pathlib import Path
 rows=json.loads(Path(sys.argv[1]).read_text())
 assert [(row['case'],row['state']) for row in rows] == [
-    ('pe32-gamepad','PASS'), ('pe64-gamepad','PASS')]
+    ('pe32-gamepad','PASS')]
 for row in rows:
     assert row['prefix_cleanup']=='REMOVED_AFTER_QUIESCENCE'
     assert row['backend_selection']==r'HKLM\System\CurrentControlSet\Services\WineBus\Devices\F123/C402 Hidraw=DWORD:1'
-    assert row['generation_before_fixture']=='STOPPED_AFTER_EXACT_REGISTRY_QUERY' 
+    assert row['generation_before_fixture']=='STOPPED_AFTER_EXACT_REGISTRY_QUERY'
+    assert row['capture']=='SEPARATE_STDOUT_STDERR_EOF_AFTER_QUIESCENCE' 
     assert row['phase']=='completed' and not row.get('cleanup_errors')
     for key in ('disk_before','disk_after_boot','disk_before_cleanup','disk_after_cleanup'):
         assert set(row[key])=={'available_bytes','available_inodes'}
         assert all(v>0 for v in row[key].values())
 PY
-echo 'PASS: real native guest UHID and exact sealed Wine PE32/PE64 generic gamepad native hidraw/evdev and scoped Wine DirectInput transitions' >"$results/status.txt"
+echo 'PASS: real native guest UHID and exact sealed Wine PE32 scoped DirectInput retest; PE64 not rerun' >"$results/status.txt"

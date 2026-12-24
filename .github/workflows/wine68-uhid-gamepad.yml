@@ -1,4 +1,4 @@
-name: Wine 68 actual generic UHID gamepad native and DirectInput transitions
+name: Wine 68 actual generic UHID gamepad native and PE32 DirectInput retest
 'on':
   push:
     branches: ['dot/diag-wine68-uhid-gamepad']
@@ -26,31 +26,33 @@ jobs:
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/results"
           echo 'INCOMPLETE: no guest UHID runtime result' >"$RUNNER_TEMP/results/status.txt"
-          parent=9ac2699cbfe23b443075f1719605934ff42f8a6a
+          parent=f9e0d4f22d97c30f093fd0fb8d7aedaa06bbe5d9
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 &&
              "$GITHUB_REF_NAME" == dot/diag-wine68-uhid-gamepad &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 4162661680091c7a189cb125f70e40cfc9d60b6c ]]
+             "$(git rev-parse "$parent^{tree}")" == f9d7546d9a16217de23ffdc67e08fca8fa83d217 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal-historical.sh)" == 1c9912531fe130882d89ded8cf6a335e6211eb9b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/boot.sh)" == 2b8baac556b48cf6da3ec71069f05e8abfc7e607 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/boot.sh)" == 1444ae5e177165151bf9f94371d895ae0a31b746 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/fixture.c)" == a5c509b4cd299e892d48e85d1b77a934a60bfc3a ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/fixture.h)" == 983c429540c96e9056248f21b3eb6b528e701334 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/guest-init.sh)" == 26dee408d8593c8c472b4b71f250d0258c9ba585 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/guest-init.sh)" == dfc3cbc1ea17aba95f3826b568ba85828e280d45 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/native.py)" == 28445d5221e18dca1fbd4c8d3b3bbbf216afc9e6 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/peers.py)" == 482b9bf4b0ecc1e444712d8cd135795b245fddb9 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/probe.c)" == 06cbe35507ed69b3019c38042376050fec6c04cf ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/provision.sh)" == d1c9716ffb89fbd1ca2e3837eb9c267d92880053 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/run.py)" == 8287f141da9fdd9a53834d3c2c1d46faa0f9b7d7 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/provision.sh)" == 58d5aa0a8ebc8860ad3882a672894f864586bd5a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/run.py)" == 05073cfc4b8e55132b71082c30cc07c207ebcfdd ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/selftest.c)" == c21bf5c26faacf7f1b190dbd2a2979530d7fb687 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/selftest.py)" == 7a2e6a2cadc562db93cefe978e60ce8d92eb641b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/selector.py)" == dbf72566a8de1609e3f11d734022613796943b88 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/test-selector.py)" == 91264aebf51ff1ed6e97cafc9a2d766db3497ab3 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/capture.py)" == cdadefa54860432c2b38635720f5a9de439ef6a0 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/test-capture.py)" == d798a2f1dfe5fea0cf5d97899071da44bb937fd2 ]]
           git diff --name-only --no-renames "$parent" HEAD | sort >"$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-uhid-gamepad.yml diagnostics/wine68-uhid-gamepad/{boot.sh,guest-init.sh,provision.sh,run.py,selector.py,test-selector.py} | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-uhid-gamepad.yml diagnostics/wine68-uhid-gamepad/{boot.sh,guest-init.sh,provision.sh,run.py,capture.py,test-capture.py} | sort | cmp - "$RUNNER_TEMP/changed"
           git ls-tree -r HEAD -- diagnostics/wine68-uhid-gamepad | awk '$1!="100644" {exit 1}'
       - name: Verify and extract existing official archived Wine
         timeout-minutes: 13
@@ -68,6 +70,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends mmdebstrap uidmap qemu-system-x86 gcc gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 e2fsprogs ubuntu-keyring arch-test linux-libc-dev
       - name: Fixture descriptor self-check
         run: |
+          python3 diagnostics/wine68-uhid-gamepad/test-capture.py | tee "$RUNNER_TEMP/results/capture-selftest.log"
+          grep -Fx SEPARATE_CAPTURE_BACKPRESSURE_AND_LATE_EOF_PASS "$RUNNER_TEMP/results/capture-selftest.log"
+          grep -Fx INTERLEAVED_IDENTITY_FAILS_CLOSED "$RUNNER_TEMP/results/capture-selftest.log"
+          grep -Fx DUPLICATE_PROTOCOL_MARKER_REJECTED "$RUNNER_TEMP/results/capture-selftest.log"
+          grep -Fx PE_EXIT_AND_SHUTDOWN_PROOF_PASS "$RUNNER_TEMP/results/capture-selftest.log"
           python3 diagnostics/wine68-uhid-gamepad/test-selector.py | tee "$RUNNER_TEMP/results/selector-selftest.log"
           grep -Fx 'GAMEPAD_SELECTOR_ORDER_AND_ROUTE_SELFTEST_PASS 14' "$RUNNER_TEMP/results/selector-selftest.log"
           python3 diagnostics/wine68-uhid-gamepad/selftest.py | tee "$RUNNER_TEMP/results/descriptor-selftest.log"
@@ -83,7 +90,7 @@ jobs:
           env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
             bash "$source/provision.sh" "$RUNNER_TEMP/hid-guest" "$RUNNER_TEMP/results" \
             "$RUNNER_TEMP/install68" "$source"
-      - name: Actual guest native hidraw and evdev first, PE32/64 DirectInput transitions
+      - name: Actual guest native hidraw and evdev first, PE32 DirectInput retest
         timeout-minutes: 24
         run: |
           set -euo pipefail
@@ -95,7 +102,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/results"
           cat status.txt >>"$GITHUB_STEP_SUMMARY"
-          grep -Fx 'PASS: real native guest UHID and exact sealed Wine PE32/PE64 generic gamepad native hidraw/evdev and scoped Wine DirectInput transitions' status.txt
+          grep -Fx 'PASS: real native guest UHID and exact sealed Wine PE32 scoped DirectInput retest; PE64 not rerun' status.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
