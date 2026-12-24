@@ -5,6 +5,8 @@ from pathlib import Path,PurePosixPath
 BASE='a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b'
 PATCH='f580faf99b3bdace37973d0579c450634b70d040969dfcfdc9db8c30ab2a0e07'
 LOADER='a1a7a16530ef3eb956b0dc1b847dcc82ec6657a2'
+DEBUG_PATCH='30c27af07678f9590458385ceadc09648c9f571a888045654374d3bf8a3c7283'
+SIGNAL='7d75d5ee53bccd628cb1237310439f2d204b7b5f'
 def req(ok,msg):
     if not ok:raise ValueError(msg)
 def sha(p):
@@ -15,7 +17,7 @@ def meta(root):
                 tree=git(root,'rev-parse','HEAD^{tree}'),patch_tree=git(root,'rev-parse','HEAD:patches'),
                 run=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],
                 repository=os.environ['GITHUB_REPOSITORY'],runner='ubuntu-24.04 native i386',
-                patch_sha256=PATCH,loader_blob=LOADER)
+                patch_sha256=PATCH,loader_blob=LOADER,debug_patch_sha256=DEBUG_PATCH,signal_i386_blob=SIGNAL)
 def safe_name(name):
     p=PurePosixPath(name)
     req(bool(p.parts) and name==str(p) and not p.is_absolute() and '..' not in p.parts and
@@ -34,6 +36,8 @@ def create(work,root):
         req(p.is_file() and p.resolve(strict=True).is_relative_to(stage),p)
     req(sha(root/'patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch')==PATCH,'patch')
     req(git(root,'hash-object','dlls/ntdll/unix/loader.c')==LOADER,'loader')
+    req(sha(root/'patches/valve-kernel/0004-ntdll-use-explicit-i386-debug-register-thread-data.patch')==DEBUG_PATCH,'debug patch')
+    req(git(root,'hash-object','dlls/ntdll/unix/signal_i386.c')==SIGNAL,'native signal source')
     manifest=meta(root);manifest['entries']={}
     bundle=work/'bundle';bundle.mkdir()
     archive=bundle/'native-i386.tar.gz'

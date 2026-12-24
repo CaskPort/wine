@@ -3,10 +3,12 @@ set -euo pipefail
 export LC_ALL=C
 root=$PWD
 patch=patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch
+debug_patch=patches/valve-kernel/0004-ntdll-use-explicit-i386-debug-register-thread-data.patch
+signal=dlls/ntdll/unix/signal_i386.c
 work="$RUNNER_TEMP/teb68-native"
 [[ ! -e "$work" ]]; mkdir -m 700 "$work" "$work/evidence"
 [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
-   "$GITHUB_REF_NAME" == dot/diag-wine68-native-i386 && "$GITHUB_EVENT_NAME" == push &&
+   "$GITHUB_REF_NAME" == dot/diag-wine68-native-i386-v2 && "$GITHUB_EVENT_NAME" == push &&
    "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_RUN_ATTEMPT" == 1 ]]
 elf32() {
     readelf -h "$1" > "$work/evidence/elf-$(basename "$1").txt"
@@ -18,7 +20,10 @@ elf32 "$work/plain"; "$work/plain"
 echo NATIVE_ELF32_EXECUTION_PASS
 bash scripts/apply-patches.sh --check > "$work/evidence/patch-check.log" 2>&1
 bash scripts/apply-patches.sh --all > "$work/evidence/patch-apply.log" 2>&1
+grep -F '106 patchsets, 659 files' "$work/evidence/patch-apply.log"
 python3 diagnostics/wine68-native-i386/test_source.py "$root" | tee "$work/evidence/source-unit.txt"
+python3 diagnostics/wine68-native-i386/test-debug-registers.py "$root" | tee "$work/evidence/debug-source-unit.txt"
+[[ "$(git hash-object "$signal")" == 7d75d5ee53bccd628cb1237310439f2d204b7b5f ]]
 candidate=$(git hash-object dlls/ntdll/unix/loader.c)
 [[ "$candidate" == a1a7a16530ef3eb956b0dc1b847dcc82ec6657a2 ]]
 # Same native configure, single tree, only patch reversed for baseline link.
@@ -26,6 +31,23 @@ git apply -R "$patch"
 [[ "$(git hash-object dlls/ntdll/unix/loader.c)" == fbc34d2e3c49cb42a33b6ef8d4905aa709c945aa ]]
 ./tools/make_requests
 ./configure --prefix=/usr CC=gcc CXX=g++ i386_CC=i686-w64-mingw32-gcc >"$work/configure.log" 2>&1 || { tail -80 "$work/configure.log"; exit 1; }
+# Real same-source native signal object negative and positive before the
+# independent TEB linkage A/B. Do not weaken the old TEB failure oracle.
+git apply -R "$debug_patch"
+[[ "$(git hash-object "$signal")" == 70a3bccef442d3e59eb270aafea2ce3e516a0f85 ]]
+rc=0
+make -j"$(nproc)" dlls/ntdll/unix/signal_i386.o >"$work/debug-old.log" 2>&1 || rc=$?
+cp "$work/debug-old.log" "$work/evidence/debug-old.log"
+[[ "$rc" == 2 ]]
+[[ "$(grep -Ec 'error: too few arguments to function .x86_thread_data.' "$work/debug-old.log")" == 19 ]]
+if grep -E ':[0-9]+:[0-9]+: (fatal )?error:' "$work/debug-old.log" | grep -Ev 'error: too few arguments to function .x86_thread_data.' >/dev/null; then exit 1; fi
+git apply "$debug_patch"
+[[ "$(git hash-object "$signal")" == 7d75d5ee53bccd628cb1237310439f2d204b7b5f ]]
+rm -f -- dlls/ntdll/unix/signal_i386.o
+make -j"$(nproc)" dlls/ntdll/unix/signal_i386.o >"$work/debug-fixed.log" 2>&1 || { tail -80 "$work/debug-fixed.log"; exit 1; }
+cp "$work/debug-fixed.log" "$work/evidence/debug-fixed.log"
+elf32 dlls/ntdll/unix/signal_i386.o
+echo NATIVE_I386_SIGNAL_OBJECT_RED_GREEN_PASS | tee "$work/evidence/debug-object-status.txt"
 so=dlls/ntdll/ntdll.so
 rc=0
 make -j"$(nproc)" "$so" >"$work/baseline.log" 2>&1 || rc=$?

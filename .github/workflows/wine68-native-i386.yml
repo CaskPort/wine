@@ -1,12 +1,12 @@
 name: Wine 68 native i386 TEB linkage and sealed cold boot
 on:
   push:
-    branches: [dot/diag-wine68-native-i386]
+    branches: [dot/diag-wine68-native-i386-v2]
     paths: [.github/workflows/wine68-native-i386.yml]
 permissions:
   contents: read
 concurrency:
-  group: wine68-native-i386
+  group: wine68-native-i386-v2
   cancel-in-progress: false
 jobs:
   native-i386:
@@ -21,23 +21,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          parent=a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b
+          parent=831909a834de06937f9d182f9b89da788b261846
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
-             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-native-i386 &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-native-i386-v2 &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == fb87cbc7f0ff8e50307f08c0f3b945d407866797 &&
+             "$(git rev-parse "$parent^{tree}")" == d9db11d2126bafbb9f791dc3d486a98bf593a70c &&
              "$(git rev-parse HEAD:patches/series.conf)" == ef23c1d7996cc2fe9cbbc2e966bab671c475cf77 &&
-             "$(git rev-parse HEAD:patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch)" == eea930a9a94f5b7b0324d101034478a562da11c3 ]]
+             "$(git rev-parse HEAD:patches)" == 9bfadba8c5ce3e13c5858e7c0f77b5f89206ccbb &&
+             "$(git rev-parse HEAD:patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch)" == eea930a9a94f5b7b0324d101034478a562da11c3 &&
+             "$(git rev-parse HEAD:patches/valve-kernel/0004-ntdll-use-explicit-i386-debug-register-thread-data.patch)" == 348d0e6281e157c375cd2a65c69c8a6c36538599 ]]
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/teb-scope"
-          printf 'A\t%s\n' .github/workflows/wine68-native-i386.yml patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch diagnostics/wine68-native-i386/{archive.py,build.sh,probe.c,runtime.py,test_archive.py,test_source.py} | sort | cmp - "$RUNNER_TEMP/teb-scope"
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-native-i386/archive.py)" == 8a13ed6ce6fd7a6c51734377ed4569caa75331ce &&
-             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/build.sh)" == ebdf5b1614df812757893dc3f88c4fbea316175f &&
+          { printf 'A\t%s\n' patches/valve-kernel/0004-ntdll-use-explicit-i386-debug-register-thread-data.patch diagnostics/wine68-native-i386/test-debug-registers.py;
+            printf 'M\t%s\n' .github/workflows/wine68-native-i386.yml diagnostics/wine68-native-i386/{archive.py,build.sh,test_archive.py}; } | sort | cmp - "$RUNNER_TEMP/teb-scope"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-native-i386/archive.py)" == 2eeaff7849ac9437060eb9c72a3ec8dde06a5fbd &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/build.sh)" == 16686e569df422ae45dfef1972a588c79ee587e4 &&
              "$(git rev-parse HEAD:diagnostics/wine68-native-i386/probe.c)" == d8615baeae8bbf2674e50c3a3ac77c9fcf582500 &&
              "$(git rev-parse HEAD:diagnostics/wine68-native-i386/runtime.py)" == 02e2dc4f141bceec7ad4fa31cb091dd6bfbe5193 &&
-             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test_archive.py)" == 25bd475b1630296723e6758cd6b9ba95746f8469 &&
-             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test_source.py)" == 0fd7aae62fc3a1eecc237d096455160588fe320d ]]
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test_archive.py)" == 0a35c2b7d8771e8d7b584bcda32fd7b12a1dbc85 &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test_source.py)" == 0fd7aae62fc3a1eecc237d096455160588fe320d &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test-debug-registers.py)" == 250450c1bbc962bf250577019e3e56a418d3c680 ]]
           bash scripts/apply-patches.sh --check
           PYTHONDONTWRITEBYTECODE=1 python3 diagnostics/wine68-native-i386/test_archive.py
       - name: Same multilib packages as pinned build plus virtual X
