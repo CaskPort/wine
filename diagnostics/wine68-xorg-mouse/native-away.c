@@ -66,14 +66,14 @@ static int describe(Display *d,Window w)
     return 1;
 }
 
-static int pointer_witness(Display *d,Window w,int *rx,int *ry,int *wx,int *wy,Window *frame)
+static int pointer_witness(Display *d,Window w,int *rx,int *ry,int *wx,int *wy,Window *frame,int require_focus)
 {
     Window root=DefaultRootWindow(d), root_return, child, focus, current;
     int revert, dummyx,dummyy,width,height,found=0;
     unsigned mask;
     if (!geometry(d,w,&dummyx,&dummyy,&width,&height)) return 0;
     XGetInputFocus(d,&focus,&revert);
-    if (focus!=w || active_window(d)!=w) return 0;
+    if (require_focus && (focus!=w || active_window(d)!=w)) return 0;
     if (!XQueryPointer(d,root,&root_return,&child,rx,ry,&dummyx,&dummyy,&mask) ||
         root_return!=root || child==None) return 0;
     *frame=child;
@@ -105,9 +105,15 @@ int main(int argc,char **argv)
         } else if(!strcmp(argv[1],"--describe")) {
             if(!describe(d,w))return 9;
         } else if(!strcmp(argv[1],"--query")) {
-            if(!pointer_witness(d,w,&rx,&ry,&wx,&wy,&frame))return 6;
+            if(!pointer_witness(d,w,&rx,&ry,&wx,&wy,&frame,1))return 6;
             printf("NATIVE_QUERY_OK %lu %d %d %d %d focus %lu active %lu root-child %lu\n",
                    id,rx,ry,wx,wy,id,id,(unsigned long)frame);
+        } else if(!strcmp(argv[1],"--hit")) {
+            Window focus;int revert;
+            if(!pointer_witness(d,w,&rx,&ry,&wx,&wy,&frame,0))return 10;
+            XGetInputFocus(d,&focus,&revert);
+            printf("NATIVE_HIT %lu %d %d %d %d focus %lu active %lu root-child %lu\n",
+                   id,rx,ry,wx,wy,(unsigned long)focus,(unsigned long)active_window(d),(unsigned long)frame);
         } else return 7;
         XCloseDisplay(d); return 0;
     }
@@ -129,7 +135,7 @@ int main(int argc,char **argv)
         else if(e.type==FocusOut)puts("NATIVE_FOCUS 0");
         else if(e.type==ButtonPress||e.type==ButtonRelease) {
             int rx,ry,wx,wy; Window frame;
-            int ok=pointer_witness(d,w,&rx,&ry,&wx,&wy,&frame);
+            int ok=pointer_witness(d,w,&rx,&ry,&wx,&wy,&frame,1);
             printf("NATIVE_BUTTON %u %s %d %d\n",e.xbutton.button,
                    e.type==ButtonPress?"down":"up",e.xbutton.send_event,
                    ok && e.xbutton.window==w);

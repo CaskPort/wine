@@ -7,6 +7,8 @@ from sink_oracle import verify as verify_sink
 from focus_gate import managed_focus,direct_wine_focus
 root,exe,work,abi,mode=sys.argv[1:]
 background=mode in ("inputsink","bgdefault")
+activation=os.environ.get("WINE68_ACTIVATION_PROBE")=="1"
+assert not activation or background
 root,exe,work=map(lambda p:Path(p).resolve(),(root,exe,work))
 assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
 work.mkdir(parents=True,exist_ok=False)
@@ -210,6 +212,30 @@ try:
         query('AWAY_END')
         # Timer witness still sees Wine unfocused before we restore focus.
         phase('AWAY_END',0)
+        if activation:
+            # Actual click-to-focus, no direct focus API or simulated Win32 message.
+            # The native client must still own X focus and EWMH activation before down.
+            run('xdotool','mousemove','--window',w,'180','140')
+            phase('ACTIVATE',0)
+            activation_log=work/'activation-witness.log'
+            def hit(label):
+                r=run(str(native),'--hit',w)
+                assert re.fullmatch(r'NATIVE_HIT \d+ -?\d+ -?\d+ \d+ \d+ focus \d+ active \d+ root-child \d+',r),r
+                with activation_log.open('a') as f:f.write(label+' '+r+'\n')
+                return r.split()
+            pre=hit('before-down')
+            assert int(pre[1])==int(w) and tuple(map(int,pre[4:6]))==(180,140)
+            assert int(pre[7])==int(pre[9])==int(aw),pre
+            run('xdotool','mousedown','1')
+            try:
+                time.sleep(.2);hit('after-down')
+            finally:
+                run('xdotool','mouseup','1')
+            time.sleep(.5);hit('after-up')
+            phase('ACTIVATE_END',1)
+            desc=run(str(native),'--describe',w)
+            assert desc.endswith(' within 1'),desc
+            with activation_log.open('a') as f:f.write('after-focus '+desc+'\n')
         wine_focus(w)
         run('xdotool','mousemove','--window',w,'180','140')
         phase('BACK',1);click(1)
@@ -243,7 +269,8 @@ try:
     if background:
         verify_sink(body(),(work/'xi2.log').read_text(errors='replace'),
                     (work/'away.log').read_text(errors='replace'),
-                    (work/'pointer-witness.log').read_text(errors='replace'),int(abi),mode,xtest_id)
+                    (work/'pointer-witness.log').read_text(errors='replace'),int(abi),mode,xtest_id,
+                    (work/'activation-witness.log').read_text(errors='replace') if activation else None, activation_reference=activation)
         labels=()
     else:
         labels=verify(body(),(work/'xi2.log').read_text(errors='replace'),trace,int(abi),mode,xtest_id)

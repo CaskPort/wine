@@ -1,0 +1,145 @@
+name: Wine 68 archived Xorg activation reference
+on:
+  push:
+    branches: [dot/diag-wine68-x11-activation-reference]
+    paths: [.github/workflows/wine68-x11-activation-reference.yml]
+permissions:
+  pull-requests: read
+  contents: read
+  actions: read
+concurrency:
+  group: wine68-x11-activation-reference
+  cancel-in-progress: false
+jobs:
+  input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require exact archive seal and diagnostic scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-x11-activation-reference &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == 66a68ee0f64460617634e3a0489099c861cb1e3b &&
+             "$(git rev-parse HEAD^1^{tree})" == 82bf9b196be9a23276c6c8184390b20e2bf22700 &&
+             "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal-historical.sh)" == 1c9912531fe130882d89ded8cf6a335e6211eb9b ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-consumer.c)" == 3213256900e0ac0cb5cdc6fb11fcc3f58bde8fc2 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/oracle.py)" == 8ef1d1056f13e4a5a19d1e0fead83e5102e09552 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_oracle.py)" == df2e8c643affa1c687051a86fb1cf05e8f2950ea ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == 7fd716ba65f2608511604b3700a44f0ac770a7c5 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/lane.sh)" == 802a1a4af857b0c253ccc2d2046a31c9c1731c51 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == ea55b3b39c2f501e5cd38b5d7ce10d8d8fd98297 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/sink_oracle.py)" == df7187747b140c1c5722801c983d526338c6c146 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_sink_oracle.py)" == b6bbc0f565d68c7dbf2fa4bdc9e0d66a085b37f9 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/focus_gate.py)" == 921127306d3e48f29e943376635666f9eaa41ff4 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_focus_gate.py)" == a3df44e359de89f06c5f5e5b943104b0fc6f8a6a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_activation.py)" == 4c5a2ca63c98a435d24867005b668eb088464c46 ]]
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-x11-activation-reference.yml diagnostics/wine68-xorg-mouse/{run.py,native-away.c,sink_oracle.py,test_activation.py} | sort | cmp - "$RUNNER_TEMP/changed"
+      - name: Install isolated Xorg and observer dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            xserver-xorg-core xserver-xorg-video-dummy fvwm libx11-dev xauth x11-utils x11-xserver-utils xdotool xinput zstd jq \
+            libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 \
+            libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0
+      - name: Compile only harmless PE observers and test independent gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/results"
+          cd diagnostics/wine68-xorg-mouse
+          PYTHONDONTWRITEBYTECODE=1 python3 test_oracle.py | tee "$RUNNER_TEMP/results/selftest.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test_focus_gate.py | tee "$RUNNER_TEMP/results/selftest-focus.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test_sink_oracle.py | tee "$RUNNER_TEMP/results/selftest-sink.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test_activation.py | tee "$RUNNER_TEMP/results/selftest-activation.txt"
+          grep -Fx REFERENCE_ONLY_KNOWN_AWAY_RED_PASS "$RUNNER_TEMP/results/selftest-activation.txt"
+          gcc -std=c11 -Wall -Wextra -Werror native-away.c -o "$RUNNER_TEMP/native-away" -lX11
+          sha256sum "$RUNNER_TEMP/native-away" > "$RUNNER_TEMP/results/native-away-sha256.txt"
+          for abi in 32 64; do
+            cc=i686-w64-mingw32-gcc; [[ "$abi" == 32 ]] || cc=x86_64-w64-mingw32-gcc
+            "$cc" -std=c11 -Wall -Wextra -Werror -static raw-consumer.c -o "$RUNNER_TEMP/observer-$abi.exe" -luser32
+            file "$RUNNER_TEMP/observer-$abi.exe" | tee -a "$RUNNER_TEMP/results/pe.txt"
+          done
+          grep -Eq 'observer-32.exe:.*PE32 executable' "$RUNNER_TEMP/results/pe.txt"
+          grep -Eq 'observer-64.exe:.*PE32\+ executable' "$RUNNER_TEMP/results/pe.txt"
+          sha256sum "$RUNNER_TEMP"/observer-*.exe > "$RUNNER_TEMP/results/observer-sha256.txt"
+      - name: Seal exact successful official archive, not a new build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash diagnostics/wine68-format-batch/seal-historical.sh --self-test | grep -Fx "HISTORICAL_SEAL_METADATA_SELFTEST_PASS 48 controls"
+          bash diagnostics/wine68-format-batch/seal-historical.sh
+          grep -Fx HISTORICAL_ARCHIVE_SEAL_PASS "$RUNNER_TEMP/results/seal-status.txt"
+      - name: Four native XTEST activation-transition reference trials
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd diagnostics/wine68-xorg-mouse
+          out="$RUNNER_TEMP/results"
+          root="$RUNNER_TEMP/install68"
+          [[ "$(cat "$out/inner.sha256")" == ae68aec21dbb250d9342203fa31dce4a6e2e6339d96977d21e5ef5b5b30dd026 ]]
+          failed=0
+          for abi in 32 64; do
+            for mode in inputsink bgdefault; do
+              lane="$RUNNER_TEMP/xorg-$abi-$mode"
+              set +e
+              env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" WINE68_ACTIVATION_PROBE=1 \
+                timeout --kill-after=12s 350s bash lane.sh "$root" "$RUNNER_TEMP/observer-$abi.exe" "$lane" "$abi" "$mode" >"$out/$abi-$mode-result.txt" 2>&1
+              rc=$?
+              set -e
+              mkdir "$out/$abi-$mode"
+              for f in Xorg.log Xorg.console.log fvwm.log; do
+                [[ ! -f "$lane/$f" ]] || cp "$lane/$f" "$out/$abi-$mode/"
+              done
+              # Explicit synthetic diagnostics only, no auth cookie/prefix/home.
+              for f in app.log driver.log xi2.log bootstrap.log cleanup.log away.log native-preflight.log native-preflight-witness.txt focus-witness.log pointer-witness.log activation-witness.log xdpyinfo.txt xinput-list.txt xtest-id.txt exit.txt; do
+                [[ ! -f "$lane/probe/$f" ]] || cp "$lane/probe/$f" "$out/$abi-$mode/"
+              done
+              printf '%s %s %s\n' "$abi" "$mode" "$rc" | tee -a "$out/verdicts.txt"
+              if [[ "$rc" != 0 ]] || ! grep -Fxq FRESH_PREFIX_REMOVED_AFTER_WAIT "$out/$abi-$mode/cleanup.log"; then
+                failed=$((failed+1))
+                continue
+              fi
+              case "$mode" in
+                inputsink|bgdefault)
+                  if ! grep -Fxq NATIVE_MANAGED_PREFLIGHT_PASS "$out/$abi-$mode/native-preflight-witness.txt" ||
+                     [[ "$(grep -c '^MANAGED_FOCUS_STABLE ' "$out/$abi-$mode/focus-witness.log" || true)" != 4 ]] ||
+                     [[ "$(grep -c '^WINE_DIRECT_X_FOCUS_STABLE ' "$out/$abi-$mode/focus-witness.log" || true)" != 2 ]] ||
+                     ! grep -Fxq "FOREGROUND_CONTROL_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
+                     ! grep -Fxq "NATIVE_BACKGROUND_CLICK_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
+                     ! grep -Fq "ACTIVATION_EXACT_ONCE_PASS $abi $mode " "$out/$abi-$mode-result.txt" ||
+                     ! grep -Fxq "ARCHIVED_BACKGROUND_REFERENCE_WITNESSED $abi $mode" "$out/$abi-$mode-result.txt"; then
+                    failed=$((failed+1))
+                  fi
+                  ;;
+                default|nolegacy)
+                  if ! grep -Fxq "X11_FUNCTIONAL_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
+                     ! grep -Fxq "CORE_PATH_EXACT $abi $mode" "$out/$abi-$mode-result.txt" ||
+                     ! grep -Fxq "XI2_RAW_HANDLER_NOT_DISPATCHED $abi $mode" "$out/$abi-$mode-result.txt"; then
+                    failed=$((failed+1))
+                  fi
+                  ;;
+              esac
+            done
+          done
+          [[ "$failed" == 0 ]]
+      - name: Upload bounded synthetic Xorg input evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-x11-activation-reference-evidence
+          path: ${{ runner.temp }}/results
+          if-no-files-found: warn
+          retention-days: 3
