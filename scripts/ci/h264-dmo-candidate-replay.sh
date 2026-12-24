@@ -10,10 +10,11 @@ probes=$(realpath "$4")
    "$GITHUB_REPOSITORY_ID" == 1389904798 && "$GITHUB_EVENT_NAME" == push &&
    "$GITHUB_REF" == refs/heads/dot/diag-wine68-h264-dmo && "$GITHUB_RUN_ATTEMPT" == 1 &&
    "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-   "$(git rev-parse HEAD^)" == 4656c10125e51322945ac11eee74bf42f91806e8 &&
+   "$(git rev-parse HEAD^)" == 06d903cb5935890f35198068c3a34dff383fb543 &&
    "$(git -C "$probes" rev-parse HEAD)" == cc18010e138eb2e3c7fe24bf094fd204db257ff3 ]]
 [[ -z "$(git -C "$probes" status --porcelain)" ]]
 probe_dir="$probes/diagnostics/wine68-format-batch"
+variant_source="$(git rev-parse --show-toplevel)/scripts/ci/h264-variant-replay.py"
 work=$(mktemp -d "$RUNNER_TEMP/h264-dmo-replay.XXXXXX")
 evidence="$RUNNER_TEMP/h264-dmo-product-evidence"
 mkdir -m 700 "$evidence"
@@ -100,13 +101,16 @@ p=Path("trace.py"); s=p.read_text()
 a='assert all(r["ids"]==list(range(10)) for r in rows if r["api"]=="DS"), "DS reproduction changed"'
 b='assert all(r["status"]=="PASS" for r in rows if r["api"]=="DS"), "DS H264 MKV still loses frames"'
 assert s.count(a)==1 and s.count('sys.exit(1)')==1
-s=s.replace(a,b).replace('sys.exit(1)','return').replace('H264_MKV_REPRODUCED_WITH_TRACE','H264_MKV_FIXED_WITH_TRACE')
+s=s.replace(a,b).replace('sys.exit(1)','return').replace('H264_MKV_REPRODUCED_WITH_TRACE','H264_MKV_IDS_PRESENT_WITH_TRACE')
 s=s.replace('H264/MKV DirectShow loss reproduced (both tails, PE32 and PE64), MF 4/4 control passed. Raw graph/decoder traces retained. Product gate remains failed.',
-            'H264/MKV DS and MF 8/8 passed on the candidate. Raw graph/decoder traces retained.')
+            'H264/MKV DS and MF 8/8 returned expected frame IDs; strict time/EOF gate runs separately. Raw graph/decoder traces retained.')
 p.write_text(s)
 PY_TRACE
             python3 trace.py --instrument || exit
             bash compile.sh || exit
+        elif [[ "$entry" == variant.py ]]; then
+            cp "$variant_source" variant.py || exit
+            cp "$evidence/trace/fixture-tail0-copy1.mkv" source.mkv || exit
         fi
         sed "s/python3 -u batch.py/python3 -u $entry/" run.sh > run-lane.sh || exit
         env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$PWD" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
@@ -120,6 +124,7 @@ bad=0
 run_lane baseline batch.py || bad=1
 run_lane extra extra.py || bad=1
 run_lane trace trace.py || bad=1
+run_lane variant variant.py || bad=1
 
 # Beyond the pinned original/extra oracles, prove the targeted fix actually drained the DMO
 # (not an alternate decoder or a coincidental different frame path).
@@ -131,7 +136,7 @@ base=json.loads((out/"baseline/matrix.json").read_text())
 extra=json.loads((out/"extra/extra-matrix.json").read_text())
 rows=json.loads((out/"trace/trace-matrix.json").read_text())
 assert len(base)==24 and all(r["status"]=="PASS" and r["backend"]=="winedmo transform" for r in base)
-assert len(extra)==48 and not any(r["status"] not in {"PASS","UNSUPPORTED","UNATTRIBUTED"} for r in extra)
+assert len(extra)==48
 # Previous independently verified supported lanes must not regress into skips.
 prior_pass={("mpeg4","avi","DS"),("wmv2","asf","DS"),("wmv2","asf","MF"),("h264","mkv","MF")}
 expected={(c,e,a,b,t) for c,e,a in prior_pass for b in (32,64) for t in (0,1)}
@@ -145,11 +150,31 @@ keys={(a,b,t) for a in ("DS","MF") for b in (32,64) for t in (0,1)}
 assert len(h264)==len(rows)==8
 assert {(r["api"],r["bits"],r["tail"]) for r in h264}==keys
 assert {(r["api"],r["bits"],r["tail"]) for r in rows}==keys
-assert all(r["status"]=="PASS" and r["backend"]=="winedmo transform" for r in h264)
 assert all(r["status"]=="PASS" and r["rc"]==0 and r["ids"]==r["expected"] for r in rows)
+def strict_times(output, api, source_pts, expected_ids):
+    # Raw stdout, independently of the trace observer's earlier ID-only verdict.
+    text=output.replace("\r","")
+    assert len(source_pts)==12 and source_pts==list(range(0,4800000,400000))
+    assert len(expected_ids)==12 and expected_ids in (list(range(12)),list(range(11))+[63])
+    if api=="DS":
+        pattern=r"^QUARTZ_FRAME index=(\d+) id=(\d+) pts=(-?\d+) end=(-?\d+)$"
+        actual=[tuple(map(int,t)) for t in re.findall(pattern,text,re.M)]
+        expected=[(i,b,p,p+400000) for i,(b,p) in enumerate(zip(expected_ids,source_pts))]
+        assert actual==expected,("DS raw timestamp/frame interval mismatch",actual,expected)
+        matches=re.findall(r"^QUARTZ_OBS event=(\d+) video=(\d+) vad=(\d+) vspan=(\d+) badv=(\d+) ",text,re.M)
+        assert matches==[("1","12","11","4400000","0")],("DS EOF/ordering witness",matches)
+    else:
+        pattern=r"^FRAME (\d+) (\d+) (-?\d+)$"
+        actual=[tuple(map(int,t)) for t in re.findall(pattern,text,re.M)]
+        expected=[(i,b,p) for i,(b,p) in enumerate(zip(expected_ids,source_pts))]
+        assert actual==expected,("MF raw timestamp/frame mismatch",actual,expected)
+        assert re.findall(r"^EOS (\d+)$",text,re.M)==["12"]
+    return [t[2] for t in actual]
 witness=[]
 for r in rows:
     name=f"{r['api'].lower()}{r['bits']}-tail{r['tail']}"
+    source_pts=r["fixture"]["source_pts"]
+    pts=strict_times((out/"trace"/(name+".stdout")).read_text(),r["api"],source_pts,r["expected"])
     raw=(out/"trace"/(name+".trace")).read_bytes()
     assert hashlib.sha256(raw).hexdigest()==r["trace_sha256"]
     lines=raw.decode(errors="replace").splitlines()
@@ -157,7 +182,27 @@ for r in rows:
     identities=[m[1] for m in matched if m]
     assert len(identities)==1,(name,"transform identity")
     identity=re.escape(identities[0])
+    # Independently derived packet order and presentation times. In particular
+    # require true nonmonotonic PTS at the input, not a guessed output clock.
+    packet_proof=json.loads((out/"trace"/f"fixture-tail{r['tail']}.json").read_text())
+    assert packet_proof["status"]=="SEMANTIC_PROVENANCE_PASS"
+    copies=packet_proof["copies"]
+    assert len(copies)==2 and copies[0]["packets"]==copies[1]["packets"]
+    assert copies[1]["fixture"]==r["fixture"]
+    assert copies[1]["stream"]["time_base"]=="1/1000"
+    expected_pts=[p["pts"]*10000 for p in copies[1]["packets"]]
+    expected_dts=[p["dts"]*10000 if "dts" in p else -9223372036854775808 for p in copies[1]["packets"]]
+    assert len(expected_pts)==12 and any(a>b for a,b in zip(expected_pts,expected_pts[1:]))
+    pair_re=r":trace:quartz:winedmo_transform_push_input transform "+identity+r" data \S+ size \d+ pts (-?\d+) dts (-?\d+)$"
+    pairs=[tuple(map(int,m.groups())) for l in lines if (m:=re.search(pair_re,l))]
+    assert len(pairs)==12 and [p[0] for p in pairs]==expected_pts,(name,"packet presentation times",pairs,expected_pts)
+    if r["api"]=="MF":
+        assert [p[1] for p in pairs]==expected_dts,(name,"MF decode times",pairs,expected_dts)
+    else:
+        assert all(p[1]==-9223372036854775808 for p in pairs),(name,"DS unknown decode times",pairs)
     push=[i for i,l in enumerate(lines) if re.search(r":trace:dmo:transform_push_input transform "+identity+r" size ",l)]
+    flags=[int(m[1],0) for i in push if (m:=re.search(r" flags (0x[0-9a-fA-F]+|0)$",lines[i]))]
+    assert len(flags)==12 and all(bool(f&0x200)==(r["api"]=="DS") for f in flags),(name,"H264 DMO-only flag",flags)
     drain=[i for i,l in enumerate(lines) if re.search(r":trace:dmo:transform_drain transform "+identity+r"(?:\s|$)",l)]
     assert len(push)==12 and drain and push[-1]<drain[0],(name,"input/drain")
     if r["api"]=="DS":
@@ -170,15 +215,18 @@ for r in rows:
         terminal=[i for i,l in enumerate(lines) if i>drain[0] and "ProcessOutput() returned 0x1." in l]
         downstream=[i for i,l in enumerate(lines) if "sink_EndOfStream" in l and 'L"Video tap"' in l]
         assert terminal and len(downstream)==1 and terminal[0]<downstream[0],name
-    witness.append(dict(case=name,inputs=len(push),drain_calls=len(drain),ids=r["ids"]))
+    witness.append(dict(case=name,inputs=len(push),drain_calls=len(drain),ids=r["ids"],pts=pts,packet_pts=expected_pts,packet_dts=[p[1] for p in pairs]))
 (out/"h264-drain-witness.json").write_text(json.dumps(witness,indent=2))
-for lane,marker in (("baseline","BATCH_GATE_PASS"),("extra","EXTRA_GATE_PASS"),("trace","H264_MKV_FIXED_WITH_TRACE")):
+assert not any(r["status"] not in {"PASS","UNSUPPORTED","UNATTRIBUTED"} for r in extra)
+assert all(r["status"]=="PASS" and r["backend"]=="winedmo transform" for r in h264)
+for lane,marker in (("baseline","BATCH_GATE_PASS"),("extra","EXTRA_GATE_PASS"),("trace","H264_MKV_IDS_PRESENT_WITH_TRACE")):
     assert marker in (out/lane/"run.log").read_text().splitlines(),lane
-(out/"summary.md").write_text(f"Baseline 24/24 passed; extra {dict(collections.Counter(r['status'] for r in extra))}; H264/MKV DS+MF 8/8 passed, actual DMO drain witnessed.\n")
+(out/"summary.md").write_text(f"Baseline 24/24 passed; extra {dict(collections.Counter(r['status'] for r in extra))}; H264/MKV DS+MF 8/8 exact timestamps, actual DMO drain witnessed.\n")
 PY_GATE
 if ((bad)); then
     cat "$evidence/lane-status.tsv" >&2
     printf 'FAILED or INCOMPLETE: see each lane and raw traces\n' >> "$evidence/summary.md"
     exit 1
 fi
+grep -Fx 'H264_VARIANT_RUNTIME_PASS 12/12' "$evidence/variant/run.log"
 echo H264_DMO_CANDIDATE_RUNTIME_GATE_PASS | tee "$evidence/gate.txt"

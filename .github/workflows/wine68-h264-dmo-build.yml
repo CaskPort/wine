@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          parent=4656c10125e51322945ac11eee74bf42f91806e8
+          parent=06d903cb5935890f35198068c3a34dff383fb543
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine &&
              "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted &&
@@ -45,11 +45,14 @@ jobs:
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" ]]
           git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/h264-diff"
-          printf 'A\t.github/workflows/wine68-h264-dmo-build.yml\nA\tpatches/ge-video-rework/0111-winedmo-drain-h264-dmo-on-discontinuity.patch\nA\tscripts/ci/h264-dmo-candidate-replay.sh\n' | cmp - "$RUNNER_TEMP/h264-diff"
+          printf 'M\t.github/workflows/wine68-h264-dmo-build.yml\nA\tpatches/ge-video-rework/0113-winedmo-preserve-h264-dmo-presentation-timestamps.patch\nM\tscripts/ci/h264-dmo-candidate-replay.sh\nA\tscripts/ci/h264-variant-replay.py\n' | cmp - "$RUNNER_TEMP/h264-diff"
           [[ "$(git rev-parse HEAD:patches/ge-video-rework/0111-winedmo-drain-h264-dmo-on-discontinuity.patch)" == 290e3c0e99e0ff66e63c61c24c7d6b71336db6d4 ]]
+          [[ "$(git rev-parse HEAD:patches/ge-video-rework/0113-winedmo-preserve-h264-dmo-presentation-timestamps.patch)" == 2309e9c68298e529bc08914d91fbcd91bcc9a7ea ]]
           [[ "$(git rev-parse HEAD:patches/series.conf)" == ef23c1d7996cc2fe9cbbc2e966bab671c475cf77 ]]
-          [[ "$(git rev-parse HEAD:scripts/ci/h264-dmo-candidate-replay.sh)" == f8b0214bfdc043053af5c7a9cb29888402f93801 ]]
-          [[ "$(git rev-parse "$parent":patches)" == ce74dd809a27434f04b3b984e95df94751a2fcdd ]]
+          [[ "$(git rev-parse HEAD:scripts/ci/h264-dmo-candidate-replay.sh)" == d8fbaea2d30c14a367211d3dfaef7569355c64fa ]]
+          [[ "$(git rev-parse HEAD:scripts/ci/h264-variant-replay.py)" == ec43c724901923616d23ffb6bc91640c08b4c1ab ]]
+          [[ "$(git rev-parse "$parent":patches)" == 5207048e1492f16116efb4c81cf1e11deb08d36a ]]
+          [[ "$(git rev-parse "$parent^{tree}")" == c68f8465e84ddf65223aad1005ba2b5d0eef5906 ]]
           bash scripts/apply-patches.sh --check
 
       - name: Run PR tool fixture tests
@@ -118,7 +121,10 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/apply-patches.sh --all
-          [[ "$(git hash-object dlls/winedmo/video_decoder.c)" == ce7287efef3cd97198f0a8191fe12ab9a0aac232 ]]
+          [[ "$(git hash-object include/wine/winedmo.h)" == 1ec4e4f62ee45c24b1f61762311df457f5f442d8 ]]
+          [[ "$(git hash-object dlls/winedmo/winedmo_quartz_parser.c)" == e89f96cd85c7b60a327efdd0dfca73469dc7b668 ]]
+          [[ "$(git hash-object dlls/winedmo/video_decoder.c)" == a9d7d5c13ac1d03b4045383a380bfb5059f36b0b ]]
+          [[ "$(git hash-object dlls/winedmo/unix_transform.c)" == b5bc97599eeaa813e8923270ed5ef75409ad48c5 ]]
 
       - name: "Regenerate protocol headers (same as GE prep; autoreconf omitted: breaks top-level Makefile generation)"
         shell: bash
@@ -211,7 +217,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Execute baseline, additional formats and strict H264 DMO drain replay
+      - name: Execute baseline, additional formats and strict H264 DMO timestamp and drain replay
         id: h264-replay
         shell: bash
         timeout-minutes: 60
