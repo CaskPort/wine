@@ -1,0 +1,166 @@
+name: Wine 68 exact RTSP archive targeted timeout phases (no rebuild)
+'on':
+  push:
+    branches: ['dot/diag-wine68-rtsp-timeout-phase']
+    paths: [.github/workflows/wine68-rtsp-timeout-phase.yml]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-rtsp-timeout-phase
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact prior diagnostic parent and four targeted additions
+        run: |
+          set -euo pipefail
+          parent=b23afaaac4a4a6ac5e9a8b53e36a1877d7443050
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-rtsp-timeout-phase &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == c4157cba84c9bcd5474b5c19d16d9237bc20a96c ]]
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/combined-media-diff"
+          printf 'A\t%s\n' .github/workflows/wine68-rtsp-timeout-phase.yml scripts/ci/{wine68-rtsp-timeout-phase.py,wine68-rtsp-timeout-seal.py,test-rtsp-timeout-phase.py} | sort | cmp - "$RUNNER_TEMP/combined-media-diff"
+          [[ "$(git rev-parse HEAD:patches)" == a46bb4187d83ca24c8ecc119c31c3ab651435183 &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0111-winedmo-drain-h264-dmo-on-discontinuity.patch)" == 290e3c0e99e0ff66e63c61c24c7d6b71336db6d4 &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0112-winedmo-index-idle-mpeg2-ts-keyframe-byte-seeks.patch)" == b6db2bc449c49b77aaa9b6a46fd5b9578559f6a9 &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0113-winedmo-preserve-h264-dmo-presentation-timestamps.patch)" == 2309e9c68298e529bc08914d91fbcd91bcc9a7ea &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0114-winedmo-index-original-mpeg2-ts-bytestream.patch)" == 1e3fe5d12922aa188eb6aab116c47bcc9b791401 &&
+             "$(git rev-parse HEAD:scripts/ci/smoke-wow64-boot.sh)" == 1fb3caac9c0e4f3a047cac51cfd5b5d253e5f9b5 &&
+             "$(git rev-parse HEAD:scripts/ci/wow64-boot-probe.c)" == 56f45ee20b22280642010854f8b8d486e2cfc442 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-h264-variant.py)" == ec43c724901923616d23ffb6bc91640c08b4c1ab &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-mpeg4-phase.py)" == e418ea90fc929efe9a412368155324a830390194 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-producer.json)" == 841040546de2a75fe51cd374db6c2bcdca1e77f3 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-replay.sh)" == 33284dc36017f25a6028aeb793a98bd1d62458a7 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-seal.py)" == 74ed6bbd6e8cc5d4ac0b8ea2cac8f2306384050a &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-stacked-mpeg1-replay.sh)" == 99a8e0fc25a783dabaf00853ef68f5cca3537e7e &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-rtsp-timeout-phase.py)" == 1ed6c398baa5c7d087e8fb61101dd82bbbda31de &&
+             "$(git rev-parse HEAD:scripts/ci/test-rtsp-timeout-phase.py)" == 5a863e581d3ebeaf80269897ea75b076ab4e024e &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-rtsp-timeout-seal.py)" == e9327da3fa4914047c497da698e7fab64bfcfba4 ]]
+          mkdir -m 700 "$RUNNER_TEMP/combined-media-evidence"
+          printf 'INCOMPLETE: combined stacked archive not run yet\n' >"$RUNNER_TEMP/combined-media-evidence/summary.md"
+      - name: Verify and download immutable stacked producer archives
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I scripts/ci/wine68-rtsp-timeout-seal.py fetch scripts/ci/wine68-combined-producer.json \
+            "$RUNNER_TEMP/combined-provenance" "$RUNNER_TEMP/wow64-downloaded"
+      - name: Install runtime and standalone probe compilers only
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            ffmpeg xvfb xauth x11-utils zstd libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 \
+            libxcursor1 libxrender1 libxinerama1 libgl1 libgnutls30t64 libwayland-client0 \
+            libxkbcommon0 libxkbregistry0 libvulkan1 libasound2t64 libpulse0 libfontconfig1 \
+            libx11-6 libxcomposite1 libdbus-1-3
+      - name: Boot exact archived PE32 and PE64 in fresh prefixes
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/wow64-boot-log"
+          bash scripts/ci/smoke-wow64-boot.sh "$RUNNER_TEMP/wow64-downloaded" \
+            "$RUNNER_TEMP/wow64-boot-log" 2>&1 | tee "$RUNNER_TEMP/wow64-boot-log/boot-step.log"
+      - name: Revalidate producer/boot proof and unpack once for all lanes
+        id: prepare
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          python3 -I scripts/ci/wine68-rtsp-timeout-seal.py verify-replay scripts/ci/wine68-combined-producer.json \
+            "$RUNNER_TEMP/combined-provenance" "$RUNNER_TEMP/wow64-downloaded" \
+            "$RUNNER_TEMP/wow64-boot-log" "$RUNNER_TEMP/combined-media-evidence"
+          mkdir "$RUNNER_TEMP/combined-media-install"
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/combined-media-install.tar" -- \
+            "$RUNNER_TEMP/wow64-downloaded/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/combined-media-install.tar" "$RUNNER_TEMP/combined-media-install" <<'PY'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],"r:") as t:t.extractall(sys.argv[2],filter="data")
+          PY
+          rm -- "$RUNNER_TEMP/combined-media-install.tar"
+          [[ -x "$RUNNER_TEMP/combined-media-install/bin/wine" &&
+             -x "$RUNNER_TEMP/combined-media-install/bin/wineserver" &&
+             -s "$RUNNER_TEMP/combined-media-install/lib/wine/x86_64-unix/winewayland.so" ]]
+      - name: Checkout exact independent H264 and MPEG4 observers
+        id: h264-probes
+        if: always() && !cancelled() && steps.prepare.outcome == 'success'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: cc18010e138eb2e3c7fe24bf094fd204db257ff3
+          path: .diag-h264
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Targeted original deadlines and conditional extended diagnostics
+        timeout-minutes: 65
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE"
+          probes="$root/.diag-h264/diagnostics/wine68-format-batch"
+          install="$RUNNER_TEMP/combined-media-install"
+          out="$RUNNER_TEMP/combined-media-evidence/timeout-phase"
+          mkdir "$out"
+          [[ "$(git -C "$root/.diag-h264" rev-parse HEAD)" == cc18010e138eb2e3c7fe24bf094fd204db257ff3 ]]
+          [[ -z "$(git -C "$root/.diag-h264" status --porcelain)" ]]
+          PYTHONDONTWRITEBYTECODE=1 python3 "$root/scripts/ci/test-rtsp-timeout-phase.py" | tee "$out/selftest.log"
+          readonly code="$root/scripts/ci/wine68-rtsp-timeout-phase.py" phase="$root/scripts/ci/wine68-combined-mpeg4-phase.py"
+          run_case() {
+            local label=$1 target=$2 mode=$3 deadline=$4 case rc=0
+            case=$(mktemp -d "$RUNNER_TEMP/timeout-phase.XXXXXX")
+            local flags=()
+            if [[ "$mode" == warm ]]; then flags+=(--warm); fi
+            if [[ "$deadline" == extended ]]; then flags+=(--extended); fi
+            (
+              cd "$case"
+              env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$case" RUNNER_ENVIRONMENT=github-hosted \
+                xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" timeout --kill-after=10s 600s \
+                python3 -B "$code" "$target" "$probes" "$install" "$out/$label" "$phase" "${flags[@]}"
+            ) > "$out/$label.log" 2>&1 || rc=$?
+            printf '%s\t%s\n' "$label" "$rc" >> "$out/status.tsv"
+            if [[ -f "$out/$label/cleanup.json" ]] &&
+               jq -e '.wait_rc == 0 and .prefix_removed == true' "$out/$label/cleanup.json" >/dev/null; then
+              rm -rf -- "$case"
+            else
+              # Runner-owned disposable case is retained, not uploaded; no
+              # further runtime cases if Wine quiescence was not proved.
+              echo "CLEANUP_NOT_PROVEN $label" >&2
+              exit 1
+            fi
+            return "$rc"
+          }
+          failed=0
+          for target in mpeg2 wmv2; do
+            for mode in warm fresh; do
+              label="$target-$mode-primary"
+              if ! run_case "$label" "$target" "$mode" original; then
+                failed=$((failed+1))
+                if [[ -f "$out/$label/case.json" ]] &&
+                   jq -e '.target.status == "TIMEOUT" and .target.exact_frames == true' "$out/$label/case.json" >/dev/null; then
+                  run_case "$target-$mode-extended" "$target" "$mode" extended || true
+                fi
+              fi
+            done
+          done
+          # Extended diagnostic results never alter any original deadline row.
+          [[ "$failed" == 0 ]]
+      - name: Upload targeted phase evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-rtsp-timeout-phase-${{ github.run_id }}
+          path: ${{ runner.temp }}/combined-media-evidence/
+          if-no-files-found: warn
+          retention-days: 7
