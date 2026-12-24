@@ -27,6 +27,14 @@ def safe_link(name,target):
     req(bool(target) and not PurePosixPath(target).is_absolute(),target)
     path=posixpath.normpath(posixpath.join(posixpath.dirname(name),target))
     req(path=='stage' or path.startswith('stage/'),(name,target))
+def normalize_archive_mode(info):
+    # gettarinfo() carries full st_mode, including the file-type bits.
+    # tarfile serializes only permission/special bits. The manifest must
+    # record the exact serialized mode, not the raw st_mode.
+    req(info is not None and not info.mode&0o6000,"unsafe tar source mode")
+    info.mode=stat.S_IMODE(info.mode)
+    return info.mode
+
 def create(work,root):
     stage=work/'stage'
     req(stage.is_dir() and not stage.is_symlink(),'stage')
@@ -47,7 +55,7 @@ def create(work,root):
         for p in [stage,*sorted(stage.rglob('*')),*files]:
             name=str(p.relative_to(work));safe_name(name)
             info=tar.gettarinfo(str(p),arcname=name)
-            req(info is not None and not info.mode&0o6000,name)
+            normalize_archive_mode(info)
             if info.islnk():
                 # Installed hardlinks are materialized as independently hashed bytes.
                 req(p.resolve(strict=True).is_relative_to(stage),name)
@@ -64,8 +72,13 @@ def create(work,root):
             manifest['entries'][name]=entry
         payload=json.dumps(manifest,sort_keys=True,separators=(',',':')).encode()
         item=tarfile.TarInfo('manifest.json');item.size=len(payload);tar.addfile(item,io.BytesIO(payload))
+    # Save only a closed archive's digest independently before verify. On
+    # a failure the workflow may retain those bytes, explicitly UNSEALED.
+    raw_digest=sha(archive)
+    (work/'evidence'/'unsealed-archive.sha256').write_text(raw_digest+'  native-i386.tar.gz\n')
     verify(archive,meta(root))
-    (bundle/'SHA256SUMS').write_text(sha(archive)+'  native-i386.tar.gz\n')
+    req(sha(archive)==raw_digest,'archive changed during verification')
+    (bundle/'SHA256SUMS').write_text(raw_digest+'  native-i386.tar.gz\n')
     print('PRE_RUNTIME_ARCHIVE_SHA256',sha(archive))
 def verify(archive,expected,extract=None):
     req(0<archive.stat().st_size<=650_000_000,'archive bound')
@@ -74,7 +87,7 @@ def verify(archive,expected,extract=None):
         req(bool(names) and len(names)==len(set(names)) and names[-1]=='manifest.json','duplicate or missing manifest')
         req(sum(m.size for m in members if m.isreg())<4*1024**3,'expanded bound')
         for m in members:
-            safe_name(m.name);req(not m.mode&0o6000,m.name)
+            safe_name(m.name);req(type(m.mode) is int and m.mode==stat.S_IMODE(m.mode) and not m.mode&0o6000,m.name)
             req(m.isreg() or m.isdir() or m.issym(),m.name)
             if m.issym():safe_link(m.name,m.linkname)
         raw=tar.extractfile(members[-1]);req(raw and members[-1].size<8_000_000,'manifest')
@@ -82,7 +95,7 @@ def verify(archive,expected,extract=None):
         req(all(manifest.get(k)==v for k,v in expected.items()),'metadata')
         entries=manifest['entries'];req(set(entries)==set(names[:-1]),'entry set')
         for m in members[:-1]:
-            e=entries[m.name];req(m.mode==e['mode'],m.name)
+            e=entries[m.name];req(type(e['mode']) is int and e['mode']==stat.S_IMODE(e['mode']) and m.mode==e['mode'],m.name)
             if m.isreg():
                 req(m.size==e['size'] and hashlib.file_digest(tar.extractfile(m),'sha256').hexdigest()==e['sha256'],m.name)
             elif m.issym():req(e['symlink']==m.linkname,m.name)

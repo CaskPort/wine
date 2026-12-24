@@ -1,12 +1,12 @@
 name: Wine 68 native i386 TEB linkage and sealed cold boot
 on:
   push:
-    branches: [dot/diag-wine68-native-i386-v2]
+    branches: [dot/diag-wine68-native-i386-v3]
     paths: [.github/workflows/wine68-native-i386.yml]
 permissions:
   contents: read
 concurrency:
-  group: wine68-native-i386-v2
+  group: wine68-native-i386-v3
   cancel-in-progress: false
 jobs:
   native-i386:
@@ -21,25 +21,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          parent=831909a834de06937f9d182f9b89da788b261846
+          parent=b98cc663ef6aa81a72f0a3bf0a20b9254dc0e13f
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
-             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-native-i386-v2 &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-native-i386-v3 &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == d9db11d2126bafbb9f791dc3d486a98bf593a70c &&
+             "$(git rev-parse "$parent^{tree}")" == c0a73a601bdb0208d81bcfacfe7802c8f116f884 &&
              "$(git rev-parse HEAD:patches/series.conf)" == ef23c1d7996cc2fe9cbbc2e966bab671c475cf77 &&
              "$(git rev-parse HEAD:patches)" == 9bfadba8c5ce3e13c5858e7c0f77b5f89206ccbb &&
              "$(git rev-parse HEAD:patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch)" == eea930a9a94f5b7b0324d101034478a562da11c3 &&
              "$(git rev-parse HEAD:patches/valve-kernel/0004-ntdll-use-explicit-i386-debug-register-thread-data.patch)" == 348d0e6281e157c375cd2a65c69c8a6c36538599 ]]
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/teb-scope"
-          { printf 'A\t%s\n' patches/valve-kernel/0004-ntdll-use-explicit-i386-debug-register-thread-data.patch diagnostics/wine68-native-i386/test-debug-registers.py;
-            printf 'M\t%s\n' .github/workflows/wine68-native-i386.yml diagnostics/wine68-native-i386/{archive.py,build.sh,test_archive.py}; } | sort | cmp - "$RUNNER_TEMP/teb-scope"
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-native-i386/archive.py)" == 2eeaff7849ac9437060eb9c72a3ec8dde06a5fbd &&
+          printf 'M\t%s\n' .github/workflows/wine68-native-i386.yml diagnostics/wine68-native-i386/{archive.py,test_archive.py} | sort | cmp - "$RUNNER_TEMP/teb-scope"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-native-i386/archive.py)" == 1645482dd3bc906d29f8aea7bbd275974497f53c &&
              "$(git rev-parse HEAD:diagnostics/wine68-native-i386/build.sh)" == 16686e569df422ae45dfef1972a588c79ee587e4 &&
              "$(git rev-parse HEAD:diagnostics/wine68-native-i386/probe.c)" == d8615baeae8bbf2674e50c3a3ac77c9fcf582500 &&
              "$(git rev-parse HEAD:diagnostics/wine68-native-i386/runtime.py)" == 02e2dc4f141bceec7ad4fa31cb091dd6bfbe5193 &&
-             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test_archive.py)" == 0a35c2b7d8771e8d7b584bcda32fd7b12a1dbc85 &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test_archive.py)" == f8533c4bb863bbb5cf1f0bc45775620c395c02a2 &&
              "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test_source.py)" == 0fd7aae62fc3a1eecc237d096455160588fe320d &&
              "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test-debug-registers.py)" == 250450c1bbc962bf250577019e3e56a418d3c680 ]]
           bash scripts/apply-patches.sh --check
@@ -114,9 +113,38 @@ jobs:
           gcc -m32 "$probe" -o "${probe%.c}" -lswscale -lswresample
           "${probe%.c}"
       - name: Native i386 paired linkage and single candidate full build
+        id: native-build
         shell: bash
         timeout-minutes: 125
         run: bash diagnostics/wine68-native-i386/build.sh
+      - name: Identify closed raw archive after build failure (not verified)
+        id: unsealed
+        if: always() && steps.native-build.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/teb68-native"
+          archive="$work/bundle/native-i386.tar.gz"
+          receipt="$work/evidence/unsealed-archive.sha256"
+          if [[ ! -f "$archive" || ! -f "$receipt" ]]; then
+            echo 'preserve=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ ! -L "$archive" && ! -L "$receipt" ]]
+          expected=$(cat "$receipt")
+          [[ "$expected" =~ ^[0-9a-f]{64}\ \ native-i386.tar.gz$ ]]
+          (cd "$work/bundle" && sha256sum -c --strict "$receipt")
+          echo 'preserve=true' >> "$GITHUB_OUTPUT"
+      - name: Preserve closed UNSEALED archive for forensic diagnosis only
+        if: always() && steps.unsealed.outputs.preserve == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-native-i386-UNSEALED-forensics-${{ github.sha }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/teb68-native/bundle/native-i386.tar.gz
+            ${{ runner.temp }}/teb68-native/evidence/unsealed-archive.sha256
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
       - name: Preserve sealed native runtime candidate before boot
         id: native-candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
