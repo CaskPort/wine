@@ -12,7 +12,7 @@ concurrency:
 jobs:
   input:
     runs-on: ubuntu-24.04
-    timeout-minutes: 32
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -26,23 +26,26 @@ jobs:
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-xorg-mouse &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git show -s --format=%P HEAD)" == 2fc93b09c7c25bd08a3482eada94cd6bf7cb765d &&
-             "$(git rev-parse HEAD^1^{tree})" == 9012a8675903db820375776d90cade46422a895f &&
+             "$(git show -s --format=%P HEAD)" == ba95a8ae50bb23de24716acc9e69dee1f544f509 &&
+             "$(git rev-parse HEAD^1^{tree})" == e920e890d832ac920033519131bd7b99a6200ed5 &&
              "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-consumer.c)" == e6af7b2c9bd2c5e8cbecf66b84416fbbcbf5a4c9 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/oracle.py)" == 0283e40b44d1325b8c8663551e66c5595b952d0f ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_oracle.py)" == 3eade0e79ddf5fa2e349abdb8eea50082ee57882 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == 110b7c1e863b31ed40889b8898c07d637c40c458 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-consumer.c)" == 89c4266ef687d667a6c4aba37d7c948912893793 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/oracle.py)" == 8ef1d1056f13e4a5a19d1e0fead83e5102e09552 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_oracle.py)" == df2e8c643affa1c687051a86fb1cf05e8f2950ea ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == 633aa63000547826dc2bd7a247603d2bce887a32 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/lane.sh)" == 802a1a4af857b0c253ccc2d2046a31c9c1731c51 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == bcbeaa7eeeba85be0bf3d430d5b39bc50cfb1eb8 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/sink_oracle.py)" == 2eabc5fb6fcfff3d6703573fc3049b6e7c5bb75f ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_sink_oracle.py)" == 677e223e9e6601aec174e0af30b9243a739bb399 ]]
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-xorg-mouse.yml diagnostics/wine68-xorg-mouse/{raw-consumer.c,oracle.py,test_oracle.py,run.py,lane.sh,xorg-dummy.conf} | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-xorg-mouse.yml diagnostics/wine68-xorg-mouse/{raw-consumer.c,oracle.py,test_oracle.py,run.py,native-away.c,sink_oracle.py,test_sink_oracle.py} | sort | cmp - "$RUNNER_TEMP/changed"
       - name: Install isolated Xorg and observer dependencies
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=1 update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
-            xserver-xorg-core xserver-xorg-video-dummy fvwm xauth x11-utils x11-xserver-utils xdotool xinput zstd jq \
+            xserver-xorg-core xserver-xorg-video-dummy fvwm libx11-dev xauth x11-utils x11-xserver-utils xdotool xinput zstd jq \
             libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 \
             libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0
       - name: Compile only harmless PE observers and test independent gate
@@ -52,6 +55,9 @@ jobs:
           mkdir "$RUNNER_TEMP/results"
           cd diagnostics/wine68-xorg-mouse
           PYTHONDONTWRITEBYTECODE=1 python3 test_oracle.py | tee "$RUNNER_TEMP/results/selftest.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test_sink_oracle.py | tee "$RUNNER_TEMP/results/selftest-sink.txt"
+          gcc -std=c11 -Wall -Wextra -Werror native-away.c -o "$RUNNER_TEMP/native-away" -lX11
+          sha256sum "$RUNNER_TEMP/native-away" > "$RUNNER_TEMP/results/native-away-sha256.txt"
           for abi in 32 64; do
             cc=i686-w64-mingw32-gcc; [[ "$abi" == 32 ]] || cc=x86_64-w64-mingw32-gcc
             "$cc" -std=c11 -Wall -Wextra -Werror -static raw-consumer.c -o "$RUNNER_TEMP/observer-$abi.exe" -luser32
@@ -64,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash diagnostics/wine68-format-batch/seal.sh
-      - name: Four independent native XTEST / XI2 / Wine input trials
+      - name: Eight independent native XTEST / XI2 / Wine input trials
         shell: bash
         run: |
           set -euo pipefail
@@ -74,7 +80,7 @@ jobs:
           [[ "$(cat "$out/inner.sha256")" == ae68aec21dbb250d9342203fa31dce4a6e2e6339d96977d21e5ef5b5b30dd026 ]]
           failed=0
           for abi in 32 64; do
-            for mode in default nolegacy; do
+            for mode in default nolegacy inputsink bgdefault; do
               lane="$RUNNER_TEMP/xorg-$abi-$mode"
               set +e
               env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
@@ -90,7 +96,28 @@ jobs:
                 [[ ! -f "$lane/probe/$f" ]] || cp "$lane/probe/$f" "$out/$abi-$mode/"
               done
               printf '%s %s %s\n' "$abi" "$mode" "$rc" | tee -a "$out/verdicts.txt"
-              if [[ "$rc" != 0 ]] || ! grep -Fxq "X11_INPUT_VERIFIED $abi $mode" "$out/$abi-$mode-result.txt" || ! grep -Fxq FRESH_PREFIX_REMOVED_AFTER_WAIT "$out/$abi-$mode/cleanup.log"; then failed=$((failed+1)); fi
+              if [[ "$rc" != 0 ]] || ! grep -Fxq FRESH_PREFIX_REMOVED_AFTER_WAIT "$out/$abi-$mode/cleanup.log"; then
+                failed=$((failed+1))
+                continue
+              fi
+              case "$mode" in
+                inputsink|bgdefault)
+                  marker=BACKGROUND_DEFAULT_NO_INPUT_PASS
+                  [[ "$mode" == bgdefault ]] || marker=BACKGROUND_INPUTSINK_PASS
+                  if ! grep -Fxq "FOREGROUND_CONTROL_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
+                     ! grep -Fxq "NATIVE_BACKGROUND_CLICK_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
+                     ! grep -Fxq "$marker $abi $mode" "$out/$abi-$mode-result.txt"; then
+                    failed=$((failed+1))
+                  fi
+                  ;;
+                default|nolegacy)
+                  if ! grep -Fxq "X11_FUNCTIONAL_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
+                     ! grep -Fxq "CORE_PATH_EXACT $abi $mode" "$out/$abi-$mode-result.txt" ||
+                     ! grep -Fxq "XI2_RAW_HANDLER_NOT_DISPATCHED $abi $mode" "$out/$abi-$mode-result.txt"; then
+                    failed=$((failed+1))
+                  fi
+                  ;;
+              esac
             done
           done
           [[ "$failed" == 0 ]]

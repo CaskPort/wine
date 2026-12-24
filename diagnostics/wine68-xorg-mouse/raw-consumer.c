@@ -59,7 +59,8 @@ int main(int argc,char **argv)
     target=CreateWindowExA(0,wc.lpszClassName,"WINE68_INPUT_TARGET",WS_OVERLAPPEDWINDOW|WS_VISIBLE,100,100,480,320,NULL,NULL,wc.hInstance,NULL);
     if(!target) return 5;
     if(!strcmp(argv[3],"nolegacy")) rid.dwFlags=RIDEV_NOLEGACY;
-    else if(strcmp(argv[3],"default")) return 6;
+    else if(!strcmp(argv[3],"inputsink")) rid.dwFlags=RIDEV_INPUTSINK;
+    else if(strcmp(argv[3],"default") && strcmp(argv[3],"bgdefault")) return 6;
     rid.hwndTarget=target;
     if(!RegisterRawInputDevices(&rid,1,sizeof(rid))) {logmsg("ERROR",2); return 7;}
     logmsg("REGISTER",rid.dwFlags);

@@ -3,7 +3,9 @@
 import os,re,sys,time,subprocess,signal,shutil,stat
 from pathlib import Path
 from oracle import verify
+from sink_oracle import verify as verify_sink
 root,exe,work,abi,mode=sys.argv[1:]
+background=mode in ("inputsink","bgdefault")
 root,exe,work=map(lambda p:Path(p).resolve(),(root,exe,work))
 assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
 work.mkdir(parents=True,exist_ok=False)
@@ -76,7 +78,12 @@ try:
     with (work/'bootstrap.log').open('w') as f:
         subprocess.run([env['WINELOADER'],'wineboot.exe','-u'],env=boot_env,stdout=f,stderr=subprocess.STDOUT,timeout=120,check=True)
     server('-k',check=False);server('-w')
-    away=start(['xmessage','-title','WINE68_INPUT_AWAY','focus control'],'away.log',env)
+    if background:
+        native=exe.parent/'native-away'
+        assert native.is_file() and os.access(native,os.X_OK)
+        away=start([str(native)],'away.log',env)
+    else:
+        away=start(['xmessage','-title','WINE68_INPUT_AWAY','focus control'],'away.log',env)
     aw=locate('WINE68_INPUT_AWAY')
     xi=start(['stdbuf','-oL','-eL','xinput','test-xi2','--root'],'xi2.log',env)
     time.sleep(.7);assert xi.poll() is None
@@ -88,24 +95,35 @@ try:
     waitfor(ready,60)
     w=locate('WINE68_INPUT_TARGET');focus(w)
     run('xdotool','mousemove','--window',w,'180','140')
-    phase('BASE',1)
-    for name,b in [('L',1),('M',2),('R',3)]:
-        phase(name,1);click(b)
-    phase('DRAG',1)
-    run('xdotool','mousedown','1')
-    run('xdotool','mousemove','--window',w,'220','160')
-    time.sleep(.2)
-    run('xdotool','mouseup','1');time.sleep(.7)
-    phase('RELEASED',1)
-    # Motion after release MUST NOT carry stale MK_LBUTTON.
-    run('xdotool','mousemove','--window',w,'240','165');time.sleep(.3)
-    phase('DOUBLE',1)
-    run('xdotool','click','--repeat','2','--delay','80','1')
-    time.sleep(.7)
-    focus(aw);phase('AWAY',0)
-    focus(w);phase('BACK',1)
-    phase('RECOVER',1);click(1)
-    phase('TAIL',1);time.sleep(2)
+    if background:
+        phase('BASE',1)
+        phase('FOREGROUND',1);click(1)
+        focus(aw)
+        run('xdotool','mousemove','--window',aw,'120','120')
+        phase('AWAY',0);click(1);click(3)
+        focus(w)
+        run('xdotool','mousemove','--window',w,'180','140')
+        phase('BACK',1);click(1)
+        phase('TAIL',1);time.sleep(2)
+    else:
+        phase('BASE',1)
+        for name,b in [('L',1),('M',2),('R',3)]:
+            phase(name,1);click(b)
+        phase('DRAG',1)
+        run('xdotool','mousedown','1')
+        run('xdotool','mousemove','--window',w,'220','160')
+        time.sleep(.2)
+        run('xdotool','mouseup','1');time.sleep(.7)
+        phase('RELEASED',1)
+        # Motion after release MUST NOT carry stale MK_LBUTTON.
+        run('xdotool','mousemove','--window',w,'240','165');time.sleep(.3)
+        phase('DOUBLE',1)
+        run('xdotool','click','--repeat','2','--delay','80','1')
+        time.sleep(.7)
+        focus(aw);phase('AWAY',0)
+        focus(w);phase('BACK',1)
+        phase('RECOVER',1);click(1)
+        phase('TAIL',1);time.sleep(2)
     tmp=cmd.with_suffix('.new');tmp.write_text('EXIT\n');tmp.replace(cmd)
     rc=app.wait(timeout=45);(work/'exit.txt').write_text(str(rc)+'\n');assert rc==0
     waitfor(lambda:not subprocess.run(['xdotool','search','--onlyvisible','--name','^WINE68_INPUT_TARGET$'],capture_output=True,env=env,timeout=3).stdout.strip())
@@ -113,7 +131,12 @@ try:
     server('-k',check=False);server('-w');stop(xi)
     trace=(work/'driver.log').read_text(errors='replace')
     assert 'winex11.drv' in trace.lower()
-    verify(body(),(work/'xi2.log').read_text(errors='replace'),trace,int(abi),mode,xtest_id)
+    if background:
+        verify_sink(body(),(work/'xi2.log').read_text(errors='replace'),
+                    (work/'away.log').read_text(errors='replace'),int(abi),mode,xtest_id)
+        labels=()
+    else:
+        labels=verify(body(),(work/'xi2.log').read_text(errors='replace'),trace,int(abi),mode,xtest_id)
 finally:
     for p in reversed(proc):stop(p)
     prefix=work/'pfx'
@@ -130,4 +153,5 @@ finally:
         shutil.rmtree(prefix)
         assert not prefix.exists() and not prefix.is_symlink()
         with (work/'cleanup.log').open('a') as f:f.write('FRESH_PREFIX_REMOVED_AFTER_WAIT\n')
-print('X11_INPUT_VERIFIED',abi,mode)
+for label in labels:
+    print(label,abi,mode)

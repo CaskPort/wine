@@ -20,10 +20,11 @@ def fake(mode):
     for b in [1,2,3,1,1,1,1]:
         for d,n in [('down','Press'),('up','Release')]:
             xi+=f'EVENT type 15 (RawButton{n})\n device: 2 (4)\n detail: {b}\n'
-            trace+=f'trace:event:X11DRV_RawButtonEvent raw button {b} (raw: {b}) {d}\n'
+            trace+=f'trace:cursor:X11DRV_GenericEvent Unhandled event 0x{"f" if d=="down" else "10"}\n'
+            trace+=f'trace:cursor:X11DRV_Button{n} hwnd 0x123/123 button {b-1} pos (180,140)\n'
     return '\n'.join(lines),xi,trace
 for mode in ('default','nolegacy'):
-    a,b,c=fake(mode);verify(a,b,c,64,mode,4)
+    a,b,c=fake(mode);assert verify(a,b,c,64,mode,4)==('X11_FUNCTIONAL_PASS','CORE_PATH_EXACT','XI2_RAW_HANDLER_NOT_DISPATCHED')
     bad=[(a.replace('RAW 1\n','RAW 1\nRAW 1\n',1),b,c),
          (a.replace('RAW 2\n','',1),b,c),
          (a.replace('FOCUS 0\n',''),b,c),
@@ -32,11 +33,14 @@ for mode in ('default','nolegacy'):
          (a.replace('PHASE RELEASED 1 0','PHASE RELEASED 1 1'),b,c),
          (a,b.replace('device: 2 (4)','device: 2 (9)',1),c),
          (a,b.replace('detail: 1','detail: 2',1),c),
-         (a,b,c.replace(' (raw: 1) down',' (raw: 1) up',1))]
+         (a,b,c.replace('button 0 pos','button 2 pos',1)),
+         (a,b,c.replace('Unhandled event 0xf','Unhandled event 0x11',1)),
+         (a,b,c+'trace:cursor:X11DRV_RawButtonEvent raw button 0 (raw: 1) down\n'),
+         (a,b,c+'trace:cursor:X11DRV_ButtonPress hwnd 0x123/123 button 0 pos (180,140)\n')]
     if mode=='nolegacy': bad.append((a.replace('RAW 1\n','LEGACY 513\nRAW 1\n',1),b,c))
     else: bad.append((a.replace('LEGACY 513\n','',1),b,c))
     for triple in bad:
         try: verify(*triple,64,mode,4)
         except AssertionError: pass
         else: raise RuntimeError('false pass')
-print('2 positive + 20 negative oracle controls passed')
+print('2 positive + 26 negative oracle controls passed')

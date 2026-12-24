@@ -50,10 +50,20 @@ def verify(lines,xi,trace,abi,mode,xtest_id):
             assert source==xtest_id,('XI2 source',source,xtest_id)
             actual.append((int(re.search(r'detail:\s*(\d+)',l)[1]),ev));ev=None
     assert actual==expected,('XI2',actual)
-    # Actual Wine X11 driver trace, not app messages or generic rawinput logs.
-    handler=[(int(b),d) for b,d in re.findall(r'X11DRV_RawButtonEvent.*?raw button \d+ \(raw: (\d+)\) (up|down)',trace)]
-    assert handler==expected,('Wine X11 raw handler',handler)
+    # The pinned CaskPort patch set routes core ButtonPress/Release into
+    # SEND_HWMSG_RAWINPUT; unlike the cited Valve source, its XI2 raw-button
+    # generic event dispatch is absent. Do not conflate the Win32 WM_INPUT
+    # functional contract with a specific XI2 implementation path.
+    core=[(int(b)+1,"down" if d=="Press" else "up") for d,b in
+          re.findall(r"X11DRV_Button(Press|Release) hwnd [^\s]+ button (\d+) pos",trace)]
+    raw=[(int(b),d) for b,d in re.findall(r'X11DRV_RawButtonEvent.*?raw button \d+ \(raw: (\d+)\) (up|down)',trace)]
+    unhandled=["down" if e.lower()=="f" else "up" for e in
+               re.findall(r"X11DRV_GenericEvent Unhandled event 0x(f|10)\b",trace,re.I)]
+    assert core==expected,('Wine core button handler',core)
+    assert not raw,('unexpected XI2 raw dispatch in pinned CaskPort core route',raw)
+    assert unhandled==[d for _,d in expected],('XI2 unhandled path witness',unhandled)
+    return ("X11_FUNCTIONAL_PASS","CORE_PATH_EXACT","XI2_RAW_HANDLER_NOT_DISPATCHED")
 if __name__=='__main__':
     _,a,b,c,abi,mode,source=sys.argv
-    verify(*(Path(p).read_text(errors='replace') for p in (a,b,c)),int(abi),mode,int(source))
-    print('X11_INPUT_VERIFIED',abi,mode)
+    for label in verify(*(Path(p).read_text(errors='replace') for p in (a,b,c)),int(abi),mode,int(source)):
+        print(label,abi,mode)
