@@ -1,0 +1,281 @@
+name: Wine 68 stacked RTSP + media candidate and local-only runtime
+
+# Wine WOW64 ビルド検証 + 未検証の成果物保存 (公開なし)。
+# ubuntu-24.04 で全 patchset 適用 → configure --enable-archs=i386,x86_64 → make。
+
+on:
+  push:
+    branches: ['dot/diag-wine68-rtsp-stacked']
+
+permissions:
+  actions: read
+  contents: read
+
+# 長時間ビルドの重複実行を防ぐ (upstream-sync とは別グループで競合なし)。
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  wow64:
+    name: WOW64 build (i386,x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Require exact #68 parent and replacement-only RTSP patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine &&
+             "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$GITHUB_REF_NAME" == dot/diag-wine68-rtsp-stacked &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == fb87cbc7f0ff8e50307f08c0f3b945d407866797 &&
+             "$(git rev-parse "$parent":patches)" == 21edd64509f8e9e673a0c531032483a724ab5b00 ]]
+          git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/rtsp-diff"
+          printf 'A\t.github/workflows/wine68-rtsp-live-build.yml\nD\tpatches/ge-video-rework/0104-mfmediaengine-keep-live-sources-in-the-loading-network-state.patch\nA\tpatches/ge-video-rework/0104-winedmo-mfmediaengine-report-rtsp-streams-as-live.patch\nA\tscripts/ci/wine68-rtsp-candidate.py\nA\tscripts/ci/wine68-rtsp-replay.sh\n' | cmp - "$RUNNER_TEMP/rtsp-diff"
+          [[ "$(git rev-parse "$parent":patches/ge-video-rework/0104-mfmediaengine-keep-live-sources-in-the-loading-network-state.patch)" == 7478ae9d03ffcf99d86108fc101576f9618ca412 &&
+             ! -e patches/ge-video-rework/0104-mfmediaengine-keep-live-sources-in-the-loading-network-state.patch &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0104-winedmo-mfmediaengine-report-rtsp-streams-as-live.patch)" == bae6adbb6bd14776edccd0da3770e4079b5f8d4e &&
+             "$(git rev-parse HEAD:patches)" == a46bb4187d83ca24c8ecc119c31c3ab651435183 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-rtsp-candidate.py)" == 6002d9f8f4ff97d0755ea4b4bbb3328ea457f748 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-rtsp-replay.sh)" == 357df2a099f2229067c53f3ede20de5b86646fce ]]
+          bash scripts/apply-patches.sh --check
+
+      - name: Run PR tool fixture tests
+        shell: bash
+        run: |
+          python3 scripts/tests/test_retarget_patches.py
+          python3 scripts/tests/test_ge_harvest.py
+
+      - name: Install build dependencies
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Apply all patchsets
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/apply-patches.sh --all
+          [[ "$(git hash-object dlls/mfmediaengine/main.c)" == 7ee41f6c7ed87199e3d549eef7b8e5255abe3370 ]]
+          [[ "$(git hash-object dlls/winedmo/media_source.c)" == 6b181715377269bf3781a3f6b275c1023407bff1 ]]
+          [[ "$(git hash-object dlls/winedmo/main.c)" == 0a62c54a155c1712b2f221bf20e43d0ba57af6d7 ]]
+          [[ "$(git hash-object dlls/winedmo/unix_demuxer.c)" == 84c9dc54d55f8c6f8024215e98fffbf43348809d ]]
+          [[ "$(git hash-object dlls/winedmo/unix_transform.c)" == b5bc97599eeaa813e8923270ed5ef75409ad48c5 ]]
+          [[ "$(git hash-object dlls/winedmo/unixlib.h)" == 55156bd7e996b12be939cde08969ae18570453d0 ]]
+          [[ "$(git hash-object dlls/winedmo/video_decoder.c)" == a9d7d5c13ac1d03b4045383a380bfb5059f36b0b ]]
+          [[ "$(git hash-object dlls/winedmo/winedmo_private.h)" == 838e39a5de4bccc91897a5f170b4b513d7433d12 ]]
+          [[ "$(git hash-object dlls/winedmo/winedmo_quartz_parser.c)" == b601d60b67d38862ae963beeb324edc0a0d0df77 ]]
+          [[ "$(git hash-object include/wine/winedmo.h)" == 1ec4e4f62ee45c24b1f61762311df457f5f442d8 ]]
+
+      - name: "Regenerate protocol headers (same as GE prep; autoreconf omitted: breaks top-level Makefile generation)"
+        shell: bash
+        run: ./tools/make_requests
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wow64-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-wow64-${{ github.head_ref || github.ref_name }}-
+            ccache-wow64-master-
+
+      - name: Configure (WOW64)
+        shell: bash
+        run: |
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC="ccache gcc" \
+            x86_64_CC="ccache x86_64-w64-mingw32-gcc" \
+            i386_CC="ccache i686-w64-mingw32-gcc"
+
+      - name: Build
+        shell: bash
+        run: |
+          ccache --zero-stats
+          make -j"$(nproc)"
+          test -s dlls/winewayland.drv/winewayland.so
+
+      - name: Package WOW64 candidate (M1a, not a release)
+        shell: bash
+        env:
+          STAGE: ${{ runner.temp }}/wow64-install
+          OUTPUT: ${{ runner.temp }}/wow64-candidate
+        run: |
+          set -euo pipefail
+          mkdir -p "$STAGE"
+          make -j"$(nproc)" install DESTDIR="$STAGE"
+          export PATCH_TREE_SHA="$(git rev-parse HEAD:patches)"
+          export SERIES_SHA256="$(sha256sum patches/series.conf | cut -d ' ' -f 1)"
+          bash scripts/ci/package-wow64.sh "$STAGE/usr" "$OUTPUT"
+
+      - name: Upload unverified WOW64 candidate
+        id: wow64-candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wow64-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+
+      - name: Download and verify the current exact package by upload ID and digest
+        timeout-minutes: 10
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_ID: ${{ steps.wow64-candidate.outputs.artifact-id }}
+          CANDIDATE_DIGEST: ${{ steps.wow64-candidate.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I scripts/ci/wine68-rtsp-candidate.py fetch \
+            "$RUNNER_TEMP/wow64-candidate" "$RUNNER_TEMP/wow64-downloaded" \
+            "$RUNNER_TEMP/rtsp-provenance" "$CANDIDATE_ID" "$CANDIDATE_DIGEST"
+
+      - name: Smoke PE32 and PE64 on the verified same-run package
+        id: wow64-boot
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/wow64-boot-log"
+          bash scripts/ci/smoke-wow64-boot.sh "$RUNNER_TEMP/wow64-downloaded" \
+            "$RUNNER_TEMP/wow64-boot-log" 2>&1 | tee "$RUNNER_TEMP/wow64-boot-log/boot-step.log"
+
+      - name: Upload WOW64 boot evidence
+        if: ${{ always() && (steps.wow64-boot.outcome == 'success' || steps.wow64-boot.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wow64-boot-log-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-boot-log/
+          retention-days: 7
+
+      - name: Install the original local-only RTSP fixture dependencies
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          [[ "${ID:-}:${VERSION_ID:-}" == ubuntu:24.04 ]]
+          packages=(
+            gcc-mingw-w64-x86-64 pkg-config xvfb xauth ffmpeg python3-gi python3-gst-1.0
+            gir1.2-gstreamer-1.0 gir1.2-gst-rtsp-server-1.0 libgstrtspserver-1.0-dev iproute2 util-linux
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly
+            libxkbregistry0 libgnutls30t64 libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2
+            libxcursor1 libxrender1 libxinerama1 libgl1
+          )
+          timeout --kill-after=5s 75s sudo apt-get -o Acquire::Retries=1 update
+          timeout --kill-after=5s 115s sudo apt-get -o Acquire::Retries=1 -o DPkg::Lock::Timeout=10 \
+            install -y --no-install-recommends "${packages[@]}"
+          dpkg-query -W -f='${binary:Package} ${Version}\n' "${packages[@]}" >"$RUNNER_TEMP/rtsp-package-versions.txt"
+
+      - name: Checkout exact independently proven #58 observer source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 24b97b6ac9629e4f218c98b06f08391c88792eb4
+          path: .rtsp-observers
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify finite/live startup and same-flow stall/recovery independently
+        shell: bash
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          bash scripts/ci/wine68-rtsp-replay.sh \
+            "$RUNNER_TEMP/wow64-candidate" "$RUNNER_TEMP/wow64-downloaded" \
+            "$RUNNER_TEMP/wow64-boot-log" "$RUNNER_TEMP/rtsp-provenance" \
+            "$GITHUB_WORKSPACE/.rtsp-observers" "$RUNNER_TEMP/rtsp-runtime-evidence"
+
+      - name: Preserve sealed and filtered evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-rtsp-live-evidence-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/rtsp-runtime-evidence/
+            ${{ runner.temp }}/wow64-boot-log/
+            ${{ runner.temp }}/rtsp-provenance/*.json
+            ${{ runner.temp }}/rtsp-package-versions.txt
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Compiler cache stats
+        if: always()
+        shell: bash
+        run: ccache --show-stats || true
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wow64-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
