@@ -1,0 +1,100 @@
+name: Wine 68 actual generic UHID gamepad native and DirectInput transitions
+'on':
+  push:
+    branches: ['dot/diag-wine68-uhid-gamepad']
+    paths: ['.github/workflows/wine68-uhid-gamepad.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-uhid-gamepad
+  cancel-in-progress: false
+jobs:
+  uhid-qemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      REPO_ID: '1389904798'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact diagnostic-only commit
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/results"
+          echo 'INCOMPLETE: no guest UHID runtime result' >"$RUNNER_TEMP/results/status.txt"
+          parent=a41598832a0c0fc9bb4903157fb410cfc3e16ffe
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$GITHUB_REF_NAME" == dot/diag-wine68-uhid-gamepad &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == d6f852a26f5e32d549cc355125fb4476808b6190 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/boot.sh)" == dc0633bfc8223c28674b7f544f804fb3c8df9ac1 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/fixture.c)" == a5c509b4cd299e892d48e85d1b77a934a60bfc3a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/fixture.h)" == 983c429540c96e9056248f21b3eb6b528e701334 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/guest-init.sh)" == 9e2d34111465aea44f25950cb9659e06f12d8d28 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/native.py)" == 28445d5221e18dca1fbd4c8d3b3bbbf216afc9e6 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/peers.py)" == 482b9bf4b0ecc1e444712d8cd135795b245fddb9 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/probe.c)" == 06cbe35507ed69b3019c38042376050fec6c04cf ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/provision.sh)" == e1ce820e52fc78aa4b78c3e6b4f87b163b4bc6d8 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/run.py)" == 8b4dbaceee7e1fc3408c34e923d295d177c5a48a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/selftest.c)" == c21bf5c26faacf7f1b190dbd2a2979530d7fb687 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-gamepad/selftest.py)" == 7a2e6a2cadc562db93cefe978e60ce8d92eb641b ]]
+          git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
+          {
+            printf 'A\t.github/workflows/wine68-uhid-gamepad.yml\n'
+            for file in boot.sh fixture.c fixture.h guest-init.sh native.py peers.py probe.c provision.sh run.py selftest.c selftest.py; do
+              printf 'A\tdiagnostics/wine68-uhid-gamepad/%s\n' "$file"
+            done
+          } | cmp - "$RUNNER_TEMP/changed"
+          git ls-tree -r HEAD -- diagnostics/wine68-uhid-gamepad | awk '$1!="100644" {exit 1}'
+      - name: Verify and extract existing official archived Wine
+        timeout-minutes: 13
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash diagnostics/wine68-format-batch/seal.sh
+      - name: Install runner tools (no host module loading or host device changes)
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends mmdebstrap uidmap qemu-system-x86 gcc gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 e2fsprogs ubuntu-keyring arch-test linux-libc-dev
+      - name: Fixture descriptor self-check
+        run: |
+          python3 diagnostics/wine68-uhid-gamepad/selftest.py | tee "$RUNNER_TEMP/results/descriptor-selftest.log"
+          grep -Fx UHID_GAMEPAD_DESCRIPTOR_SELFTEST_PASS "$RUNNER_TEMP/results/descriptor-selftest.log"
+          gcc -std=c11 -Wall -Wextra -Werror -O2 diagnostics/wine68-uhid-gamepad/selftest.c -o "$RUNNER_TEMP/twin-selftest"
+          "$RUNNER_TEMP/twin-selftest" | tee "$RUNNER_TEMP/results/payload-selftest.log"
+          grep -Fx UHID_GAMEPAD_TRANSITION_SELFTEST_PASS "$RUNNER_TEMP/results/payload-selftest.log"
+      - name: Provision signed snapshot guest without root or host mount operations
+        timeout-minutes: 19
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/diagnostics/wine68-uhid-gamepad"
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            bash "$source/provision.sh" "$RUNNER_TEMP/hid-guest" "$RUNNER_TEMP/results" \
+            "$RUNNER_TEMP/install68" "$source"
+      - name: Actual guest native hidraw and evdev first, PE32/64 DirectInput transitions
+        timeout-minutes: 24
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/diagnostics/wine68-uhid-gamepad"
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            bash "$source/boot.sh" "$RUNNER_TEMP/hid-guest" "$RUNNER_TEMP/results"
+      - name: Require explicit runtime completion
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/results"
+          cat status.txt >>"$GITHUB_STEP_SUMMARY"
+          grep -Fx 'PASS: real native guest UHID and exact sealed Wine PE32/PE64 generic gamepad native hidraw/evdev and scoped Wine DirectInput transitions' status.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine68-uhid-gamepad-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          retention-days: 7
+          if-no-files-found: error
