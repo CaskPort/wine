@@ -11,6 +11,7 @@ int main(int argc, char **argv)
     snd_seq_event_t *ev, outgoing;
     snd_seq_client_info_t *info;
     int status, port, client, num, wrong;
+    unsigned short flags;
     const char *name;
     struct pollfd descriptors[16];
 
@@ -45,15 +46,34 @@ int main(int argc, char **argv)
     /* A separate supervisor bounds the wait even if unrelated events arrive. */
     for (;;)
     {
-        status = poll(descriptors, num, 120000);
-        if (status < 0 && errno == EINTR) continue;
-        if (status <= 0) return 5;
+        /* ALSA may already have multiple events in its userspace input buffer.
+         * Poll kernel descriptors only when the nonblocking read says EAGAIN. */
+        ev = NULL;
         status = snd_seq_event_input(seq, &ev);
-        if (status < 0)
+        if (status == -EAGAIN)
         {
-            if (status == -EAGAIN) continue;
+            status = poll(descriptors, num, 120000);
+            if (status < 0 && errno == EINTR) continue;
+            if (status <= 0)
+            {
+                fprintf(stderr,"POLL_FAIL %d errno=%d\n",status,status<0?errno:0);
+                return 5;
+            }
+            status = snd_seq_poll_descriptors_revents(seq, descriptors, num, &flags);
+            if (status < 0 || !(flags & POLLIN) || (flags & (POLLERR|POLLHUP|POLLNVAL)))
+            {
+                fprintf(stderr,"REVENTS_FAIL %d\n",status);
+                return 5;
+            }
+            continue;
+        }
+        if (status < 0 || !ev)
+        {
+            fprintf(stderr,"INPUT_FAIL %d %s\n",status,snd_strerror(status));
             return 5;
         }
+        printf("INPUT type=%u remaining=%d\n",ev->type,status);
+        fflush(stdout);
         if (ev->type != SND_SEQ_EVENT_CONTROLLER) continue;
         if (ev->source.client == client || ev->dest.client != client ||
             ev->dest.port != port || ev->data.control.channel != request[0] ||
@@ -70,7 +90,13 @@ int main(int argc, char **argv)
         snd_seq_ev_set_subs(&outgoing);
         snd_seq_ev_set_direct(&outgoing);
         snd_seq_ev_set_controller(&outgoing, reply[0], reply[1], reply[2] + wrong);
-        if (snd_seq_event_output_direct(seq, &outgoing) < 0) return 8;
+        status = snd_seq_event_output_direct(seq, &outgoing);
+        if (status <= 0)
+        {
+            fprintf(stderr,"SEND_FAIL %d %s\n",status,snd_strerror(status));
+            return 8;
+        }
+        printf("SEND_BYTES %d\n",status);
         printf("TX %u/%u/%u\n", reply[0], reply[1], reply[2] + wrong);
         fflush(stdout);
         /* Keep the native source registered until the WinMM probe closes. */
