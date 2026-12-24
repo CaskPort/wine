@@ -6,10 +6,12 @@ patch=patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch
 debug_patch=patches/valve-kernel/0004-ntdll-use-explicit-i386-debug-register-thread-data.patch
 signal=dlls/ntdll/unix/signal_i386.c
 work="$RUNNER_TEMP/teb68-native"
-[[ ! -e "$work" ]]; mkdir -m 700 "$work" "$work/evidence"
 [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
-   "$GITHUB_REF_NAME" == dot/diag-wine68-native-i386-v2 && "$GITHUB_EVENT_NAME" == push &&
+   "$GITHUB_REF_NAME" == dot/diag-wine68-native-i386-v4 && "$GITHUB_EVENT_NAME" == push &&
    "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+if [[ ${1-} == --check-scope && $# == 1 ]]; then echo NATIVE_BUILD_SCOPE_PASS; exit 0; fi
+[[ $# == 0 ]]
+[[ ! -e "$work" ]]; mkdir -m 700 "$work" "$work/evidence"
 elf32() {
     readelf -h "$1" > "$work/evidence/elf-$(basename "$1").txt"
     grep -E 'Class: +ELF32$' "$work/evidence/elf-$(basename "$1").txt"
