@@ -3,6 +3,8 @@ name: fast patch audit
 on:
   workflow_call:
   workflow_dispatch:
+  push:
+    branches: ["dot/diag-wine29-generated"]
 
 permissions:
   contents: read
@@ -53,5 +55,58 @@ jobs:
         with:
           name: patch-text-audit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/deletion-audit.json
+          if-no-files-found: error
+          retention-days: 7
+
+
+  generated-consistency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Run real generator fixture and mutation controls
+        run: python3 scripts/tests/test_check_generated.py
+
+      - name: Regenerate protocol outputs (report-only drift)
+        id: generated
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMPDIR="$RUNNER_TEMP" python3 scripts/check-generated.py \
+            --known scripts/ci/generated-known-drift.json --output "$RUNNER_TEMP/generated-audit.json"
+
+      - name: Write generation audit summary
+        if: ${{ always() && (steps.generated.outcome == 'success' || steps.generated.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "generated-audit.json"), encoding="utf-8") as f:
+              report = json.load(f)
+          print("### Protocol generation audit (advisory)")
+          if "error" in report:
+              print("Audit incomplete; investigate the tooling error in its artifact.")
+          for name in ("pristine", "applied"):
+              if name not in report:
+                  continue
+              a = report[name]
+              print(f"- {name}: {a['status']} (deterministic={a['deterministic']}, fixed point={a['fixed_point']})")
+              for path, row in a["outputs"].items():
+                  if row["before"] != row["generated"]:
+                      print(f"  - regeneration required: `{path}`")
+          print("This checks make_requests only. Deterministic drift is not a semantic/runtime failure.")
+          PY
+
+      - name: Upload generation provenance and drift report
+        if: ${{ always() && (steps.generated.outcome == 'success' || steps.generated.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: generated-audit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/generated-audit.json
           if-no-files-found: error
           retention-days: 7

@@ -80,10 +80,21 @@ patchset は機械的移植として証明できる。
 - 運用: 最初は report-only。コア patchset から fail 化。誤検出率
   20% 超なら fail 化しない (閾値ではなくマッチャを直す)。
 
-### A2 生成ファイル整合性 scripts/check-generated.sh
-- protocol.def 等の生成元を触るパッチは、適用済み shadow tree で
-  再生成し、生成物に差分が出ないことを確認。build.yml が既に
-  make_requests を実行しているので、その差分チェック化で足りる。
+### A2 生成ファイル整合性 scripts/check-generated.py
+- このゲートの初期対象は build.yml が使用する `tools/make_requests` に限定:
+  `server/protocol.def` / `server/*.c` 等の入力から
+  `include/wine/server_protocol.h` / `server/request_trace.h` /
+  `server/request_handlers.h` を再生成する。configure 等の別生成器は未対象。
+- Git の固定 HEAD を一時ディレクトリに展開し、無適用と全 patchset 適用後を別々に比較する。
+  独立した2コピー・異なる Perl hash seed での一致と、再実行時の固定点を確認する。
+  作業ツリー、成果物、ビルド、ランタイムは変更しない。
+- 現在の既知の決定的差分は `scripts/ci/generated-known-drift.json` に記録。
+  入力・生成器・全出力の前後ハッシュ完全一致時だけ既知扱いとし、
+  未知の決定的差分も report-only。既知扱いは意味的な正しさの証明ではない。
+  非決定性、固定点失敗、未検証の生成器ハッシュ、適用失敗は検査未完了 (exit 2)。
+- 明示的にレビュー済みの生成器・適用スクリプトのハッシュのみ実行する。
+  upstream 更新で変わる場合は実行前にレビューして登録を更新する。
+  実生成器を用いた変異テストと JSON のハッシュ証跡を gate-fast.yml に保存する。
 
 ### A3 原典ピン留め + Δ-hash 認証
 - definition に Origin-Repo / Origin-SHA / Origin-Range /
