@@ -22,6 +22,23 @@ mountpoint -q /dev/shm || mount -t tmpfs -o mode=1777 tmpfs /dev/shm
 mountpoint -q /dev/pts || mount -t devpts devpts /dev/pts
 mountpoint -q /run || mount -t tmpfs tmpfs /run
 chmod 1777 /tmp
+# mmdebstrap intentionally blanks /etc/machine-id for reproducibility; generate
+# a new private, valid ID inside this one offline disposable guest.
+machine_id="$(cat /proc/sys/kernel/random/uuid)"
+machine_id="${machine_id//-/}"
+[[ "$machine_id" =~ ^[0-9a-f]{32}$ && "$machine_id" != 00000000000000000000000000000000 ]]
+printf '%s\n' "$machine_id" >/etc/machine-id
+chmod 0644 /etc/machine-id
+mkdir -p /var/lib/dbus
+if [[ -L /var/lib/dbus/machine-id ]]; then
+    [[ "$(readlink -f /var/lib/dbus/machine-id)" == /etc/machine-id ]]
+else
+    printf '%s\n' "$machine_id" >/var/lib/dbus/machine-id
+    chmod 0644 /var/lib/dbus/machine-id
+fi
+cmp /etc/machine-id /var/lib/dbus/machine-id
+unset machine_id
+echo GUEST_MACHINE_ID_VALID
 uname -r
 [[ "$(uname -r)" == "$(cat /kernel-version)" ]]
 test "$(ls /sys/class/net | tr '\n' ' ')" = 'lo '
@@ -95,6 +112,8 @@ setpriv --reuid=65534 --regid=65534 --clear-groups bash -euo pipefail -c '
     sha256sum -c /test/wine-source-bytes.sha256
     echo WINE_READONLY_NONROOT_ACCESS_PASS
 ' bash "${files[@]}" | tee /results/wine-bytes.txt
+df -Pm /test | tee /results/disk-before.txt
+df -Pi /test | tee /results/inodes-before.txt
 cd /test
 export HOME=/test/home RUNNER_ENVIRONMENT=github-hosted
 setpriv --reuid=65534 --regid=65534 --clear-groups ./native | tee /results/native.log

@@ -55,6 +55,7 @@ grep -Fx NATIVE_ALSA_CC_PASS "$results/guest/results/native.log"
 [[ "$(grep -c ': OK$' "$results/guest/results/wine-bytes.txt")" == 5 ]]
 grep -Fx WINE_READONLY_NONROOT_ACCESS_PASS "$results/guest/results/wine-bytes.txt"
 grep -Fx WINE_READONLY_NONROOT_ACCESS_PASS "$console"
+grep -Fx GUEST_MACHINE_ID_VALID "$console"
 grep -Fx QEMU64_CPU_CAPABILITIES_PASS "$console"
 grep -Fx QEMU64_CPU_CAPABILITIES_PASS "$results/guest/results/cpu-capabilities.txt"
 grep -Fx GUEST_KERNEL_UNTAINTED_PASS "$console"
@@ -65,5 +66,9 @@ rows=json.loads(Path(sys.argv[1]).read_text())
 assert [(row['case'],row['state']) for row in rows] == [
     ('pe32-positive','PASS'), ('pe32-negative','PASS'),
     ('pe64-positive','PASS'), ('pe64-negative','PASS')]
+assert all(r['prefix_cleanup']=='REMOVED_AFTER_QUIESCENCE' and
+           r['disk_after_cleanup']['available_bytes']>0 and
+           r['disk_after_cleanup']['available_inodes']>0 and
+           'wineboot_seconds' in r for r in rows)
 PY
 echo 'PASS: real native guest ALSA and exact sealed Wine PE32/PE64 controller-only loopback' >"$results/status.txt"

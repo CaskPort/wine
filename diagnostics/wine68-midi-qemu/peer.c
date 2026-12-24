@@ -3,7 +3,18 @@
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include "cc.h"
+
+/* Retain port presence before Wine initializes. 10s readiness + 240s
+ * wineboot + 40s probe + 20s margin, independently capped by supervisor. */
+#define PEER_WAIT_MS 310000
+static long long monotonic_ms(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) < 0) return -1;
+    return 1000LL*ts.tv_sec + ts.tv_nsec/1000000;
+}
 
 int main(int argc, char **argv)
 {
@@ -14,6 +25,7 @@ int main(int argc, char **argv)
     unsigned short flags;
     const char *name;
     struct pollfd descriptors[16];
+    long long start, deadline;
 
     if (argc != 2 || (strcmp(argv[1], "positive") &&
                       strcmp(argv[1], "negative") && strcmp(argv[1], "check"))) return 2;
@@ -41,18 +53,27 @@ int main(int argc, char **argv)
     num = snd_seq_poll_descriptors_count(seq, POLLIN);
     if (num < 1 || num > 16 || snd_seq_poll_descriptors(seq, descriptors, num, POLLIN) != num)
         return 4;
+    start = monotonic_ms();
+    if (start < 0) return 5;
+    deadline = start + PEER_WAIT_MS;
     printf("READY %d:%d\n", client, port);
     fflush(stdout);
     /* A separate supervisor bounds the wait even if unrelated events arrive. */
     for (;;)
     {
+        long long now = monotonic_ms();
+        if (now < 0 || now >= deadline)
+        {
+            fprintf(stderr,"PEER_DEADLINE_EXPIRED %dms\n",PEER_WAIT_MS);
+            return 5;
+        }
         /* ALSA may already have multiple events in its userspace input buffer.
          * Poll kernel descriptors only when the nonblocking read says EAGAIN. */
         ev = NULL;
         status = snd_seq_event_input(seq, &ev);
         if (status == -EAGAIN)
         {
-            status = poll(descriptors, num, 120000);
+            status = poll(descriptors, num, (int)(deadline-now));
             if (status < 0 && errno == EINTR) continue;
             if (status <= 0)
             {

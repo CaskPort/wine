@@ -86,8 +86,21 @@ cp "$results/wine-source-bytes.sha256" root/test/wine-source-bytes.sha256
 sha256sum root/test/{native,peer,probe32.exe,probe64.exe,run.py} >"$results/observers.sha256"
 # Ext4 via regular sparse file (no mount, no loop device or privileged node creation).
 size_mib=$(du -sm root | cut -f1)
-[[ "$size_mib" =~ ^[0-9]+$ ]]
-truncate -s "$((size_mib+4096))M" guest.img
+payload_mib=$(du -sm root/install68 | cut -f1)
+host_free_mib=$(df -Pm "$work" | awk 'NR==2{print $4}')
+[[ "$size_mib" =~ ^[0-9]+$ && "$payload_mib" =~ ^[0-9]+$ &&
+   "$host_free_mib" =~ ^[0-9]+$ ]]
+# One prefix at a time. Reserve at least 6 GiB or twice the installed payload
+# plus 2 GiB (more than one case's measured prior footprint), whichever is
+# greater. Sparse capacity is not physical free space: gate actual host space.
+spare_mib=$((2*payload_mib+2048))
+(( spare_mib >= 6144 )) || spare_mib=6144
+physical_required_mib=$((size_mib+2*payload_mib+1024))
+(( physical_required_mib >= size_mib+4096 )) || physical_required_mib=$((size_mib+4096))
+printf 'root_mib=%s payload_mib=%s spare_mib=%s host_free_mib=%s host_required_mib=%s\n' \
+    "$size_mib" "$payload_mib" "$spare_mib" "$host_free_mib" "$physical_required_mib" >"$results/disk-plan.txt"
+(( host_free_mib >= physical_required_mib ))
+truncate -s "$((size_mib+spare_mib))M" guest.img
 mke2fs -q -F -t ext4 -E root_owner=0:0 -d root guest.img
 cp "root/boot/vmlinuz-$version" kernel
 cp "root/boot/initrd.img-$version" initrd
