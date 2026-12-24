@@ -25,17 +25,19 @@ jobs:
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/results"
           echo 'INCOMPLETE: runtime not yet verified' >"$RUNNER_TEMP/results/status.txt"
-          parent=62fdc8935cf77b1ba47ad8cf9dc99a5bc079ca8c
+          parent=8831c5bcd6d73fa45061691597c5bd430c79c456
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 &&
              "$GITHUB_REF_NAME" == dot/diag-wine68-midi-loopback &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == e7eaa5f962cbfc78a62647091bfbedd7e59923b3 ]]
+             "$(git rev-parse "$parent^{tree}")" == ac13a10028d216fe5762e3334bcc6ca4550e48dc ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-loopback/prepare-seq.sh)" == 58ed2163972a8d22a07753cc692685c6360207ca ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-loopback/run.sh)" == f5b9aa67449e1b9225e371dd9c347544265771af ]]
           git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
-          printf 'A\t.github/workflows/wine68-midi-loopback.yml\nA\tdiagnostics/wine68-midi-loopback/cc.h\nA\tdiagnostics/wine68-midi-loopback/peer.c\nA\tdiagnostics/wine68-midi-loopback/probe.c\nA\tdiagnostics/wine68-midi-loopback/run.py\nA\tdiagnostics/wine68-midi-loopback/run.sh\nA\tdiagnostics/wine68-midi-loopback/selftest.c\n' | cmp - "$RUNNER_TEMP/changed"
+          printf 'M\t.github/workflows/wine68-midi-loopback.yml\nA\tdiagnostics/wine68-midi-loopback/prepare-seq.sh\nM\tdiagnostics/wine68-midi-loopback/run.sh\n' | cmp - "$RUNNER_TEMP/changed"
           git ls-tree -r HEAD -- diagnostics/wine68-midi-loopback | awk '$1!="100644" {exit 1}'
       - name: Check official archived Wine package and its provenance
         timeout-minutes: 13
@@ -43,17 +45,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash diagnostics/wine68-format-batch/seal.sh
       - name: Build independent observers and execute with real ALSA sequencer
-        timeout-minutes: 16
+        timeout-minutes: 22
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=1 update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
-            libasound2-dev ffmpeg xvfb xauth x11-utils zstd libfreetype6 libxext6 libxfixes3 libxi6 \
+            libasound2-dev kmod ffmpeg xvfb xauth x11-utils zstd libfreetype6 libxext6 libxfixes3 libxi6 \
             libxrandr2 libxcursor1 libxrender1 libxinerama1 libgl1 libgnutls30t64 libwayland-client0 \
             libxkbcommon0 libxkbregistry0
           mkdir "$RUNNER_TEMP/midi"
           cp diagnostics/wine68-midi-loopback/* "$RUNNER_TEMP/midi/"
           cd "$RUNNER_TEMP/midi"
+          bash prepare-seq.sh "$RUNNER_TEMP/results"
           env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$PWD" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
             xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" bash run.sh \
             "$RUNNER_TEMP/install68" "$RUNNER_TEMP/results"
@@ -63,6 +66,10 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/results"
           cat status.txt >>"$GITHUB_STEP_SUMMARY"
+          if [[ ! -f gate.txt ]]; then
+            echo 'Runtime gate not reached' >>"$GITHUB_STEP_SUMMARY"
+            exit 77
+          fi
           grep -Fx MIDI_GATE_PASS gate.txt >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -71,3 +78,4 @@ jobs:
           path: ${{ runner.temp }}/results/
           retention-days: 7
           if-no-files-found: error
+

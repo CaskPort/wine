@@ -17,13 +17,8 @@ for bits in 32 64; do
     "$target-gcc" -std=c11 -Wall -Wextra -Werror -O2 probe.c -o "probe$bits.exe" -lwinmm
     "$target-objdump" -f "probe$bits.exe" | grep -F "file format $fmt" >"$results/pe$bits-format.txt"
 done
-# Hosted disposable VM only: try its ordinary kernel sequencer module, not a fake device.
-if ! [[ -c /dev/snd/seq ]]; then
-    if command -v modprobe >/dev/null; then
-        sudo -n modprobe snd_seq >"$results/seq-module.txt" 2>&1 || :
-        command -v udevadm >/dev/null && udevadm settle --timeout=5 || :
-    fi
-fi
+# Module preparation runs on the hosted VM before the sanitized Wine environment.
+# Do not perform privileged work inside the playback process.
 if ! [[ -c /dev/snd/seq ]]; then
     echo 'UNSUPPORTED_INFRASTRUCTURE: actual ALSA sequencer device unavailable; WinMM runtime NOT_RUN' | tee "$results/status.txt"
     exit 77
