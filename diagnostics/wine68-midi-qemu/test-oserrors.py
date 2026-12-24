@@ -40,9 +40,42 @@ def setup(root, wine, server, deny=False):
     peer.chmod(0o700)
     return install,work,results
 
-def run(install,work,results):
-    result=subprocess.run([sys.executable,str(script),str(install),str(results),
-                           '--min-free-mib','1'],
+# Unit tests execute on a shared host with unrelated same-UID processes, unlike
+# the guest. Inject only the proc DIRECTORY ENUMERATION in this test subprocess
+# (not run.py). Keep real stat/read_bytes for the deliberately started child.
+# An explicit inaccessible unrelated fixture tests that fail-closed behavior.
+SCOPED_PROC = r"""
+import pathlib, runpy, sys
+from pathlib import Path
+script, scenario, *args = sys.argv[1:]
+work = Path.cwd()
+original_iterdir = Path.iterdir
+original_read_bytes = Path.read_bytes
+fixture = work/'proc-fixture'/'999999'
+def scoped_iterdir(path):
+    if path != Path('/proc'):
+        return original_iterdir(path)
+    entries = []
+    for case in ('pe32-positive','pe32-negative','pe64-positive','pe64-negative'):
+        pid_file = work/case/'home/child.pid'
+        if pid_file.exists():
+            entries.append(Path('/proc')/str(int(pid_file.read_text())))
+    if scenario == 'inaccessible':
+        entries.append(fixture)
+    return iter(entries)
+def scoped_read_bytes(path):
+    if scenario == 'inaccessible' and path == fixture/'environ':
+        raise PermissionError(13, 'Permission denied', str(path))
+    return original_read_bytes(path)
+Path.iterdir = scoped_iterdir
+Path.read_bytes = scoped_read_bytes
+sys.argv = [script,*args]
+runpy.run_path(script,run_name='__main__')
+"""
+
+def run(install,work,results,scenario='isolated'):
+    result=subprocess.run([sys.executable,'-c',SCOPED_PROC,str(script),scenario,
+                           str(install),str(results),'--min-free-mib','1'],
                           cwd=work,env={**os.environ,'RUNNER_ENVIRONMENT':'github-hosted'},
                           capture_output=True,text=True,timeout=25)
     assert result.returncode!=0, result
@@ -112,3 +145,20 @@ with tempfile.TemporaryDirectory(prefix='midi-live-child-unit-') as td:
                 os.kill(int(pid_file.read_text()),signal.SIGTERM)
             except ProcessLookupError:
                 pass
+
+# Even if the inaccessible process is actually unrelated, the real scan
+# cannot establish that fact; the production code must leave the prefix intact.
+with tempfile.TemporaryDirectory(prefix='midi-inaccessible-proc-unit-') as td:
+    install,work,results=setup(Path(td),'exit 42','exit 0')
+    fixture=work/'proc-fixture'/'999999'
+    fixture.mkdir(parents=True)
+    (fixture/'environ').write_bytes(b'WINEPREFIX=/unrelated\0')
+    rows=run(install,work,results,scenario='inaccessible')
+    assert rows[0]['prefix_cleanup']=='NOT_PROVEN'
+    assert rows[0]['reason_type']=='CalledProcessError'
+    assert any('disposable prefix cleanup: PermissionError' in e and '999999/environ' in e
+               for e in rows[0]['cleanup_errors']), rows
+    assert [r['state'] for r in rows[1:]]==['NOT_RUN']*3
+    assert (work/cases[0]).is_dir()
+    assert (fixture/'environ').read_bytes()==b'WINEPREFIX=/unrelated\0'
+    print('INACCESSIBLE_UNRELATED_PROC_FAILS_CLOSED')
