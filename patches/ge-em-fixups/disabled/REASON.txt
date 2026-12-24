@@ -1,4 +1,8 @@
-ge-em-fixups disabled set (54 files) — deferred 2026-10-30.
+ge-em-fixups disabled set (53 files) — deferred 2026-10-30.
 Reason: context drift vs wine-mirror 11.20 (wayland overlay stack + ntdll signal + display rework).
 Each needs manual rebase; GREEN set (19 files) stays in main dir and passes strict git apply.
 Re-enable individually after rebase + full series replay.
+
+2026-12-25: 0012-winewayland-handle-window-state-unlock-callback.patch
+re-enabled unchanged as ge-wineland-child-rendering/0093 after the Wayland
+series introduces the callback. The original early position still fails strict replay.
