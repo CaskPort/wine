@@ -1,0 +1,21 @@
+{
+  "generator_sha256": "21ade5c8de1bdc489de0026f95de1baca91ed96edd3b9751d74c38b9b26f2ca9",
+  "input_sha256": "1c3c5d247daf3ae1af5c1cb25b2d2bf9d1fa972802d46472f773fd06c626ea82",
+  "outputs": {
+    "include/wine/server_protocol.h": {
+      "before": "0d3f34e22921cfe1031f1a6dff93dac9011b0b6cd19e4c1b730c7fec06f6c5ba",
+      "generated": "856eed49159551f563f33a7e4956b5bac95f7948d3fe5b51cc004a31b416d97f"
+    },
+    "server/request_handlers.h": {
+      "before": "28658bbd9598cc3d9680bd8e3fd955ba6e18b8a1a25ad497a1e7cf39a3113e4a",
+      "generated": "88fdef966a9829624a986957c1bd657785af976b6f521cabc493ca5c0c67a91c"
+    },
+    "server/request_trace.h": {
+      "before": "ba6234519b447f9a633987cc61531391f1cb3eae3aaad393dd22507a5a33f6d5",
+      "generated": "5f070a1ac6f6db14573f065d964487c8052f7855a5115a2d327997557a2a7f64"
+    }
+  },
+  "patch_tree": "f2bbc8d82bea734db74cfd564c3e0954df97ba10",
+  "source_sha": "6412bf8f4074ee229683e0c9d69ae3b42361cbda",
+  "source_tree": "c7ac6b754f608496c0cd046ba1466c7402d0e3a0"
+}
