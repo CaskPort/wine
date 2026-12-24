@@ -1,16 +1,16 @@
 #!/bin/bash
-# Diagnostic branch only: exact same-run archived package, never the staged tree.
+# Diagnostic branch only: exact pinned previous-run archived package, never the staged tree.
 set -euo pipefail
 [[ $# == 4 ]]
-original=$(realpath "$1")
+provenance=$(realpath "$1")
 downloaded=$(realpath "$2")
 boot=$(realpath "$3")
 probes=$(realpath "$4")
 [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_REPOSITORY" == CaskPort/wine &&
    "$GITHUB_REPOSITORY_ID" == 1389904798 && "$GITHUB_EVENT_NAME" == push &&
-   "$GITHUB_REF" == refs/heads/dot/diag-wine68-h264-dmo && "$GITHUB_RUN_ATTEMPT" == 1 &&
+   "$GITHUB_REF" == refs/heads/dot/diag-wine68-h264-dmo-archive && "$GITHUB_RUN_ATTEMPT" == 1 &&
    "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-   "$(git rev-parse HEAD^)" == 06d903cb5935890f35198068c3a34dff383fb543 &&
+   "$(git rev-parse HEAD^)" == 9fbbc8932cef3737de0992a6ba1f507a0d6a7b85 &&
    "$(git -C "$probes" rev-parse HEAD)" == cc18010e138eb2e3c7fe24bf094fd204db257ff3 ]]
 [[ -z "$(git -C "$probes" status --porcelain)" ]]
 probe_dir="$probes/diagnostics/wine68-format-batch"
@@ -19,41 +19,9 @@ work=$(mktemp -d "$RUNNER_TEMP/h264-dmo-replay.XXXXXX")
 evidence="$RUNNER_TEMP/h264-dmo-product-evidence"
 mkdir -m 700 "$evidence"
 trap 'rm -rf -- "$work"' EXIT
-printf 'INCOMPLETE: same-run archive not yet verified\n' > "$evidence/summary.md"
-export PATCH_TREE_SHA SERIES_SHA256
-PATCH_TREE_SHA=$(git rev-parse HEAD:patches)
-SERIES_SHA256=$(sha256sum patches/series.conf | cut -d ' ' -f 1)
-python3 - "$original" "$downloaded" "$boot" "$evidence" <<'PY_SEAL'
-import hashlib,json,os,re,sys
-from pathlib import Path
-a,b,boot,out=map(Path,sys.argv[1:])
-expected={"BUILD-INFO.txt","SHA256SUMS","wine-wow64.tar.zst"}
-for p in (a,b):
-    assert {x.name for x in p.iterdir()}==expected
-    assert all(x.is_file() and not x.is_symlink() for x in p.iterdir())
-    assert 0<(p/"wine-wow64.tar.zst").stat().st_size<=600_000_000
-sums=(b/"SHA256SUMS").read_bytes()
-assert re.fullmatch(rb"[0-9a-f]{64}  wine-wow64\.tar\.zst\n",sums)
-assert sums==(a/"SHA256SUMS").read_bytes()==(boot/"tested-SHA256SUMS").read_bytes()
-info=(b/"BUILD-INFO.txt").read_text()
-assert info==(a/"BUILD-INFO.txt").read_text()
-for key,value in {"source_sha":os.environ["GITHUB_SHA"],
-                  "source_ref":os.environ["GITHUB_REF"],"repository":os.environ["GITHUB_REPOSITORY"],
-                  "workflow":os.environ["GITHUB_WORKFLOW_REF"],"run_id":os.environ["GITHUB_RUN_ID"],
-                  "run_attempt":os.environ["GITHUB_RUN_ATTEMPT"],"patch_tree_sha":os.environ["PATCH_TREE_SHA"],
-                  "series_sha256":os.environ["SERIES_SHA256"],"runtime_gate":"not_run"}.items():
-    assert [l for l in info.splitlines() if l.startswith(key+"=")]==[f"{key}={value}"],key
-digest=sums.split()[0].decode()
-for p in (a,b):
-    with (p/"wine-wow64.tar.zst").open("rb") as f: assert hashlib.file_digest(f,"sha256").hexdigest()==digest
-for bits in (32,64):
-    assert (boot/f"pe{bits}.log").read_text().splitlines().count(f"wow64-probe-ok:{bits}")==1
-    assert (boot/"boot-step.log").read_text().splitlines().count(f"PASS PE{bits} (fresh prefix)")==1
-(out/"BUILD-INFO.txt").write_text(info)
-(out/"SHA256SUMS").write_bytes(sums)
-(out/"archive-seal.json").write_text(json.dumps(dict(inner=digest,size=(b/"wine-wow64.tar.zst").stat().st_size,
-                                                 boot="PE32 PE64",probe_commit="cc18010e138eb2e3c7fe24bf094fd204db257ff3"),indent=2))
-PY_SEAL
+printf 'INCOMPLETE: pinned producer archive not yet verified\n' > "$evidence/summary.md"
+python3 -I "$(git rev-parse --show-toplevel)/scripts/ci/h264-archive-seal.py" verify-replay \
+    "$provenance" "$downloaded" "$boot" "$evidence"
 mkdir "$work/install"
 timeout --kill-after=5s 120s zstd -dq -o "$work/install.tar" -- "$downloaded/wine-wow64.tar.zst"
 timeout --kill-after=5s 90s python3 - "$work/install.tar" "$work/install" <<'PY_TAR'
