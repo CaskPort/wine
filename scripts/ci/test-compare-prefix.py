@@ -27,3 +27,39 @@ for bad in (base.replace(b"#time=12345678\n",b""),base.replace(b"#arch=win64",b"
 export='Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software]\r\n@="x"\r\n'.encode("utf-16")
 assert registry(export,"export")["values"]=={"HKEY_CURRENT_USER\\Software":{"@":'"x"'}}
 print("14 registry/prefix controls pass")
+
+
+# Evidence publication must never follow symlinks even on failure.
+import tempfile,zipfile,os
+with tempfile.TemporaryDirectory() as td:
+ root=Path(td);case=root/"case";evidence=root/"evidence";case.mkdir();evidence.mkdir()
+ prefix=case/"prefix";prefix.mkdir();(prefix/"system.reg").write_text("fixture")
+ (prefix/"z:").symlink_to(root)
+ write_top(prefix,case/"listing.json")
+ info=json.loads((case/"listing.json").read_text())
+ assert info["hives"]=={"system.reg":"file","user.reg":"missing","userdef.reg":"missing"}
+ assert next(x for x in info["entries"] if x["name"]=="z:")["type"]=="symlink"
+ result=evidence/"results";result.mkdir();stage=case/"stage";stage.mkdir()
+ (stage/"boot.log").write_text("boot");(stage/"status.json").write_text("{}")
+ (stage/"unrelated").symlink_to(prefix)
+ publish_stage(stage,result/"old")
+ zip_path=root/"evidence.zip";seal_evidence(evidence,zip_path)
+ with zipfile.ZipFile(zip_path) as z:
+  assert set(z.namelist())=={"results/old/boot.log","results/old/status.json"}
+ for kind in ("symlink","unexpected","hardlink","case-dir"):
+  dst=result/"old"/"probe-32.log"
+  if kind=="symlink":dst.symlink_to(prefix/"system.reg")
+  elif kind=="unexpected":dst= result/"old"/"secret";dst.write_text("not uploaded")
+  elif kind=="hardlink":os.link(prefix/"system.reg",dst)
+  else:dst=result/"old"/"case";dst.mkdir()
+  bad=root/f"{kind}.zip"
+  try:seal_evidence(evidence,bad)
+  except ValueError:assert not bad.exists()
+  else:raise AssertionError("unsafe artifact accepted")
+  if dst.is_dir() and not dst.is_symlink():dst.rmdir()
+  else:dst.unlink()
+ (stage/"probe-32.log").symlink_to(prefix/"system.reg")
+ try:publish_stage(stage,result/"new")
+ except ValueError:assert not (result/"new/probe-32.log").exists()
+ else:raise AssertionError("unsafe stage symlink accepted")
+ print("7 isolation/publication controls pass")

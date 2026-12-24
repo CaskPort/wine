@@ -1,18 +1,18 @@
 name: Wine 29 sealed fresh-prefix comparison
 on:
   push:
-    branches: [dot/diag-wine29-prefix]
+    branches: [dot/diag-wine29-prefix-v2]
     paths: [.github/workflows/wine29-prefix.yml]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: wine29-prefix
+  group: wine29-prefix-v2
   cancel-in-progress: false
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -21,20 +21,21 @@ jobs:
       - name: Exact diagnostic scope only
         run: |
           set -euo pipefail
-          parent=0917f630f402ff7b18b26417105d9f8e46fc25e4
+          parent=6504ef7320b4ff62994b39d65e003c70721dc81d
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
-             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine29-prefix &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine29-prefix-v2 &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == d02e60383b56791662298611350087ba432da453 &&
+             "$(git rev-parse "$parent^{tree}")" == 479e39b4dbb4c2b9868f1198b094b4f4ee587325 &&
              "$(git rev-parse HEAD:patches)" == f2bbc8d82bea734db74cfd564c3e0954df97ba10 ]]
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/manifest-scope"
-          printf 'A\t%s\n' .github/workflows/wine29-prefix.yml scripts/ci/{compare-prefix.py,test-compare-prefix.py} | sort | cmp - "$RUNNER_TEMP/manifest-scope"
+          { printf 'M\t%s\n' .github/workflows/wine29-prefix.yml scripts/ci/{compare-prefix.py,test-compare-prefix.py}; printf 'A\t%s\n' scripts/ci/flush-prefix.c; } | sort | cmp - "$RUNNER_TEMP/manifest-scope"
           mkdir -m 700 "$RUNNER_TEMP/prefix-evidence"
           [[ "$(git rev-parse HEAD:scripts/ci/compare-install.py)" == e0b1ab78ec009247845b1d32f5eaa68321b1d2e0 &&
              "$(git rev-parse HEAD:scripts/ci/test-compare-install.py)" == 097ad29b4ca042cd06d53ed6048b0acc5dfcfda3 &&
-             "$(git rev-parse HEAD:scripts/ci/compare-prefix.py)" == 35b1ac3f09ac93fe905acc183e3f5b2e4610984c &&
-             "$(git rev-parse HEAD:scripts/ci/test-compare-prefix.py)" == 1190f925dd2e50b119ca2d318a3ea90b94611558 ]]
+             "$(git rev-parse HEAD:scripts/ci/compare-prefix.py)" == e3b2cac9b4d08faca5942a5ae9c20f8ac00cb0c0 &&
+             "$(git rev-parse HEAD:scripts/ci/test-compare-prefix.py)" == 292b0cce9b6c4c119a0cd20f08cc042b402b4b59 &&
+             "$(git rev-parse HEAD:scripts/ci/flush-prefix.c)" == 0e37c2828194b30cd7cfffa0a49af8e501675a15 ]]
       - name: Download two exact sealed artifacts (no Wine build)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,17 +60,18 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 xvfb xauth zstd \
             libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 libxcomposite1 libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0 libasound2t64 libpulse0 libfontconfig1 libdbus-1-3 libvulkan1
           python3 -B scripts/ci/test-compare-prefix.py | tee "$RUNNER_TEMP/prefix-evidence/selftest.log"
-          mkdir "$RUNNER_TEMP/prefix-probes" "$RUNNER_TEMP/prefix-home"
+          mkdir -m 700 "$RUNNER_TEMP/prefix-probes" "$RUNNER_TEMP/prefix-home" "$RUNNER_TEMP/prefix-case"
           for abi in 32 64; do
             cc=i686-w64-mingw32-gcc; [[ "$abi" == 32 ]] || cc=x86_64-w64-mingw32-gcc
             "$cc" -Werror -Wall -Wextra -DEXPECTED_BITS="$abi" scripts/ci/wow64-boot-probe.c -o "$RUNNER_TEMP/prefix-probes/probe-$abi.exe"
           done
+          x86_64-w64-mingw32-gcc -Werror -Wall -Wextra -O2 scripts/ci/flush-prefix.c -o "$RUNNER_TEMP/prefix-probes/flush-prefix.exe" -ladvapi32
           file "$RUNNER_TEMP"/prefix-probes/*.exe | tee "$RUNNER_TEMP/prefix-evidence/pe.txt"
           grep -Eq 'probe-32.exe:.*PE32 executable' "$RUNNER_TEMP/prefix-evidence/pe.txt"
           grep -Eq 'probe-64.exe:.*PE32\+ executable' "$RUNNER_TEMP/prefix-evidence/pe.txt"
           sha256sum "$RUNNER_TEMP"/prefix-probes/*.exe > "$RUNNER_TEMP/prefix-evidence/probe-hashes.txt"
       - name: Isolated offline Xvfb cold boot and report-only prefix comparison
-        timeout-minutes: 15
+        timeout-minutes: 28
         run: |
           set -euo pipefail
           # A new network namespace contains only loopback; no host networking
@@ -77,16 +79,23 @@ jobs:
           sudo -n unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups \
             env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/prefix-home" LC_ALL=C TZ=UTC \
             GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
-            xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' timeout --kill-after=10s 840s \
+            xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' timeout --kill-after=10s 1600s \
             python3 -B "$GITHUB_WORKSPACE/scripts/ci/compare-prefix.py" "$RUNNER_TEMP/17658396706.zip" "$RUNNER_TEMP/17783462206.zip" \
-            "$RUNNER_TEMP/prefix-evidence/results" "$RUNNER_TEMP/prefix-probes" | tee "$RUNNER_TEMP/prefix-evidence/run.log"
+            "$RUNNER_TEMP/prefix-evidence/results" "$RUNNER_TEMP/prefix-probes" "$RUNNER_TEMP/prefix-case" | tee "$RUNNER_TEMP/prefix-evidence/run.log"
           test -s "$RUNNER_TEMP/prefix-evidence/results/comparison.json"
           printf 'Two exact overlay archives cold-booted independently; raw hives, explicit reg exports and file/link inventories compared report-only. No stock-baseline/runtime-equivalence claim.\n' >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload result
+      - name: Seal only finite safe evidence
+        id: seal
         if: always()
+        run: |
+          set -euo pipefail
+          python3 -B scripts/ci/compare-prefix.py seal-evidence "$RUNNER_TEMP/prefix-evidence" "$RUNNER_TEMP/prefix-evidence.zip"
+          test -f "$RUNNER_TEMP/prefix-evidence.zip" && test ! -L "$RUNNER_TEMP/prefix-evidence.zip"
+      - name: Upload only sealed evidence ZIP
+        if: always() && steps.seal.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: wine29-prefix-${{ github.run_id }}
-          path: ${{ runner.temp }}/prefix-evidence/
+          name: wine29-prefix-v2-${{ github.run_id }}
+          path: ${{ runner.temp }}/prefix-evidence.zip
           if-no-files-found: error
           retention-days: 7

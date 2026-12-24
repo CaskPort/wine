@@ -100,7 +100,101 @@ def invoke(argv,env,log,timeout=120):
     require(r.returncode==0,"command failed: "+str(argv[0])+" "+str(r.returncode))
     return r
 
-def snapshot(zip_path,pin,case,out,probes):
+# Never write case-owned install/prefix/HOME or registry export destinations under
+# the upload root. Only these exact bounded regular files may cross that boundary.
+CASE_FILES={"version.log","boot.log","probe-32.log","probe-64.log","HKLM.log","HKCU.log","HKU-default.log",
+            "HKLM.reg","HKCU.reg","HKU-default.reg","system.reg","user.reg","userdef.reg",
+            "shutdown.log","server-wait.log","server-kill.log","server-final-wait.log",
+            "top-before-shutdown.json","top-after-shutdown.json","top-after-explicit-flush.json",
+            "flush.log","snapshot.json","status.json","quiesced.json"}
+ROOT_FILES={"17658396706.json","17783462206.json","selftest.log","pe.txt","probe-hashes.txt","run.log",
+            "results/status.json","results/comparison.json"}
+LANES=("old","new","old-flush-control","new-flush-control")
+ALLOWED=ROOT_FILES|{f"results/{lane}/{name}" for lane in LANES for name in CASE_FILES}
+HIVES=("system.reg","user.reg","userdef.reg")
+
+def write_top(prefix,dest):
+    require(prefix.is_dir() and not prefix.is_symlink(),"prefix root missing or unsafe")
+    rows=[]
+    for p in sorted(prefix.iterdir()):
+        st=p.lstat()
+        mode=st.st_mode
+        kind="directory" if stat.S_ISDIR(mode) else "file" if stat.S_ISREG(mode) else "symlink" if stat.S_ISLNK(mode) else "other"
+        rows.append(dict(name=p.name,type=kind,mode=stat.S_IMODE(mode),size=st.st_size))
+    require(len(rows)<=1024,"unexpected prefix top-level entries")
+    dest.write_text(json.dumps(dict(entries=rows,hives={n:next((r["type"] for r in rows if r["name"]==n),"missing") for n in HIVES}),indent=2)+"\n")
+
+def safe_read(root,name):
+    require(root.is_dir() and not root.is_symlink(),"unsafe evidence root")
+    p=root/Path(name)
+    require(all(not (root/Path(*Path(name).parts[:i])).is_symlink() for i in range(1,len(Path(name).parts)+1)),
+            "unsafe evidence symlink "+name)
+    fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        require(stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_size<=64*1024**2,
+                "unsafe evidence type/size "+name)
+        data=f.read(64*1024**2+1)
+        require(len(data)==st.st_size,"evidence changed "+name)
+        return data
+
+def publish_stage(stage,dest):
+    dest.mkdir()
+    for n in sorted(CASE_FILES):
+        p=stage/n
+        if p.exists() or p.is_symlink():
+            data=safe_read(stage,n)
+            (dest/n).write_bytes(data)
+
+def seal_evidence(root,archive):
+    require(root.is_dir() and not root.is_symlink(),"missing or unsafe evidence root")
+    # Reject unexpected paths instead of silently including runner artifacts.
+    actual=set()
+    for base,dirs,files in os.walk(root,followlinks=False):
+        for name in dirs:
+            p=Path(base)/name;rel=p.relative_to(root).as_posix()
+            require(not p.is_symlink() and rel in {"results",*(f"results/{n}" for n in LANES)},"unexpected evidence directory "+rel)
+        for name in files:
+            rel=(Path(base)/name).relative_to(root).as_posix()
+            require(rel in ALLOWED,"unexpected evidence file "+rel)
+            actual.add(rel)
+    require(actual,"empty evidence")
+    require(not archive.exists() and not archive.is_symlink(),"output archive already exists")
+    total=0
+    try:
+        with zipfile.ZipFile(archive,"x",compression=zipfile.ZIP_DEFLATED) as z:
+            for n in sorted(actual):
+                data=safe_read(root,n);total+=len(data)
+                require(total<=256*1024**2,"evidence aggregate bound")
+                z.writestr(n,data)
+    except BaseException:
+        archive.unlink(missing_ok=True)
+        raise
+
+def run_case(zip_path,pin,case_base,out,probes,lane,flush=False):
+    # Same disposable absolute path per case; never an ancestor/descendant of output.
+    case=case_base/"case"
+    require(not case.exists() and not case.is_symlink(),"case not fresh")
+    case.mkdir(mode=0o700)
+    stage=case/"stage"
+    result=None;error=None
+    try:
+        result=snapshot(zip_path,pin,case,stage,probes,flush)
+    except Exception as e:
+        error=str(e)
+    finally:
+        stage.mkdir(exist_ok=True)
+        (stage/"status.json").write_text(json.dumps(dict(lane=lane,flush_control=flush,success=error is None,error=error))+"\n")
+        publish_stage(stage,out/lane)
+        # No traversal of symlinked prefix entries; rmtree removes these as links.
+        # Never reuse a case path if successful server quiescence was not attested.
+        if not (case/"prefix").exists() or (stage/"quiesced.json").is_file():
+            shutil.rmtree(case)
+        else:
+            raise ValueError("case retained outside evidence: server quiescence not verified")
+    return result,error
+
+def snapshot(zip_path,pin,case,out,probes,flush=False):
     out.mkdir()
     install=case/"install";prefix=case/"prefix";home=case/"home"
     require(not any(x.exists() for x in (install,prefix,home)),"not fresh")
@@ -126,49 +220,77 @@ def snapshot(zip_path,pin,case,out,probes):
             dest=out/(name+".reg")
             invoke([wine,"reg.exe","export",key,"Z:"+str(dest).replace("/","\\"),"/y"],env,out/(name+".log"))
             require(dest.is_file() and not dest.is_symlink(),"registry export missing "+name)
-        invoke([wine,"wineboot.exe","--end-session","--kill","--shutdown","--force"],env,out/"shutdown.log")
+        write_top(prefix,out/"top-before-shutdown.json")
+        if flush:
+            invoke([wine,probes/"flush-prefix.exe"],env,out/"flush.log")
+            require("PREFIX_FLUSH HKLM=0 HKCU=0 HKU_DEFAULT=0 OPEN=0" in (out/"flush.log").read_text(),
+                    "flush witness missing")
+            write_top(prefix,out/"top-after-explicit-flush.json")
+        # Identical original shutdown flags in both lanes; explicit RegFlushKey
+        # is the sole intentional diagnostic difference.
+        shutdown=["--end-session","--kill","--shutdown","--force"]
+        invoke([wine,"wineboot.exe",*shutdown],env,out/"shutdown.log")
         # Wait for genuine server termination and registry flush. A forced
         # server kill is only failure cleanup, never a successful snapshot.
         invoke([server,"-w"],env,out/"server-wait.log",45)
         ok=True
+        (out/"quiesced.json").write_text('{"normal_wait":true}\n')
     finally:
         if not ok:
             # Both fallbacks are bounded to this case-owned prefix. Never
             # allow failed quiescence to produce a comparison.
             try:
                 with (out/"server-kill.log").open("wb") as f:subprocess.run([server,"-k"],env=env,stdout=f,stderr=subprocess.STDOUT,timeout=15)
-            finally:invoke([server,"-w"],env,out/"server-final-wait.log",30)
+            finally:
+                invoke([server,"-w"],env,out/"server-final-wait.log",30)
+                (out/"quiesced.json").write_text('{"cleanup_wait":true}\n')
     require(ok,"prefix not quiescent")
-    reg={}
-    for name in ("system.reg","user.reg","userdef.reg"):
+    write_top(prefix,out/"top-after-shutdown.json")
+    absent=[]
+    for name in HIVES:
         src=prefix/name
-        require(src.is_file() and not src.is_symlink(),"hive missing "+name)
+        if not src.is_file() or src.is_symlink():
+            absent.append(name);continue
+        require(src.stat().st_size<=64*1024**2,"raw hive size "+name)
         shutil.copyfile(src,out/name)
-        reg[name]=registry(src.read_bytes(),"hive")
+    require(not absent,"hive missing "+",".join(absent))
+    reg={name:registry((out/name).read_bytes(),"hive") for name in HIVES}
     for name in ("HKLM","HKCU","HKU-default"):reg[name]=registry((out/(name+".reg")).read_bytes(),"export")
     inv=inventory(prefix)
     require("drive_c/windows/system32" in inv and "drive_c/windows/syswow64" in inv,"missing expected architecture dirs")
     record={"registry":reg,"inventory":inv}
     (out/"snapshot.json").write_text(json.dumps(record,ensure_ascii=False,sort_keys=True)+"\n")
-    # Delete only exact owned case children after successful server exit.
-    for x in (install,prefix,home):
-        require(x.parent==case and x.is_dir() and not x.is_symlink(),"unsafe cleanup")
-        shutil.rmtree(x)
     return record
 
 def main():
+    if len(sys.argv)==4 and sys.argv[1]=="seal-evidence":
+        seal_evidence(Path(sys.argv[2]),Path(sys.argv[3]));return 0
+    require(len(sys.argv)==6,"usage: OLD NEW OUTPUT PROBES CASE_BASE")
     require(os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and os.environ.get("GITHUB_ACTIONS")=="true","hosted only")
     require(set(Path("/proc/net/dev").read_text().splitlines()[i].split(":")[0].strip() for i in range(2,len(Path("/proc/net/dev").read_text().splitlines())))=={"lo"},"isolated network namespace required")
-    old,new,out,probes=map(Path,sys.argv[1:])
+    old,new,out,probes,case_base=map(Path,sys.argv[1:])
+    require(case_base.is_dir() and not case_base.is_symlink(),"unsafe case root")
+    a,b=out.resolve(),case_base.resolve()
+    require(a!=b and a not in b.parents and b not in a.parents and
+            out.parent.resolve() not in b.parents and out.parent.resolve()!=b,"case/evidence overlap")
     out.mkdir()
     spec=importlib.util.spec_from_file_location("compare_install",Path(__file__).with_name("compare-install.py"))
     m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-    case=Path(tempfile.mkdtemp(dir=out.parent,prefix="prefix29-"))
-    a=snapshot(old,m.PINS[0],case,out/"old",probes)
-    b=snapshot(new,m.PINS[1],case,out/"new",probes)
+    results={};errors={}
+    for lane,path,pin in (("old",old,m.PINS[0]),("new",new,m.PINS[1])):
+        record,error=run_case(path,pin,case_base,out,probes,lane)
+        results[lane]=record;errors[lane]=error
+        # Keep original failure as failure. Separate fresh control with explicit
+        # flush and graceful shutdown cannot be accepted as the original route.
+        if error and error.startswith("hive missing"):
+            _,control_error=run_case(path,pin,case_base,out,probes,lane+"-flush-control",True)
+            errors[lane+"-flush-control"]=control_error
+    (out/"status.json").write_text(json.dumps(errors,indent=2)+"\n")
+    if errors["old"] or errors["new"]:
+        print(json.dumps(errors));return 2
     require((out/"old/version.log").read_text()==(out/"new/version.log").read_text(),"Wine version mismatch")
-    results=compare(a,b)
+    results=compare(results["old"],results["new"])
     (out/"comparison.json").write_text(json.dumps(results,ensure_ascii=False,sort_keys=True)+"\n")
     print(json.dumps({"registry_changes":{k:len(v["key_or_value_diff"]) for k,v in results["registry"].items()},"file_changes":len(results["files"]),"classification":results["classification"]}))
-    case.rmdir()
-if __name__=="__main__":main()
+    return 0
+if __name__=="__main__":sys.exit(main())
