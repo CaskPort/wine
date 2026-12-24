@@ -1,0 +1,66 @@
+name: Wine 29 sealed install and export comparison
+on:
+  push:
+    branches: [dot/diag-wine29-manifest]
+    paths: [.github/workflows/wine29-manifest.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine29-manifest
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact diagnostic scope only
+        run: |
+          set -euo pipefail
+          parent=6412bf8f4074ee229683e0c9d69ae3b42361cbda
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine29-manifest &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == c7ac6b754f608496c0cd046ba1466c7402d0e3a0 &&
+             "$(git rev-parse HEAD:patches)" == f2bbc8d82bea734db74cfd564c3e0954df97ba10 ]]
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/manifest-scope"
+          printf 'A\t%s\n' .github/workflows/wine29-manifest.yml scripts/ci/{compare-install.py,test-compare-install.py} | sort | cmp - "$RUNNER_TEMP/manifest-scope"
+          mkdir -m 700 "$RUNNER_TEMP/manifest-evidence"
+          [[ "$(git rev-parse HEAD:scripts/ci/compare-install.py)" == e0b1ab78ec009247845b1d32f5eaa68321b1d2e0 &&
+             "$(git rev-parse HEAD:scripts/ci/test-compare-install.py)" == 097ad29b4ca042cd06d53ed6048b0acc5dfcfda3 ]]
+      - name: Download two exact sealed artifacts (no Wine build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for row in \
+            '17658396706 51321214284 521234170 98476603b5a6dfbeb38ddcdd24ee3b8b1d7972421b041c2546b9e98eed45decf wow64-candidate-4656c10125e51322945ac11eee74bf42f91806e8-1' \
+            '17783462206 51620870350 521245006 e091b3e4b24e3ed3db7f11798151bf0e36f9b823019e8ef0dc8a9e134d6a45cc wow64-candidate-1740d11f327c11dff2903c248b013329de36362e-1'; do
+            read -r id run size sha name <<< "$row"
+            meta="$RUNNER_TEMP/manifest-evidence/$id.json"
+            timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$id" > "$meta"
+            jq -e --argjson id "$id" --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" --arg name "$name" '.id == $id and .workflow_run.id == $run and .size_in_bytes == $size and .digest == $sha and .name == $name and .expired == false' "$meta" > /dev/null
+            timeout 240s gh api "repos/CaskPort/wine/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$id.zip"
+            [[ "$(stat -c %s "$RUNNER_TEMP/$id.zip")" == "$size" ]]
+            printf '%s  %s\n' "$sha" "$RUNNER_TEMP/$id.zip" | sha256sum -c -
+          done
+      - name: Actual archive manifest and PE exports with negative controls
+        run: |
+          set -euo pipefail
+          command -v zstd >/dev/null
+          MANIFEST_OUTPUT="$RUNNER_TEMP/manifest-evidence/compare.json" timeout 180s python3 -B scripts/ci/test-compare-install.py "$RUNNER_TEMP/17658396706.zip" "$RUNNER_TEMP/17783462206.zip" | tee "$RUNNER_TEMP/manifest-evidence/test.log"
+          jq -e '.counts.added == 0 and .counts.removed == 0 and .counts.type_mode_or_target == 0 and .counts.export_diff == 0 and .entries == [4231,4231] and .dlls == [1228,1228] and .exports == [163367,163367]' "$RUNNER_TEMP/manifest-evidence/compare.json" >/dev/null
+          printf 'Verified same-upstream overlay-to-overlay install tree and DLL export tables; not stock or fresh-prefix runtime.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine29-manifest-${{ github.run_id }}
+          path: ${{ runner.temp }}/manifest-evidence/
+          if-no-files-found: error
+          retention-days: 7
