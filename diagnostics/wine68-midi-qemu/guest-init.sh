@@ -33,6 +33,25 @@ chown 65534:65534 /dev/snd/seq
 chmod 0600 /dev/snd/seq
 mkdir -p /results /test/home
 chown -R 65534:65534 /results /test
+{
+    uname -a
+    grep -m 1 '^vendor_id' /proc/cpuinfo
+    grep -m 1 '^model name' /proc/cpuinfo
+    grep -m 1 '^flags' /proc/cpuinfo
+    printf 'kernel_tainted_before=%s\n' "$(cat /proc/sys/kernel/tainted)"
+    grep -m 1 -q 'model name.*QEMU Virtual CPU' /proc/cpuinfo
+    flags="$(awk '/^flags[[:space:]]*:/{sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' /proc/cpuinfo)"
+    for required in lm sse2 cx16 nx; do
+        [[ " $flags " == *" $required "* ]]
+    done
+    # Source-defined qemu64 baseline has no leaf-7 SMAP/PKE. Verify actual
+    # capabilities, never modify guest mitigation flags.
+    for unexpected in smap pku ospke; do
+        [[ " $flags " != *" $unexpected "* ]]
+    done
+    [[ "$(cat /proc/sys/kernel/tainted)" == 0 ]]
+    echo QEMU64_CPU_CAPABILITIES_PASS
+} | tee /results/cpu-capabilities.txt
 # Preserve the existing host seal and only change permissions inside the offline
 # guest. The seal's umask 077 and tarfile data filter leave archive directories
 # private, which are copied by cp -a into /install68. The probe runs as UID 65534.
@@ -85,3 +104,6 @@ setpriv --reuid=65534 --regid=65534 --clear-groups xvfb-run -a \
     -s "-screen 0 640x480x24 -nolisten tcp" python3 -u run.py /install68 /results | tee /results/gate.txt
 cat /results/matrix.json
 grep -Fx MIDI_GATE_PASS /results/gate.txt
+printf 'kernel_tainted_after=%s\n' "$(cat /proc/sys/kernel/tainted)"
+[[ "$(cat /proc/sys/kernel/tainted)" == 0 ]]
+echo GUEST_KERNEL_UNTAINTED_PASS

@@ -25,18 +25,18 @@ jobs:
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/results"
           echo 'INCOMPLETE: no guest runtime result' >"$RUNNER_TEMP/results/status.txt"
-          parent=d3e0f79f8557d6afb52d7ff3532abf14bb1ed9b9
+          parent=6f84150b0452995cdaeefc89baab73b4eb4e771f
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 &&
              "$GITHUB_REF_NAME" == dot/diag-wine68-midi-qemu &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
              "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 65849f92d78f0e38045d92f53e1c04384ef10f6c ]]
+             "$(git rev-parse "$parent^{tree}")" == f9c8794070bfcf75fd874e2ad23669e4cd8bcc23 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/boot.sh)" == cd1aad388ce3482091b74ca63837d8b6794b8bfb ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/boot.sh)" == 55fc014c60ae6d2e6ab709e01955a33e421bcd7d ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/cc.h)" == b3d70b36c7df075d7939b7d08724a2c16c7c79ca ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/guest-init.sh)" == c45ffc97ec7318ea006b1f185265d85b332bb3ff ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/guest-init.sh)" == 4c676ea2fc16f2fe8fdb336eb35d84e8741bea30 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/native.c)" == 067513a4e8334e866289267e395fd8fde6921899 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/peer.c)" == a5a351be1f0b09a6683d276c1ddd4b6ef3f46f9b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/probe.c)" == 9a1e5e93d67c02ec0cd181b14b53eb8ff8f5c9a9 ]]
@@ -47,7 +47,7 @@ jobs:
           git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/test-oserrors.py)" == b5512b59031c6438d75848d27f07b2d681a3f6b7 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/test-permissions.py)" == 30aa57f4c822fa83f3cce798396be92d302b80e5 ]]
-          printf 'M\t.github/workflows/wine68-midi-qemu.yml\nM\tdiagnostics/wine68-midi-qemu/boot.sh\nM\tdiagnostics/wine68-midi-qemu/guest-init.sh\nM\tdiagnostics/wine68-midi-qemu/run.py\nA\tdiagnostics/wine68-midi-qemu/test-oserrors.py\nA\tdiagnostics/wine68-midi-qemu/test-permissions.py\n' | cmp - "$RUNNER_TEMP/changed"
+          printf 'M\t.github/workflows/wine68-midi-qemu.yml\nM\tdiagnostics/wine68-midi-qemu/boot.sh\nM\tdiagnostics/wine68-midi-qemu/guest-init.sh\n' | cmp - "$RUNNER_TEMP/changed"
           git ls-tree -r HEAD -- diagnostics/wine68-midi-qemu | awk '$1!="100644" {exit 1}'
       - name: Verify and extract existing official archived Wine
         timeout-minutes: 13

@@ -5,14 +5,19 @@ work="$1"
 results="$2"
 cd "$work"
 accel=tcg
-[[ ! -r /dev/kvm || ! -w /dev/kvm ]] || accel=kvm:tcg
-echo "QEMU accelerator policy: $accel" >"$results/qemu-policy.txt"
+[[ ! -r /dev/kvm || ! -w /dev/kvm ]] || accel=kvm
+# On QEMU 8.2.2 TCG, CPU max advertises SMAP but IRET stack access is
+# misclassified as supervisor access (upstream QEMU #249 / 0bd385e7).
+# Use the documented named baseline CPU model for this isolated test, not
+# guest mitigation toggles. No implicit accelerator/model change.
+cpu=qemu64
+printf 'QEMU accelerator policy: %s\nCPU model: %s\n' "$accel" "$cpu" >"$results/qemu-policy.txt"
 qemu-system-x86_64 --version >>"$results/qemu-policy.txt"
 # The guest has NO NIC, host shared folders, ALSA device passthrough, or arbitrary host commands.
 # Kernel/initial ramdisk are signed-archive-derived, and root is one disposable disk.
 set +e
 timeout --kill-after=15s 22m qemu-system-x86_64 \
-    -machine "q35,accel=$accel" -cpu max -smp 2 -m 4096 \
+    -machine "q35,accel=$accel" -cpu "$cpu" -smp 2 -m 4096 \
     -nodefaults -display none -monitor none -serial stdio -nic none -no-reboot \
     -drive file=guest.img,if=virtio,format=raw,cache=none \
     -kernel kernel -initrd initrd \
@@ -26,6 +31,17 @@ mkdir "$results/guest"
 debugfs -R "rdump /results $results/guest" guest.img >"$results/debugfs.txt" 2>&1 || :
 tr -d '\r' <"$results/guest-console.log" >"$results/guest-console-normalized.log"
 console="$results/guest-console-normalized.log"
+# A guest Oops/panic invalidates all subsequent measurements even if the
+# userspace oracle happens to print a pass. Preserve the full console.
+oops_pattern='(^|[[:space:]])(Oops:|BUG: unable to handle|kernel BUG at|Kernel panic|#PF: supervisor read access in user mode|note: .*exited with irqs disabled|general protection fault)'
+set +e
+grep -Ei "$oops_pattern" "$console" >"$results/kernel-oops.txt"
+oops_rc=$?
+set -e
+if [[ "$oops_rc" != 1 ]]; then
+    echo 'FAIL: guest kernel Oops/panic or log gate error; WinMM results invalid' >"$results/status.txt"
+    exit 1
+fi
 if ! grep -Fx NATIVE_ALSA_CC_PASS "$console"; then
     echo 'FAIL: independent actual guest ALSA runtime gate did not complete; WinMM not established' >"$results/status.txt"
     exit 1
@@ -39,6 +55,9 @@ grep -Fx NATIVE_ALSA_CC_PASS "$results/guest/results/native.log"
 [[ "$(grep -c ': OK$' "$results/guest/results/wine-bytes.txt")" == 5 ]]
 grep -Fx WINE_READONLY_NONROOT_ACCESS_PASS "$results/guest/results/wine-bytes.txt"
 grep -Fx WINE_READONLY_NONROOT_ACCESS_PASS "$console"
+grep -Fx QEMU64_CPU_CAPABILITIES_PASS "$console"
+grep -Fx QEMU64_CPU_CAPABILITIES_PASS "$results/guest/results/cpu-capabilities.txt"
+grep -Fx GUEST_KERNEL_UNTAINTED_PASS "$console"
 python3 - "$results/guest/results/matrix.json" <<'PY'
 import json,sys
 from pathlib import Path
