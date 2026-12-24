@@ -1,0 +1,94 @@
+name: Wine 68 actual generic UHID guest HID report loopback
+'on':
+  push:
+    branches: ['dot/diag-wine68-uhid-qemu']
+    paths: ['.github/workflows/wine68-uhid-qemu.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-uhid-qemu
+  cancel-in-progress: false
+jobs:
+  uhid-qemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      REPO_ID: '1389904798'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact diagnostic-only commit
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/results"
+          echo 'INCOMPLETE: no guest UHID runtime result' >"$RUNNER_TEMP/results/status.txt"
+          parent=62fdc8935cf77b1ba47ad8cf9dc99a5bc079ca8c
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$GITHUB_REF_NAME" == dot/diag-wine68-uhid-qemu &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == e7eaa5f962cbfc78a62647091bfbedd7e59923b3 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-qemu/boot.sh)" == 2414cfca0e8f1cff71d8412bd30e6c707ada43a3 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-qemu/fixture.c)" == c95ed1acec30d26cf0281bdd368a29adc3424e63 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-qemu/fixture.h)" == e4f843500c023184e09a17b8862a53c3cbe8a087 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-qemu/guest-init.sh)" == c5b1501eaa69428746bd2aa65b341e53d44e6841 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-qemu/probe.c)" == ee78ece0d7a1a230e3de00414eeb6545e59192aa ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-qemu/provision.sh)" == 70f154f9a24423efbb3029a2d21232938c512612 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-qemu/run.py)" == 420b3b57b78fab7c64e88e380f59e5502bcec2a2 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-qemu/selftest.py)" == 69173acfbe01a8a7fea97cd16cc4e06cf7f634d6 ]]
+          git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
+          {
+            printf 'A\t.github/workflows/wine68-uhid-qemu.yml\n'
+            for file in boot.sh fixture.c fixture.h guest-init.sh probe.c provision.sh run.py selftest.py; do
+              printf 'A\tdiagnostics/wine68-uhid-qemu/%s\n' "$file"
+            done
+          } | cmp - "$RUNNER_TEMP/changed"
+          git ls-tree -r HEAD -- diagnostics/wine68-uhid-qemu | awk '$1!="100644" {exit 1}'
+      - name: Verify and extract existing official archived Wine
+        timeout-minutes: 13
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash diagnostics/wine68-format-batch/seal.sh
+      - name: Install runner tools (no host module loading or host device changes)
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends mmdebstrap uidmap qemu-system-x86 gcc gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 e2fsprogs ubuntu-keyring arch-test linux-libc-dev
+      - name: Fixture descriptor self-check
+        run: |
+          python3 diagnostics/wine68-uhid-qemu/selftest.py | tee "$RUNNER_TEMP/results/descriptor-selftest.log"
+          grep -Fx UHID_DESCRIPTOR_SELFTEST_PASS "$RUNNER_TEMP/results/descriptor-selftest.log"
+      - name: Provision signed snapshot guest without root or host mount operations
+        timeout-minutes: 19
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/diagnostics/wine68-uhid-qemu"
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            bash "$source/provision.sh" "$RUNNER_TEMP/hid-guest" "$RUNNER_TEMP/results" \
+            "$RUNNER_TEMP/install68" "$source"
+      - name: Actual guest UHID native gate first, then PE32/64 generic HID matrix
+        timeout-minutes: 24
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/diagnostics/wine68-uhid-qemu"
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            bash "$source/boot.sh" "$RUNNER_TEMP/hid-guest" "$RUNNER_TEMP/results"
+      - name: Require explicit runtime completion
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/results"
+          cat status.txt >>"$GITHUB_STEP_SUMMARY"
+          grep -Fx 'PASS: real native guest UHID and exact sealed Wine PE32/PE64 generic HID report loopback' status.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine68-uhid-qemu-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          retention-days: 7
+          if-no-files-found: error
