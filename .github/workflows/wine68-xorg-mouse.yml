@@ -1,0 +1,104 @@
+name: Wine 68 archived Xorg mouse input
+on:
+  push:
+    branches: [dot/diag-wine68-xorg-mouse]
+    paths: [.github/workflows/wine68-xorg-mouse.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine68-xorg-mouse
+  cancel-in-progress: false
+jobs:
+  input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require exact archive seal and diagnostic scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-xorg-mouse &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == 2fc93b09c7c25bd08a3482eada94cd6bf7cb765d &&
+             "$(git rev-parse HEAD^1^{tree})" == 9012a8675903db820375776d90cade46422a895f &&
+             "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-consumer.c)" == e6af7b2c9bd2c5e8cbecf66b84416fbbcbf5a4c9 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/oracle.py)" == 0283e40b44d1325b8c8663551e66c5595b952d0f ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_oracle.py)" == 3eade0e79ddf5fa2e349abdb8eea50082ee57882 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == 110b7c1e863b31ed40889b8898c07d637c40c458 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/lane.sh)" == 802a1a4af857b0c253ccc2d2046a31c9c1731c51 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-xorg-mouse.yml diagnostics/wine68-xorg-mouse/{raw-consumer.c,oracle.py,test_oracle.py,run.py,lane.sh,xorg-dummy.conf} | sort | cmp - "$RUNNER_TEMP/changed"
+      - name: Install isolated Xorg and observer dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            xserver-xorg-core xserver-xorg-video-dummy fvwm xauth x11-utils x11-xserver-utils xdotool xinput zstd jq \
+            libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 \
+            libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0
+      - name: Compile only harmless PE observers and test independent gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/results"
+          cd diagnostics/wine68-xorg-mouse
+          PYTHONDONTWRITEBYTECODE=1 python3 test_oracle.py | tee "$RUNNER_TEMP/results/selftest.txt"
+          for abi in 32 64; do
+            cc=i686-w64-mingw32-gcc; [[ "$abi" == 32 ]] || cc=x86_64-w64-mingw32-gcc
+            "$cc" -std=c11 -Wall -Wextra -Werror -static raw-consumer.c -o "$RUNNER_TEMP/observer-$abi.exe" -luser32
+            file "$RUNNER_TEMP/observer-$abi.exe" | tee -a "$RUNNER_TEMP/results/pe.txt"
+          done
+          grep -Eq 'observer-32.exe:.*PE32 executable' "$RUNNER_TEMP/results/pe.txt"
+          grep -Eq 'observer-64.exe:.*PE32\+ executable' "$RUNNER_TEMP/results/pe.txt"
+          sha256sum "$RUNNER_TEMP"/observer-*.exe > "$RUNNER_TEMP/results/observer-sha256.txt"
+      - name: Seal exact successful official archive, not a new build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash diagnostics/wine68-format-batch/seal.sh
+      - name: Four independent native XTEST / XI2 / Wine input trials
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd diagnostics/wine68-xorg-mouse
+          out="$RUNNER_TEMP/results"
+          root="$RUNNER_TEMP/install68"
+          [[ "$(cat "$out/inner.sha256")" == ae68aec21dbb250d9342203fa31dce4a6e2e6339d96977d21e5ef5b5b30dd026 ]]
+          failed=0
+          for abi in 32 64; do
+            for mode in default nolegacy; do
+              lane="$RUNNER_TEMP/xorg-$abi-$mode"
+              set +e
+              env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+                timeout --kill-after=12s 350s bash lane.sh "$root" "$RUNNER_TEMP/observer-$abi.exe" "$lane" "$abi" "$mode" >"$out/$abi-$mode-result.txt" 2>&1
+              rc=$?
+              set -e
+              mkdir "$out/$abi-$mode"
+              for f in Xorg.log Xorg.console.log fvwm.log; do
+                [[ ! -f "$lane/$f" ]] || cp "$lane/$f" "$out/$abi-$mode/"
+              done
+              # Explicit synthetic diagnostics only, no auth cookie/prefix/home.
+              for f in app.log driver.log xi2.log bootstrap.log cleanup.log away.log xdpyinfo.txt xinput-list.txt xtest-id.txt exit.txt; do
+                [[ ! -f "$lane/probe/$f" ]] || cp "$lane/probe/$f" "$out/$abi-$mode/"
+              done
+              printf '%s %s %s\n' "$abi" "$mode" "$rc" | tee -a "$out/verdicts.txt"
+              if [[ "$rc" != 0 ]] || ! grep -Fxq "X11_INPUT_VERIFIED $abi $mode" "$out/$abi-$mode-result.txt" || ! grep -Fxq FRESH_PREFIX_REMOVED_AFTER_WAIT "$out/$abi-$mode/cleanup.log"; then failed=$((failed+1)); fi
+            done
+          done
+          [[ "$failed" == 0 ]]
+      - name: Upload bounded synthetic Xorg input evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-xorg-mouse-evidence
+          path: ${{ runner.temp }}/results
+          if-no-files-found: warn
+          retention-days: 3

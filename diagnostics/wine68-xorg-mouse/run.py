@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Synthetic mouse input on a private Xorg dummy server created by lane.sh."""
+import os,re,sys,time,subprocess,signal,shutil,stat
+from pathlib import Path
+from oracle import verify
+root,exe,work,abi,mode=sys.argv[1:]
+root,exe,work=map(lambda p:Path(p).resolve(),(root,exe,work))
+assert os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
+work.mkdir(parents=True,exist_ok=False)
+work_identity=work.stat().st_dev,work.stat().st_ino
+assert work.stat().st_uid==os.getuid() and not root.is_relative_to(work)
+assert os.statvfs(work).f_bavail*os.statvfs(work).f_frsize>=3*1024**3
+env={k:os.environ[k] for k in ('DISPLAY','XAUTHORITY') if k in os.environ}
+assert re.fullmatch(r':\d+',env['DISPLAY']) and Path(env['XAUTHORITY']).is_file()
+(work/'home').mkdir()
+env.update(PATH='/usr/bin:/bin',LC_ALL='C',HOME=str(work/'home'),
+    WINEPREFIX=str(work/'pfx'),WINELOADER=str(root/'bin/wine'),WINESERVER=str(root/'bin/wineserver'),
+    WINEDLLOVERRIDES='winemenubuilder.exe,mscoree,mshtml=d',WINEDEBUG='-all')
+log=work/'app.log';cmd=work/'command.txt';cmd.write_text('')
+proc=[]
+def start(a,name,runenv=None):
+    f=(work/name).open('w')
+    p=subprocess.Popen(a,stdout=f,stderr=subprocess.STDOUT,start_new_session=True,env=runenv)
+    f.close();proc.append(p);return p
+def run(*a):
+    return subprocess.check_output(a,text=True,timeout=12,env={**env,'WINEDEBUG':'-all'}).strip()
+def waitfor(pred,seconds=30):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        value=pred()
+        if value:return value
+        time.sleep(.1)
+    raise RuntimeError('timeout waiting for witness')
+def body():return log.read_text(errors='replace') if log.exists() else ''
+def phase(k,focused):
+    tmp=cmd.with_suffix('.new');tmp.write_text(k+'\n');tmp.replace(cmd)
+    waitfor(lambda:re.search(rf'(?m)^PHASE {k} {focused} [0-7]$',body()))
+    time.sleep(.4)
+def locate(title):
+    def query():
+        r=subprocess.run(['xdotool','search','--onlyvisible','--name','^'+title+'$'],text=True,capture_output=True,timeout=3,env=env)
+        ids=r.stdout.split()
+        if len(ids)>1:raise RuntimeError(f'ambiguous window {title}: {ids}')
+        return ids[0] if len(ids)==1 else None
+    return waitfor(query)
+def focus(w):
+    run('xdotool','windowfocus','--sync',w)
+    waitfor(lambda:run('xdotool','getwindowfocus')==w)
+def click(b):
+    # No --window: xdotool uses XTEST server-level mouse events.
+    run('xdotool','mousedown',str(b));time.sleep(.13)
+    run('xdotool','mouseup',str(b));time.sleep(.5)
+def stop(p):
+    if p.poll() is None:
+        os.killpg(p.pid,signal.SIGTERM)
+        try:p.wait(timeout=5)
+        except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait(timeout=5)
+def server(*args,check=True):
+    with (work/'cleanup.log').open('a') as f:
+        r=subprocess.run([env['WINESERVER'],*args],env=env,stdout=f,stderr=subprocess.STDOUT,timeout=25,check=False)
+        f.write(f'wineserver {args[0]} exit {r.returncode}\n');f.flush()
+        if check:r.check_returncode()
+        return r
+try:
+    info=run('xdpyinfo')
+    assert 'XTEST' in info and 'XInputExtension' in info
+    (work/'xdpyinfo.txt').write_text(info+'\n')
+    devices=run('xinput','list','--long')
+    (work/'xinput-list.txt').write_text(devices+'\n')
+    ids=re.findall(r'Virtual core XTEST pointer\s+id=(\d+)',devices)
+    assert len(ids)==1,('XTEST source device count',ids)
+    xtest_id=int(ids[0])
+    (work/'xtest-id.txt').write_text(str(xtest_id)+'\n')
+    # Independent established #68 bootstrap, no graphical first-start dialog.
+    boot_env={k:v for k,v in env.items() if k not in ('DISPLAY','XAUTHORITY')}
+    with (work/'bootstrap.log').open('w') as f:
+        subprocess.run([env['WINELOADER'],'wineboot.exe','-u'],env=boot_env,stdout=f,stderr=subprocess.STDOUT,timeout=120,check=True)
+    server('-k',check=False);server('-w')
+    away=start(['xmessage','-title','WINE68_INPUT_AWAY','focus control'],'away.log',env)
+    aw=locate('WINE68_INPUT_AWAY')
+    xi=start(['stdbuf','-oL','-eL','xinput','test-xi2','--root'],'xi2.log',env)
+    time.sleep(.7);assert xi.poll() is None
+    def winpath(p):return 'Z:'+str(p).replace('/','\\')
+    app=start([env['WINELOADER'],str(exe),winpath(log),winpath(cmd),mode],'driver.log',{**env,'WINEDEBUG':'-all,+cursor,+loaddll'})
+    def ready():
+        if app.poll() is not None:raise RuntimeError(f'Wine observer exit {app.returncode}')
+        return f'READY {abi}\n' in body()
+    waitfor(ready,60)
+    w=locate('WINE68_INPUT_TARGET');focus(w)
+    run('xdotool','mousemove','--window',w,'180','140')
+    phase('BASE',1)
+    for name,b in [('L',1),('M',2),('R',3)]:
+        phase(name,1);click(b)
+    phase('DRAG',1)
+    run('xdotool','mousedown','1')
+    run('xdotool','mousemove','--window',w,'220','160')
+    time.sleep(.2)
+    run('xdotool','mouseup','1');time.sleep(.7)
+    phase('RELEASED',1)
+    # Motion after release MUST NOT carry stale MK_LBUTTON.
+    run('xdotool','mousemove','--window',w,'240','165');time.sleep(.3)
+    phase('DOUBLE',1)
+    run('xdotool','click','--repeat','2','--delay','80','1')
+    time.sleep(.7)
+    focus(aw);phase('AWAY',0)
+    focus(w);phase('BACK',1)
+    phase('RECOVER',1);click(1)
+    phase('TAIL',1);time.sleep(2)
+    tmp=cmd.with_suffix('.new');tmp.write_text('EXIT\n');tmp.replace(cmd)
+    rc=app.wait(timeout=45);(work/'exit.txt').write_text(str(rc)+'\n');assert rc==0
+    waitfor(lambda:not subprocess.run(['xdotool','search','--onlyvisible','--name','^WINE68_INPUT_TARGET$'],capture_output=True,env=env,timeout=3).stdout.strip())
+    # Terminate only this disposable Wine prefix's background services.
+    server('-k',check=False);server('-w');stop(xi)
+    trace=(work/'driver.log').read_text(errors='replace')
+    assert 'winex11.drv' in trace.lower()
+    verify(body(),(work/'xi2.log').read_text(errors='replace'),trace,int(abi),mode,xtest_id)
+finally:
+    for p in reversed(proc):stop(p)
+    prefix=work/'pfx'
+    # Fail closed: remove only a freshly created, exact owned disposable
+    # prefix after all tracked child processes ended and wineserver confirmed.
+    if prefix.exists() or prefix.is_symlink():
+        server('-k',check=False)
+        server('-w')
+        st=prefix.lstat()
+        assert (work.stat().st_dev,work.stat().st_ino)==work_identity
+        assert prefix.resolve()==prefix and stat.S_ISDIR(st.st_mode)
+        assert st.st_dev==work.stat().st_dev and st.st_uid==os.getuid()
+        assert shutil.rmtree.avoids_symlink_attacks
+        shutil.rmtree(prefix)
+        assert not prefix.exists() and not prefix.is_symlink()
+        with (work/'cleanup.log').open('a') as f:f.write('FRESH_PREFIX_REMOVED_AFTER_WAIT\n')
+print('X11_INPUT_VERIFIED',abi,mode)
