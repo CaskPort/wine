@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
+work="$1"
+results="$2"
+cd "$work"
+accel=tcg
+[[ ! -r /dev/kvm || ! -w /dev/kvm ]] || accel=kvm:tcg
+echo "QEMU accelerator policy: $accel" >"$results/qemu-policy.txt"
+qemu-system-x86_64 --version >>"$results/qemu-policy.txt"
+# The guest has NO NIC, host shared folders, ALSA device passthrough, or arbitrary host commands.
+# Kernel/initial ramdisk are signed-archive-derived, and root is one disposable disk.
+set +e
+timeout --kill-after=15s 22m qemu-system-x86_64 \
+    -machine "q35,accel=$accel" -cpu max -smp 2 -m 4096 \
+    -nodefaults -display none -monitor none -serial stdio -nic none -no-reboot \
+    -drive file=guest.img,if=virtio,format=raw,cache=none \
+    -kernel kernel -initrd initrd \
+    -append 'root=/dev/vda rw console=ttyS0 init=/guest-init.sh panic=1' \
+    2>&1 | tee "$results/guest-console.log"
+rc=${PIPESTATUS[0]}
+set -e
+printf '%s\n' "$rc" >"$results/qemu-exit.txt"
+# Recover only the guest's test logs, never its whole filesystem.
+mkdir "$results/guest"
+debugfs -R "rdump /results $results/guest" guest.img >"$results/debugfs.txt" 2>&1 || :
+tr -d '\r' <"$results/guest-console.log" >"$results/guest-console-normalized.log"
+console="$results/guest-console-normalized.log"
+if ! grep -Fx NATIVE_ALSA_CC_PASS "$console"; then
+    echo 'FAIL: independent actual guest ALSA runtime gate did not complete; WinMM not established' >"$results/status.txt"
+    exit 1
+fi
+if [[ "$rc" != 0 ]] || ! grep -Fx GUEST_EXIT=0 "$console" || ! grep -Fx MIDI_GATE_PASS "$console"; then
+    echo 'FAIL: native guest ALSA passed; guest WinMM gate incomplete/failed' >"$results/status.txt"
+    exit 1
+fi
+grep -Fx MIDI_GATE_PASS "$results/guest/results/gate.txt"
+grep -Fx NATIVE_ALSA_CC_PASS "$results/guest/results/native.log"
+[[ "$(grep -c ': OK$' "$results/guest/results/wine-bytes.txt")" == 5 ]]
+python3 - "$results/guest/results/matrix.json" <<'PY'
+import json,sys
+from pathlib import Path
+rows=json.loads(Path(sys.argv[1]).read_text())
+assert [(row['case'],row['state']) for row in rows] == [
+    ('pe32-positive','PASS'), ('pe32-negative','PASS'),
+    ('pe64-positive','PASS'), ('pe64-negative','PASS')]
+PY
+echo 'PASS: real native guest ALSA and exact sealed Wine PE32/PE64 controller-only loopback' >"$results/status.txt"

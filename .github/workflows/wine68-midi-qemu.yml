@@ -1,0 +1,91 @@
+name: Wine 68 QEMU guest actual ALSA and WinMM controller loopback
+'on':
+  push:
+    branches: ['dot/diag-wine68-midi-qemu']
+    paths: ['.github/workflows/wine68-midi-qemu.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-midi-qemu
+  cancel-in-progress: false
+jobs:
+  midi-qemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      REPO_ID: '1389904798'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact diagnostic-only commit
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/results"
+          echo 'INCOMPLETE: no guest runtime result' >"$RUNNER_TEMP/results/status.txt"
+          parent=62fdc8935cf77b1ba47ad8cf9dc99a5bc079ca8c
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$GITHUB_REF_NAME" == dot/diag-wine68-midi-qemu &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == e7eaa5f962cbfc78a62647091bfbedd7e59923b3 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/boot.sh)" == d90544aece5f29a3d319d5675e171f101d7684ca ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/cc.h)" == b3d70b36c7df075d7939b7d08724a2c16c7c79ca ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/guest-init.sh)" == a32a4f618669963edff52c619765526bc98c0637 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/native.c)" == b391579bbf2bc3b00e1db2fb93724d30b9445f49 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/peer.c)" == a13f1363640b53dfa2baf770e28fb75d820753b6 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/probe.c)" == 9a1e5e93d67c02ec0cd181b14b53eb8ff8f5c9a9 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/provision.sh)" == 1ed4acb75800263e966c44fa41e482c1f6b3bec5 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/run.py)" == 034f4885ddd4f13148b5b9ab8dbda015c61b19e5 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-midi-qemu/selftest.c)" == 11ca2f255abd9548c73f1ccd03a97a5dfd580a52 ]]
+          git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
+          {
+            printf 'A\t.github/workflows/wine68-midi-qemu.yml\n'
+            for file in boot.sh cc.h guest-init.sh native.c peer.c probe.c provision.sh run.py selftest.c; do
+              printf 'A\tdiagnostics/wine68-midi-qemu/%s\n' "$file"
+            done
+          } | cmp - "$RUNNER_TEMP/changed"
+          git ls-tree -r HEAD -- diagnostics/wine68-midi-qemu | awk '$1!="100644" {exit 1}'
+      - name: Verify and extract existing official archived Wine
+        timeout-minutes: 13
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash diagnostics/wine68-format-batch/seal.sh
+      - name: Install runner tools (no host module loading or host device changes)
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends mmdebstrap uidmap qemu-system-x86 gcc gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 libasound2-dev e2fsprogs ubuntu-keyring arch-test
+      - name: Provision signed snapshot guest without root or host mount operations
+        timeout-minutes: 19
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/diagnostics/wine68-midi-qemu"
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            bash "$source/provision.sh" "$RUNNER_TEMP/midi-guest" "$RUNNER_TEMP/results" \
+            "$RUNNER_TEMP/install68" "$source"
+      - name: Boot one isolated guest, native gate first, then existing WinMM four-case matrix
+        timeout-minutes: 24
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/diagnostics/wine68-midi-qemu"
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            bash "$source/boot.sh" "$RUNNER_TEMP/midi-guest" "$RUNNER_TEMP/results"
+      - name: Require explicit runtime completion
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/results"
+          cat status.txt >>"$GITHUB_STEP_SUMMARY"
+          grep -Fx 'PASS: real native guest ALSA and exact sealed Wine PE32/PE64 controller-only loopback' status.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine68-midi-qemu-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          retention-days: 7
+          if-no-files-found: error
