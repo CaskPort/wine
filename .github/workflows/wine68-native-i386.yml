@@ -1,0 +1,151 @@
+name: Wine 68 native i386 TEB linkage and sealed cold boot
+on:
+  push:
+    branches: [dot/diag-wine68-native-i386]
+    paths: [.github/workflows/wine68-native-i386.yml]
+permissions:
+  contents: read
+concurrency:
+  group: wine68-native-i386
+  cancel-in-progress: false
+jobs:
+  native-i386:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require exact diagnostic scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-native-i386 &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == fb87cbc7f0ff8e50307f08c0f3b945d407866797 &&
+             "$(git rev-parse HEAD:patches/series.conf)" == ef23c1d7996cc2fe9cbbc2e966bab671c475cf77 &&
+             "$(git rev-parse HEAD:patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch)" == eea930a9a94f5b7b0324d101034478a562da11c3 ]]
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/teb-scope"
+          printf 'A\t%s\n' .github/workflows/wine68-native-i386.yml patches/valve-kernel/0003-ntdll-limit-early-teb-call-to-x86-64.patch diagnostics/wine68-native-i386/{archive.py,build.sh,probe.c,runtime.py,test_archive.py,test_source.py} | sort | cmp - "$RUNNER_TEMP/teb-scope"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-native-i386/archive.py)" == 8a13ed6ce6fd7a6c51734377ed4569caa75331ce &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/build.sh)" == ebdf5b1614df812757893dc3f88c4fbea316175f &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/probe.c)" == d8615baeae8bbf2674e50c3a3ac77c9fcf582500 &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/runtime.py)" == 02e2dc4f141bceec7ad4fa31cb091dd6bfbe5193 &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test_archive.py)" == 25bd475b1630296723e6758cd6b9ba95746f8469 &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/test_source.py)" == 0fd7aae62fc3a1eecc237d096455160588fe320d ]]
+          bash scripts/apply-patches.sh --check
+          PYTHONDONTWRITEBYTECODE=1 python3 diagnostics/wine68-native-i386/test_archive.py
+      - name: Same multilib packages as pinned build plus virtual X
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+          sudo apt-get install -y --no-install-recommends xvfb xauth
+      - name: Verify native FFmpeg linker inputs
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends \
+            libavcodec-dev:i386 libavformat-dev:i386 libavutil-dev:i386 libswscale-dev:i386 libswresample-dev:i386
+          probe="$(mktemp --suffix=.c)"
+          trap 'rm -f "$probe" "${probe%.c}"' EXIT
+          cat > "$probe" <<'EOF'
+          extern unsigned swscale_version(void);
+          extern unsigned swresample_version(void);
+          int main(void) { return !swscale_version() || !swresample_version(); }
+          EOF
+          gcc -m32 "$probe" -o "${probe%.c}" -lswscale -lswresample
+          "${probe%.c}"
+      - name: Native i386 paired linkage and single candidate full build
+        shell: bash
+        timeout-minutes: 125
+        run: bash diagnostics/wine68-native-i386/build.sh
+      - name: Preserve sealed native runtime candidate before boot
+        id: native-candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-native-i386-pre-runtime-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/teb68-native/bundle/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Download exact same-run native candidate
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ steps.native-candidate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/teb68-native/downloaded/
+          merge-multiple: true
+      - name: Independently seal archive bytes and execute native-only cold boot
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          root="$PWD"
+          work="$RUNNER_TEMP/teb68-native"
+          [[ -d "$work/stage" && ! -L "$work/stage" ]]
+          rm -rf -- "$work/stage"
+          python3 diagnostics/wine68-native-i386/archive.py consume "$work/bundle" "$work/downloaded" "$work/replay" "$root" | tee "$work/evidence/archive-seal.log"
+          cp "$work/replay/seal.json" "$work/evidence/seal.json"
+          cd "$work/replay"
+          xvfb-run -a timeout -k 10s 300s python3 "$root/diagnostics/wine68-native-i386/runtime.py" "$work/evidence" 2>&1 | tee "$work/evidence/runtime-step.log"
+      - name: Upload bounded native i386 diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-native-i386-diagnostic-${{ github.run_id }}
+          path: ${{ runner.temp }}/teb68-native/evidence/
+          if-no-files-found: warn
+          retention-days: 7
