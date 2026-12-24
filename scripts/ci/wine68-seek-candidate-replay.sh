@@ -10,7 +10,7 @@ probes=$(realpath "$4")
    "$GITHUB_REPOSITORY_ID" == 1389904798 && "$GITHUB_EVENT_NAME" == push &&
    "$GITHUB_REF" == refs/heads/dot/diag-wine68-seek-index && "$GITHUB_RUN_ATTEMPT" == 1 &&
    "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-   "$(git rev-parse HEAD^)" == 4656c10125e51322945ac11eee74bf42f91806e8 &&
+   "$(git rev-parse HEAD^)" == 6718b7d3211c8323872fa8f286e3612cbddebe68 &&
    "$(git -C "$probes" rev-parse HEAD)" == fce4e6f5e68d8120f09306c8d9b48773e481efc0 ]]
 [[ -z "$(git -C "$probes" status --porcelain)" ]]
 probe_dir="$probes/diagnostics/wine68-format-batch"
@@ -113,6 +113,24 @@ printf 'seek\t%s\n' "$seek_rc" >> "$evidence/lane-status.tsv"
 if ((seek_rc)); then bad=1; fi
 rm -rf -- "$work/seek"
 
+# Preserve the bounded index decision witnesses even if visible seek output
+# is wrong; no success marker is emitted from this diagnostic summary.
+python3 - "$evidence" <<'PY_REASONS' || bad=1
+import hashlib,json,re,sys
+from pathlib import Path
+out=Path(sys.argv[1])
+reasons=[]
+pattern=re.compile(r":trace:dmo:(?:mpeg2_eof_index_(?:create|record|finish|take) |demuxer_seek )(MPEG2 EOF index (?:created|declined|invalid|finish|take).*)$")
+for bits in (32,64):
+    path=out/"seek"/f"pe{bits}.trace"
+    if not path.is_file():
+        reasons.append(dict(bits=bits,status="trace_missing"))
+        continue
+    data=path.read_bytes()
+    matches=[m[1] for line in data.decode(errors="replace").splitlines() if (m:=pattern.search(line))]
+    reasons.append(dict(bits=bits,trace_sha256=hashlib.sha256(data).hexdigest(),count=len(matches),markers=matches[:24]))
+(out/"seek/index-reasons.json").write_text(json.dumps(reasons,indent=2))
+PY_REASONS
 # Require actual narrow EOF-idle byte path rather than a lucky generic seek.
 python3 - "$evidence" <<'PY_GATE' || bad=1
 import hashlib,json,re,sys
@@ -139,9 +157,14 @@ for r in rows:
     cache=pos(r":trace:dmo:demuxer_seek EOF-idle MPEG2 TS indexed byte seek pts 147600 dts 144000 pos 19364\s*$")
     new=pos(r'sink_NewSegment .* L"Video tap":L"Input", start 1\.64,')
     prior=pos(r"dmo_demux_thread Demuxer reached end of file")
+    created=pos(r":trace:dmo:mpeg2_eof_index_create MPEG2 EOF index created for original byte stream\.\s*$")
+    finished=pos(r":trace:dmo:mpeg2_eof_index_finish MPEG2 EOF index finish status 0xc0000011 complete 1 keys 6\.\s*$")
+    selected=pos(r":trace:dmo:mpeg2_eof_index_take MPEG2 EOF index take flags 0x1 valid 1 complete 1 keys 6 target 147600 last DTS 212400 selected 1\.\s*$")
+    assert len(created)==len(finished)==len(selected)==1,(bits,"index source/coverage/EOF-idle proof")
+
     assert len(request)==len(seek)==len(cache)==len(new)==1,(bits,"unique byte path")
     assert any(i<request[0] for i in prior),(bits,"no prior full demux EOF witness")
-    assert request[0]<seek[0]<cache[0]<new[0]
+    assert created[0]<finished[0]<request[0]<seek[0]<selected[0]<cache[0]<new[0]
     assert not any(":trace:quartz:read_callback " in l for l in lines[seek[0]:cache[0]+1]),(bits,"reader called during cached byte seek")
     assert not any("Indexed MPEG2 TS byte seek did not reach" in l for l in lines)
     identity=re.findall(r":trace:dmo:transform_create created transform (\S+) codec=mpeg2video\s*$", "\n".join(lines),re.M)
