@@ -1,0 +1,146 @@
+diff --git a/dlls/winedmo/unix_demuxer.c b/dlls/winedmo/unix_demuxer.c
+index 8939220799fb6063a23ec550a135f1453825e0b5..84c9dc54d55f8c6f8024215e98fffbf43348809d 100644
+--- a/dlls/winedmo/unix_demuxer.c
++++ b/dlls/winedmo/unix_demuxer.c
+@@ -1000,27 +1000,47 @@
+     AVFormatContext *ctx = demuxer->ctx;
+     struct mpeg2_eof_index *idx;
+ 
+-    /* Byte seek is deliberately limited to the observed one-stream local TS
+-     * route. Never mix audio/video tracks or media-source timestamp domains. */
+-    if (demuxer->direct_url || demuxer->mediaconv || demuxer->nonseekable
++    /* The mediaconv boolean tracks initialization/lifetime, not whether a
++     * replacement stream was opened. Every finite bytestream initializes it.
++     * Require the actual original reader and seek callback with its context:
++     * converted fozdb and blank media must never use original-file offsets. */
++    if (!ctx->iformat || strcmp( ctx->iformat->name, "mpegts" )
++            || ctx->nb_streams != 1
++            || ctx->streams[0]->codecpar->codec_type != AVMEDIA_TYPE_VIDEO
++            || ctx->streams[0]->codecpar->codec_id != AV_CODEC_ID_MPEG2VIDEO)
++        return;
++
++    if (demuxer->direct_url || demuxer->nonseekable
+             || demuxer->timestamp_base != AV_NOPTS_VALUE || !demuxer->stream_context
+             || demuxer->stream_context->length == (UINT64)-1
+-            || !ctx->iformat || strcmp( ctx->iformat->name, "mpegts" )
+-            || ctx->nb_streams != 1 || !ctx->pb || !(ctx->pb->seekable & AVIO_SEEKABLE_NORMAL)
++            || !ctx->pb || !(ctx->pb->seekable & AVIO_SEEKABLE_NORMAL)
+             || (ctx->iformat->flags & AVFMT_NO_BYTE_SEEK)
+-            || ctx->streams[0]->codecpar->codec_type != AVMEDIA_TYPE_VIDEO
+-            || ctx->streams[0]->codecpar->codec_id != AV_CODEC_ID_MPEG2VIDEO
+             || ctx->streams[0]->time_base.num <= 0 || ctx->streams[0]->time_base.den <= 0)
++    {
++        TRACE( "MPEG2 EOF index declined: unsupported stream or timing.\n" );
++        return;
++    }
++    if (ctx->pb->read_packet != unix_read_callback || ctx->pb->seek != unix_seek_callback
++            || ctx->pb->opaque != demuxer->stream_context)
++    {
++        TRACE( "MPEG2 EOF index declined: non-original byte stream.\n" );
+         return;
++    }
+ 
+-    if (!(idx = calloc( 1, sizeof(*idx) ))) return;
++    if (!(idx = calloc( 1, sizeof(*idx) )))
++    {
++        TRACE( "MPEG2 EOF index declined: allocation.\n" );
++        return;
++    }
+     idx->valid = TRUE;
+     demuxer->eof_index = idx;
++    TRACE( "MPEG2 EOF index created for original byte stream.\n" );
+ }
+ 
+ static void mpeg2_eof_index_record( struct demuxer *demuxer, const AVPacket *packet )
+ {
+     struct mpeg2_eof_index *idx;
++    const char *reason = NULL;
+ 
+     pthread_mutex_lock( &mpeg2_eof_index_lock );
+     if (!(idx = demuxer->eof_index))
+@@ -1043,6 +1063,7 @@
+                     || packet->pos <= idx->last_pos)))
+     {
+         idx->valid = FALSE;
++        reason = "packet metadata";
+         goto done;
+     }
+ 
+@@ -1052,6 +1073,7 @@
+                 && packet->pts <= idx->keys[idx->count - 1].pts))
+         {
+             idx->valid = FALSE;
++            reason = "key metadata";
+             goto done;
+         }
+         idx->keys[idx->count++] = (struct mpeg2_eof_key){packet->pts, packet->dts, packet->pos};
+@@ -1063,11 +1085,15 @@
+ 
+ done:
+     pthread_mutex_unlock( &mpeg2_eof_index_lock );
++    if (reason) TRACE( "MPEG2 EOF index invalid: %s pts %"PRId64" dts %"PRId64" duration %"PRId64" pos %"PRId64" flags %#x.\n",
++            reason, packet->pts, packet->dts, packet->duration, packet->pos, packet->flags );
+ }
+ 
+ static void mpeg2_eof_index_finish( struct demuxer *demuxer, NTSTATUS status )
+ {
+     struct mpeg2_eof_index *idx;
++    BOOL finished = FALSE, complete = FALSE;
++    unsigned int count = 0;
+ 
+     pthread_mutex_lock( &mpeg2_eof_index_lock );
+     if (!(idx = demuxer->eof_index))
+@@ -1077,12 +1103,17 @@
+     }
+     if (!idx->consumed && !idx->complete)
+     {
++        finished = idx->valid;
+         if (status == STATUS_END_OF_FILE && idx->valid && idx->have_packet && idx->count)
+             idx->complete = TRUE;
+         else
+             idx->valid = FALSE;
++        complete = idx->complete;
++        count = idx->count;
+     }
+     pthread_mutex_unlock( &mpeg2_eof_index_lock );
++    if (finished) TRACE( "MPEG2 EOF index finish status %#x complete %u keys %u.\n",
++            (unsigned int)status, complete, count );
+ }
+ 
+ /* The cache is consumed at the first seek of any kind. An EOF from a flushed
+@@ -1093,7 +1124,9 @@
+ {
+     struct mpeg2_eof_index *idx;
+     int64_t target;
+-    BOOL result = FALSE;
++    BOOL result = FALSE, first, valid, complete;
++    unsigned int count;
++    int64_t last_dts;
+     unsigned int i;
+ 
+     pthread_mutex_lock( &mpeg2_eof_index_lock );
+@@ -1116,8 +1149,15 @@
+             break;
+         }
+     }
++    first = !idx->consumed;
++    valid = idx->valid;
++    complete = idx->complete;
++    count = idx->count;
++    last_dts = idx->last_dts;
+     idx->consumed = TRUE;
+     pthread_mutex_unlock( &mpeg2_eof_index_lock );
++    if (first) TRACE( "MPEG2 EOF index take flags %#x valid %u complete %u keys %u target %"PRId64" last DTS %"PRId64" selected %u.\n",
++            flags, valid, complete, count, target, last_dts, result );
+     return result;
+ }
+ 
+@@ -1298,6 +1338,8 @@
+         }
+         WARN( "Indexed MPEG2 TS byte seek did not reach the cached position; using normal seek.\n" );
+     }
++    else if (use_key)
++        TRACE( "MPEG2 EOF index declined: AVIO reposition may read.\n" );
+ 
+     if (!(status = raw_mpegvideo_seek( demuxer, params->timestamp )))
+         goto done;

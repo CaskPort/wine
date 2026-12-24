@@ -59,3 +59,9 @@ for bits in 32 64; do
     fi
     printf 'PASS PE%s (fresh prefix)\n' "$bits"
 done
+
+# Draft-only regression. Reuse this exact verified install before cleanup.
+if [[ ${GITHUB_HEAD_REF:-} == dot/wine59-mpeg1-parser-eos ]]; then
+    bash "$here/mpeg1/run.sh" "$work/install" "$logs" "$artifact"
+    grep -Fx 'MPEG1_VERIFIED PE64 PE32' "$logs/mpeg1-pass.log"
+fi
