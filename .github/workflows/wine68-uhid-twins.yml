@@ -1,0 +1,100 @@
+name: Wine 68 actual generic UHID identical twins lifecycle
+'on':
+  push:
+    branches: ['dot/diag-wine68-uhid-twins']
+    paths: ['.github/workflows/wine68-uhid-twins.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-uhid-twins
+  cancel-in-progress: false
+jobs:
+  uhid-qemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      REPO_ID: '1389904798'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact diagnostic-only commit
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/results"
+          echo 'INCOMPLETE: no guest UHID runtime result' >"$RUNNER_TEMP/results/status.txt"
+          parent=06484c5e6856fe34d33c4d98e811ef7156c7f2d2
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == "$REPO_ID" &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$GITHUB_REF_NAME" == dot/diag-wine68-uhid-twins &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == fd99d9228e457dd26b4a9cb1932bce18e15a9dec ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/boot.sh)" == 08a53991f7ee872bcf5af320d28e7bcfdf6690c3 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/fixture.c)" == 258bde2649afd3654289f3a680bc99affa8d2262 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/fixture.h)" == 16bb6a564d471dba6510b4b100d690fc6bdd83ed ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/guest-init.sh)" == b4b94cd00257b7a64bc351e206a1ea81f41d05b4 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/native.py)" == f109a63a36560b61ee75ee84f1d6e5fa7607518b ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/peers.py)" == 14c4dac3e2f8ddb4c8b46f870220a70b85002b15 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/probe.c)" == 7a2f8cd47b17ff7997212dfaf08ddd6dafebdf0c ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/provision.sh)" == 3416aeefef2832147489e0c46287484bfc6f6f23 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/run.py)" == 7df927e8dc5691795032380fc8614acd38226133 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/selftest.c)" == 067309b780a29a52085e6c87c1aa85c6af1e9ea1 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-uhid-twins/selftest.py)" == c8975c4a79548ee6ee9339b6c527e00a7434cb64 ]]
+          git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
+          {
+            printf 'A\t.github/workflows/wine68-uhid-twins.yml\n'
+            for file in boot.sh fixture.c fixture.h guest-init.sh native.py peers.py probe.c provision.sh run.py selftest.c selftest.py; do
+              printf 'A\tdiagnostics/wine68-uhid-twins/%s\n' "$file"
+            done
+          } | cmp - "$RUNNER_TEMP/changed"
+          git ls-tree -r HEAD -- diagnostics/wine68-uhid-twins | awk '$1!="100644" {exit 1}'
+      - name: Verify and extract existing official archived Wine
+        timeout-minutes: 13
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash diagnostics/wine68-format-batch/seal.sh
+      - name: Install runner tools (no host module loading or host device changes)
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends mmdebstrap uidmap qemu-system-x86 gcc gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 e2fsprogs ubuntu-keyring arch-test linux-libc-dev
+      - name: Fixture descriptor self-check
+        run: |
+          python3 diagnostics/wine68-uhid-twins/selftest.py | tee "$RUNNER_TEMP/results/descriptor-selftest.log"
+          grep -Fx UHID_TWIN_DESCRIPTOR_SELFTEST_PASS "$RUNNER_TEMP/results/descriptor-selftest.log"
+          gcc -std=c11 -Wall -Wextra -Werror -O2 diagnostics/wine68-uhid-twins/selftest.c -o "$RUNNER_TEMP/twin-selftest"
+          "$RUNNER_TEMP/twin-selftest" | tee "$RUNNER_TEMP/results/payload-selftest.log"
+          grep -Fx UHID_TWIN_DISJOINT_PAYLOAD_PASS "$RUNNER_TEMP/results/payload-selftest.log"
+      - name: Provision signed snapshot guest without root or host mount operations
+        timeout-minutes: 19
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/diagnostics/wine68-uhid-twins"
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            bash "$source/provision.sh" "$RUNNER_TEMP/hid-guest" "$RUNNER_TEMP/results" \
+            "$RUNNER_TEMP/install68" "$source"
+      - name: Actual guest native twins first, persistent PE32/64 detach and reattach
+        timeout-minutes: 24
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/diagnostics/wine68-uhid-twins"
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            bash "$source/boot.sh" "$RUNNER_TEMP/hid-guest" "$RUNNER_TEMP/results"
+      - name: Require explicit runtime completion
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/results"
+          cat status.txt >>"$GITHUB_STEP_SUMMARY"
+          grep -Fx 'PASS: real native guest UHID and exact sealed Wine PE32/PE64 generic HID twins detach/reattach lifecycle' status.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine68-uhid-twins-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          retention-days: 7
+          if-no-files-found: error
