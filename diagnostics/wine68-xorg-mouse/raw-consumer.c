@@ -6,7 +6,7 @@
 static FILE *out;
 static HWND target;
 static char command[2048], last[128];
-static int ending;
+static int ending, background_mode;
 static void logmsg(const char *s, unsigned n) { fprintf(out,"%s %u\n",s,n); fflush(out); }
 static LRESULT CALLBACK wnd(HWND h, UINT m, WPARAM w, LPARAM l)
 {
@@ -39,7 +39,16 @@ static LRESULT CALLBACK wnd(HWND h, UINT m, WPARAM w, LPARAM l)
             RAWINPUTDEVICE remove={1,2,RIDEV_REMOVE,NULL};
             logmsg("REMOVE",RegisterRawInputDevices(&remove,1,sizeof(remove))!=FALSE);
             ending=1; DestroyWindow(h);
-          } else { fprintf(out,"PHASE %s %d %u\n",s,GetFocus()==h,(unsigned)((GetAsyncKeyState(VK_LBUTTON)&0x8000?1:0)|(GetAsyncKeyState(VK_MBUTTON)&0x8000?2:0)|(GetAsyncKeyState(VK_RBUTTON)&0x8000?4:0))); fflush(out); }
+          } else {
+            unsigned buttons=(unsigned)((GetAsyncKeyState(VK_LBUTTON)&0x8000?1:0)|(GetAsyncKeyState(VK_MBUTTON)&0x8000?2:0)|(GetAsyncKeyState(VK_RBUTTON)&0x8000?4:0));
+            if(background_mode && !strncmp(s,"PROBE ",6))
+              fprintf(out,"STATE %s %d %d %u\n",s+6,GetFocus()==h,GetForegroundWindow()==h,buttons);
+            else {
+              fprintf(out,"PHASE %s %d %u\n",s,GetFocus()==h,buttons);
+              if(background_mode)fprintf(out,"FOREGROUND %s %d\n",s,GetForegroundWindow()==h);
+            }
+            fflush(out);
+          }
         }
       } fclose(f); }
       return 0;
@@ -61,6 +70,7 @@ int main(int argc,char **argv)
     if(!strcmp(argv[3],"nolegacy")) rid.dwFlags=RIDEV_NOLEGACY;
     else if(!strcmp(argv[3],"inputsink")) rid.dwFlags=RIDEV_INPUTSINK;
     else if(strcmp(argv[3],"default") && strcmp(argv[3],"bgdefault")) return 6;
+    background_mode=!strcmp(argv[3],"inputsink") || !strcmp(argv[3],"bgdefault");
     rid.hwndTarget=target;
     if(!RegisterRawInputDevices(&rid,1,sizeof(rid))) {logmsg("ERROR",2); return 7;}
     logmsg("REGISTER",rid.dwFlags);

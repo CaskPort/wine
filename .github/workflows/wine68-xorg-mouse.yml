@@ -27,23 +27,23 @@ jobs:
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-xorg-mouse &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git show -s --format=%P HEAD)" == d081576472d00b33e4562ec8a28ff829169dc44a &&
-             "$(git rev-parse HEAD^1^{tree})" == 04f2a861f34c436ff7fde771843428136c736ade &&
+             "$(git show -s --format=%P HEAD)" == 5534094f665c96eae217a56386b574c53e4c31ae &&
+             "$(git rev-parse HEAD^1^{tree})" == 4f8edcd5513f741e335f944764d5d94445a17486 &&
              "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal-historical.sh)" == 1c9912531fe130882d89ded8cf6a335e6211eb9b ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-consumer.c)" == 89c4266ef687d667a6c4aba37d7c948912893793 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-consumer.c)" == 3213256900e0ac0cb5cdc6fb11fcc3f58bde8fc2 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/oracle.py)" == 8ef1d1056f13e4a5a19d1e0fead83e5102e09552 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_oracle.py)" == df2e8c643affa1c687051a86fb1cf05e8f2950ea ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == d7d6e6fb1400ed48f578df1ea6dfc26fb1513576 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == 9e4a44b2837f9686d9ad309f249eabd794a18764 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/lane.sh)" == 802a1a4af857b0c253ccc2d2046a31c9c1731c51 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == 83123464a89a369574b9af3dcdf621d066987bb4 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/sink_oracle.py)" == 90d5b7cafe3e73dfe8878d220fc1076151941a30 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_sink_oracle.py)" == 4579e414ea9af9efec2d81826fd2de52dc545f51 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/focus_gate.py)" == 84143a9906b084dc6df6b06c8a67937ceb3e430f ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_focus_gate.py)" == 13f009d4c09cf1b3b1be12652d651d181ff63ac3 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == 854242f96fa772b0b9c99a0c6ee798f578c91182 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/sink_oracle.py)" == e7777ab1ebf72131958d2068a85198b81f568a61 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_sink_oracle.py)" == b6bbc0f565d68c7dbf2fa4bdc9e0d66a085b37f9 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/focus_gate.py)" == 921127306d3e48f29e943376635666f9eaa41ff4 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_focus_gate.py)" == a3df44e359de89f06c5f5e5b943104b0fc6f8a6a ]]
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-xorg-mouse.yml diagnostics/wine68-xorg-mouse/{run.py,focus_gate.py,test_focus_gate.py} | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-xorg-mouse.yml diagnostics/wine68-xorg-mouse/{run.py,raw-consumer.c,native-away.c,focus_gate.py,test_focus_gate.py,sink_oracle.py,test_sink_oracle.py} | sort | cmp - "$RUNNER_TEMP/changed"
       - name: Install isolated Xorg and observer dependencies
         run: |
           set -euo pipefail
@@ -114,7 +114,8 @@ jobs:
                   marker=BACKGROUND_DEFAULT_NO_INPUT_PASS
                   [[ "$mode" == bgdefault ]] || marker=BACKGROUND_INPUTSINK_PASS
                   if ! grep -Fxq NATIVE_MANAGED_PREFLIGHT_PASS "$out/$abi-$mode/native-preflight-witness.txt" ||
-                     [[ "$(grep -c '^MANAGED_FOCUS_STABLE ' "$out/$abi-$mode/focus-witness.log" || true)" != 6 ]] ||
+                     [[ "$(grep -c '^MANAGED_FOCUS_STABLE ' "$out/$abi-$mode/focus-witness.log" || true)" != 4 ]] ||
+                     [[ "$(grep -c '^WINE_DIRECT_X_FOCUS_STABLE ' "$out/$abi-$mode/focus-witness.log" || true)" != 2 ]] ||
                      ! grep -Fxq "FOREGROUND_CONTROL_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
                      ! grep -Fxq "NATIVE_BACKGROUND_CLICK_PASS $abi $mode" "$out/$abi-$mode-result.txt" ||
                      ! grep -Fxq "$marker $abi $mode" "$out/$abi-$mode-result.txt"; then

@@ -4,7 +4,7 @@ import os,re,sys,time,subprocess,signal,shutil,stat
 from pathlib import Path
 from oracle import verify
 from sink_oracle import verify as verify_sink
-from focus_gate import managed_focus
+from focus_gate import managed_focus,direct_wine_focus
 root,exe,work,abi,mode=sys.argv[1:]
 background=mode in ("inputsink","bgdefault")
 root,exe,work=map(lambda p:Path(p).resolve(),(root,exe,work))
@@ -35,9 +35,26 @@ def waitfor(pred,seconds=30):
         time.sleep(.1)
     raise RuntimeError('timeout waiting for witness')
 def body():return log.read_text(errors='replace') if log.exists() else ''
+probe_id=0
 def phase(k,focused):
+    global probe_id
+    if background:
+        # Establish both Win32 focus and true foreground before any stimulus.
+        # Poll the actual observer, never synthesize a Windows activation.
+        until=time.monotonic()+10;stable=0
+        while time.monotonic()<until:
+            probe_id+=1
+            tmp=cmd.with_suffix('.new');tmp.write_text(f'PROBE {probe_id}\n');tmp.replace(cmd)
+            match=waitfor(lambda:re.search(rf'(?m)^STATE {probe_id} ([01]) ([01]) ([0-7])$',body()),3)
+            if tuple(map(int,match.groups()))==(focused,focused,0):
+                stable+=1
+                if stable==2:break
+            else:stable=0
+        if stable!=2:raise RuntimeError(f'Wine focus/foreground failed to stabilize at {k}')
     tmp=cmd.with_suffix('.new');tmp.write_text(k+'\n');tmp.replace(cmd)
     waitfor(lambda:re.search(rf'(?m)^PHASE {k} {focused} [0-7]$',body()))
+    if background:
+        waitfor(lambda:re.search(rf'(?m)^FOREGROUND {k} {focused}$',body()),3)
     time.sleep(.4)
 def locate(title):
     def query():
@@ -60,6 +77,17 @@ def focus(w):
     else:
         run('xdotool','windowfocus','--sync',w)
         waitfor(lambda:run('xdotool','getwindowfocus')==w)
+
+def wine_focus(w):
+    if not background:
+        focus(w);return
+    def invoke(*args):
+        return subprocess.run(['xdotool',*args],text=True,capture_output=True,timeout=10,
+                              env={**env,'WINEDEBUG':'-all'})
+    with (work/'focus-witness.log').open('a') as f:
+        def record(line):
+            f.write(line+'\n');f.flush()
+        direct_wine_focus(w,invoke,lambda:run(str(native),'--describe',w),record)
 
 def managed_geometry(w):
     match=re.fullmatch(r'NATIVE_GEOMETRY (-?\d+) (-?\d+) (\d+) (\d+)',run(str(native),'--geometry',w))
@@ -139,7 +167,7 @@ try:
     xi=start(['stdbuf','-oL','-eL','xinput','test-xi2','--root'],'xi2.log',env)
     time.sleep(.7);assert xi.poll() is None
     def winpath(p):return 'Z:'+str(p).replace('/','\\')
-    app=start([env['WINELOADER'],str(exe),winpath(log),winpath(cmd),mode],'driver.log',{**env,'WINEDEBUG':'-all,+cursor,+loaddll'})
+    app=start([env['WINELOADER'],str(exe),winpath(log),winpath(cmd),mode],'driver.log',{**env,'WINEDEBUG':'-all,+cursor,+loaddll,+event,+x11drv'})
     def ready():
         if app.poll() is not None:raise RuntimeError(f'Wine observer exit {app.returncode}')
         return f'READY {abi}\n' in body()
@@ -150,7 +178,7 @@ try:
         w_rect=managed_geometry(w)
         a_rect=place(aw,650,100)
         nonoverlap(w_rect,a_rect)
-    focus(w)
+    wine_focus(w)
     run('xdotool','mousemove','--window',w,'180','140')
     if background:
         phase('BASE',1)
@@ -182,7 +210,7 @@ try:
         query('AWAY_END')
         # Timer witness still sees Wine unfocused before we restore focus.
         phase('AWAY_END',0)
-        focus(w)
+        wine_focus(w)
         run('xdotool','mousemove','--window',w,'180','140')
         phase('BACK',1);click(1)
         phase('TAIL',1);time.sleep(2)

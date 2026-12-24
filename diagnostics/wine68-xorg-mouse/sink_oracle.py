@@ -2,12 +2,20 @@
 import re
 def verify(app,xi,native,pointer,abi,mode,xtest_id):
     assert mode in ('inputsink','bgdefault')
-    phases={};key=None;focus=[];other=[];away_focus=[]
+    phases={};key=None;focus=[];other=[];away_focus=[];states=[];fg_marks={}
     for line in app.splitlines():
         x=line.split();assert x
         if x[0]=='PHASE':
             assert len(x)==4 and x[1] not in phases and x[3]=='0'
+            assert len(states)>=2 and states[-2:]==[(int(x[2]),int(x[2]),0)]*2,('Wine foreground/focus state',x,states)
+            states=[]
             key=x[1];phases[key]=[int(x[2]),[],[],[]]
+        elif x[0]=='STATE':
+            assert len(x)==5
+            states.append(tuple(map(int,x[2:])))
+        elif x[0]=='FOREGROUND':
+            assert len(x)==3 and x[1]==key and key not in fg_marks
+            fg_marks[key]=int(x[2])
         elif x[0] in ('RAW','RAW_CODE','LEGACY'):
             assert key is not None and len(x)==2
             phases[key][('RAW','RAW_CODE','LEGACY').index(x[0])+1].append(int(x[1]))
@@ -20,6 +28,7 @@ def verify(app,xi,native,pointer,abi,mode,xtest_id):
     assert other[-3:]==[('REMOVE','1'),('DESTROY','1'),('EXIT','1')]
     assert not any(x[0]=='ERROR' for x in other)
     assert list(phases)==['BASE','FOREGROUND','AWAY','AWAY_END','BACK','TAIL']
+    assert fg_marks=={k:int(k not in ('AWAY','AWAY_END')) for k in phases}
     assert any(focus[i:i+3]==[1,0,1] for i in range(len(focus)-2))
     assert phases['BASE']==[1,[],[],[]] and phases['TAIL']==[1,[],[],[]]
     assert phases['AWAY_END']==[0,[],[],[]] and 1 not in away_focus,('Wine regained focus while clicking native',away_focus)

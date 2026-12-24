@@ -32,6 +32,40 @@ static Window active_window(Display *d)
     return w;
 }
 
+/* Inspect the actual Wine top-level and focus relationship without changing
+ * any WM hint or activation behavior. X focus may be a child of the client. */
+static int describe(Display *d,Window w)
+{
+    XWindowAttributes attrs;
+    Window root,parent,*children=NULL,focus,active,current;
+    unsigned int count=0;
+    int revert,within=0,input=-1,take_focus=0,n=0;
+    Atom *protocols=NULL, take=XInternAtom(d,"WM_TAKE_FOCUS",False);
+    XWMHints *hints;
+    if(!XGetWindowAttributes(d,w,&attrs) || !XQueryTree(d,w,&root,&parent,&children,&count))return 0;
+    if(children)XFree(children);
+    hints=XGetWMHints(d,w);
+    if(hints){if(hints->flags&InputHint)input=hints->input;XFree(hints);}
+    if(XGetWMProtocols(d,w,&protocols,&n)){
+        for(int i=0;i<n;i++)if(protocols[i]==take)take_focus=1;
+        XFree(protocols);
+    }
+    XGetInputFocus(d,&focus,&revert);active=active_window(d);
+    current=focus;
+    for(unsigned i=0;i<32 && current!=None && current!=PointerRoot;i++){
+        Window next,ignore;Window *c=NULL;unsigned int nc;
+        if(current==w){within=1;break;}
+        if(!XQueryTree(d,current,&ignore,&next,&c,&nc))break;
+        if(c)XFree(c);
+        if(next==current)break;
+        current=next;
+    }
+    printf("WINE_X11_WINDOW %lu override %d viewable %d parent %lu input_hint %d take_focus %d active %lu focus %lu within %d\n",
+           (unsigned long)w,attrs.override_redirect,attrs.map_state==IsViewable,
+           (unsigned long)parent,input,take_focus,(unsigned long)active,(unsigned long)focus,within);
+    return 1;
+}
+
 static int pointer_witness(Display *d,Window w,int *rx,int *ry,int *wx,int *wy,Window *frame)
 {
     Window root=DefaultRootWindow(d), root_return, child, focus, current;
@@ -68,6 +102,8 @@ int main(int argc,char **argv)
         if(!strcmp(argv[1],"--geometry")) {
             if(!geometry(d,w,&x,&y,&width,&height))return 5;
             printf("NATIVE_GEOMETRY %d %d %d %d\n",x,y,width,height);
+        } else if(!strcmp(argv[1],"--describe")) {
+            if(!describe(d,w))return 9;
         } else if(!strcmp(argv[1],"--query")) {
             if(!pointer_witness(d,w,&rx,&ry,&wx,&wy,&frame))return 6;
             printf("NATIVE_QUERY_OK %lu %d %d %d %d focus %lu active %lu root-child %lu\n",

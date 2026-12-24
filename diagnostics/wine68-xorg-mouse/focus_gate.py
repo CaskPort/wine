@@ -61,3 +61,48 @@ def managed_focus(window, invoke, record, *, clock=time.monotonic,
         sleep(0.15)
     record(f"MANAGED_FOCUS_TIMEOUT {target} attempts {attempts}")
     raise RuntimeError(f"managed focus did not stabilize for window {target}")
+
+
+DESC = re.compile(r"WINE_X11_WINDOW (\d+) override ([01]) viewable ([01]) parent (\d+) input_hint (-1|0|1) take_focus ([01]) active (\d+) focus (\d+) within ([01])")
+
+
+def direct_wine_focus(window, invoke, describe, record, *, clock=time.monotonic,
+                      sleep=time.sleep, timeout=10.0):
+    """Wine foreground setup uses actual X focus, not the FVWM active hint.
+
+    Wine's WM_TAKE_FOCUS client can fail EWMH activation under this fixture.
+    Require the real X focus relationship and xdotool top-level witness twice;
+    the independent Win32 observer must still establish GetForegroundWindow.
+    """
+    target=str(int(window))
+
+    def inspect():
+        text=describe()
+        record(text)
+        m=DESC.fullmatch(text)
+        if not m or m[1]!=target or m[3]!="1":
+            raise RuntimeError("Wine window description missing/invalid")
+        return m
+
+    inspect()
+    activation=invoke("windowfocus","--sync",target)
+    if activation.returncode:
+        raise RuntimeError(f"direct Wine windowfocus: exit {activation.returncode}")
+    deadline=clock()+timeout
+    stable=0
+    while clock()<deadline:
+        r=invoke("getwindowfocus")
+        if r.returncode:
+            raise RuntimeError(f"getwindowfocus: exit {r.returncode}")
+        actual=r.stdout.strip()
+        if not re.fullmatch(r"[1-9][0-9]*",actual):
+            raise RuntimeError("getwindowfocus: malformed window ID")
+        desc=inspect()
+        if actual==target and desc[9]=="1":
+            stable+=1
+            if stable==2:
+                record(f"WINE_DIRECT_X_FOCUS_STABLE {target}")
+                return
+        else:stable=0
+        sleep(0.15)
+    raise RuntimeError(f"Wine direct X focus did not stabilize for {target}")

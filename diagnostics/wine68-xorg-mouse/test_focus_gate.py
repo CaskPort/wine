@@ -53,3 +53,35 @@ exercise([ok("42"),ok("42")],[CompletedProcess([],1,"","unexpected focus error")
 exercise([ok("42\n99")],[ok("42")],False)
 exercise([ok("42")],[ok("42")],False,activation=CompletedProcess([],1,"","activation failed"))
 print("MANAGED_FOCUS_SELFTEST_PASS 3 positive 8 negative + old red")
+
+from focus_gate import direct_wine_focus
+def dex(focus,desc,expected,activation=None):
+    now=0.0;events=[];calls=[];q=list(focus);v=list(desc)
+    def call(*args):
+        calls.append(args)
+        if args[0]=='windowfocus':
+            assert args==('windowfocus','--sync','42')
+            return activation if activation is not None else ok()
+        assert args==('getwindowfocus',)
+        return q.pop(0) if len(q)>1 else q[0]
+    def describe():return v.pop(0) if len(v)>1 else v[0]
+    def sleep(dt):
+        nonlocal now;now+=dt
+    try:direct_wine_focus("42",call,describe,events.append,clock=lambda:now,sleep=sleep,timeout=.7)
+    except RuntimeError:assert not expected,events
+    else:assert expected,events
+    assert any(x=="WINE_DIRECT_X_FOCUS_STABLE 42" for x in events)==expected
+
+def desc(active=0,focus=42,within=1,w=42):
+    return f"WINE_X11_WINDOW {w} override 0 viewable 1 parent 100 input_hint 0 take_focus 1 active {active} focus {focus} within {within}"
+# Exact active-window-none / actual top-level focus proof, independent of EWMH.
+dex([ok("42")],[desc(focus=2097478,within=0),desc(),desc()],True)
+# A legitimate Wine-owned child can be the X input focus; xdotool still maps
+# it to the top-level and independent XQueryTree must attest membership.
+dex([ok("42")],[desc(focus=43,within=1,active=99)],True)
+dex([ok("99")],[desc()],False)
+dex([ok("42")],[desc(focus=99,within=0)],False)
+dex([ok("42")],[desc(w=99)],False)
+dex([ok("42")],["malformed"],False)
+dex([ok("42")],[desc()],False,activation=CompletedProcess([],1,"","failed"))
+print("DIRECT_WINE_X_FOCUS_SELFTEST_PASS 2 positive 5 negative")
