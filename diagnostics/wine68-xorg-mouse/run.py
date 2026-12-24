@@ -46,8 +46,39 @@ def locate(title):
         return ids[0] if len(ids)==1 else None
     return waitfor(query)
 def focus(w):
-    run('xdotool','windowfocus','--sync',w)
-    waitfor(lambda:run('xdotool','getwindowfocus')==w)
+    if background:
+        # EWMH WM-managed activation is necessary for Wine's foreground
+        # state, unlike XSetInputFocus on an override-redirect window.
+        run('xdotool','windowactivate','--sync',w)
+        waitfor(lambda:run('xdotool','getactivewindow')==w and run('xdotool','getwindowfocus')==w)
+    else:
+        run('xdotool','windowfocus','--sync',w)
+        waitfor(lambda:run('xdotool','getwindowfocus')==w)
+
+def managed_geometry(w):
+    match=re.fullmatch(r'NATIVE_GEOMETRY (-?\d+) (-?\d+) (\d+) (\d+)',run(str(native),'--geometry',w))
+    assert match
+    return tuple(map(int,match.groups()))
+
+def place(w,x,y):
+    run('xdotool','windowmove','--sync',w,str(x),str(y))
+    run('xdotool','windowsize','--sync',w,'300','300')
+    return managed_geometry(w)
+
+def nonoverlap(a,b):
+    ax,ay,aw,ah=a;bx,by,bw,bh=b
+    width,height=map(int,run('xdotool','getdisplaygeometry').split())
+    assert all(x>=0 and y>=0 and w>0 and h>0 and x+w<=width and y+h<=height for x,y,w,h in (a,b)),(a,b,width,height)
+    assert ax+aw<=bx or bx+bw<=ax or ay+ah<=by or by+bh<=ay,(a,b)
+
+def native_query(w,rect):
+    gx,gy,gw,gh=rect
+    result=run(str(native),'--query',w)
+    match=re.fullmatch(r'NATIVE_QUERY_OK (\d+) (-?\d+) (-?\d+) (\d+) (\d+) focus (\d+) active (\d+) root-child (\d+)',result)
+    assert match and all(int(match[i])==int(w) for i in (1,6,7)) and int(match[8])>0
+    assert (int(match[2]),int(match[3]))==(gx+gw//2,gy+gh//2)
+    assert (int(match[4]),int(match[5]))==(gw//2,gh//2)
+    return result
 def click(b):
     # No --window: xdotool uses XTEST server-level mouse events.
     run('xdotool','mousedown',str(b));time.sleep(.13)
@@ -73,18 +104,32 @@ try:
     assert len(ids)==1,('XTEST source device count',ids)
     xtest_id=int(ids[0])
     (work/'xtest-id.txt').write_text(str(xtest_id)+'\n')
+    if background:
+        native=exe.parent/'native-away'
+        assert native.is_file() and os.access(native,os.X_OK)
+        away=start([str(native)],'away.log',env)
+        aw=locate('WINE68_INPUT_AWAY')
+        # Verify native-to-native managed/EWMH switching before Wine.
+        pre=start([str(native),'--window','WINE68_INPUT_PREFLIGHT'],'native-preflight.log',env)
+        pw=locate('WINE68_INPUT_PREFLIGHT')
+        a_rect=place(aw,650,100); p_rect=place(pw,40,80)
+        nonoverlap(a_rect,p_rect)
+        with (work/'native-preflight-witness.txt').open('w') as f:
+            for name,w,rect in [('preflight',pw,p_rect),('away',aw,a_rect),('preflight-return',pw,p_rect)]:
+                focus(w)
+                x,y,width,height=rect
+                run('xdotool','mousemove','--sync',str(x+width//2),str(y+height//2))
+                f.write(name+' '+native_query(w,rect)+'\n');f.flush()
+            f.write('NATIVE_MANAGED_PREFLIGHT_PASS\n')
+        stop(pre)
+    else:
+        away=start(['xmessage','-title','WINE68_INPUT_AWAY','focus control'],'away.log',env)
+    aw=locate('WINE68_INPUT_AWAY')
     # Independent established #68 bootstrap, no graphical first-start dialog.
     boot_env={k:v for k,v in env.items() if k not in ('DISPLAY','XAUTHORITY')}
     with (work/'bootstrap.log').open('w') as f:
         subprocess.run([env['WINELOADER'],'wineboot.exe','-u'],env=boot_env,stdout=f,stderr=subprocess.STDOUT,timeout=120,check=True)
     server('-k',check=False);server('-w')
-    if background:
-        native=exe.parent/'native-away'
-        assert native.is_file() and os.access(native,os.X_OK)
-        away=start([str(native)],'away.log',env)
-    else:
-        away=start(['xmessage','-title','WINE68_INPUT_AWAY','focus control'],'away.log',env)
-    aw=locate('WINE68_INPUT_AWAY')
     xi=start(['stdbuf','-oL','-eL','xinput','test-xi2','--root'],'xi2.log',env)
     time.sleep(.7);assert xi.poll() is None
     def winpath(p):return 'Z:'+str(p).replace('/','\\')
@@ -93,28 +138,29 @@ try:
         if app.poll() is not None:raise RuntimeError(f'Wine observer exit {app.returncode}')
         return f'READY {abi}\n' in body()
     waitfor(ready,60)
-    w=locate('WINE68_INPUT_TARGET');focus(w)
+    w=locate('WINE68_INPUT_TARGET')
+    if background:
+        run('xdotool','windowmove','--sync',w,'40','80')
+        w_rect=managed_geometry(w)
+        a_rect=place(aw,650,100)
+        nonoverlap(w_rect,a_rect)
+    focus(w)
     run('xdotool','mousemove','--window',w,'180','140')
     if background:
         phase('BASE',1)
         phase('FOREGROUND',1);click(1)
-        # Native override-redirect client: bypass WM stacking/placement.
-        # Verify source window geometry and root hit-test independently before
-        # each real XTEST transition; never send clicks to a window directly.
-        run(str(native),'--raise',aw)
+        # Managed native client moved outside Wine's measured rectangle.
+        # Activation must update _NET_ACTIVE_WINDOW and actual X input focus;
+        # native probe recursively hit-tests the root/frame/client chain.
         focus(aw)
-        match=re.fullmatch(r'NATIVE_GEOMETRY (-?\d+) (-?\d+) (\d+) (\d+)',run(str(native),'--geometry',aw))
-        assert match
-        gx,gy,gw,gh=map(int,match.groups())
-        assert gw==300 and gh==300 and gx>=0 and gy>=0
+        a_rect=managed_geometry(aw);w_rect=managed_geometry(w)
+        nonoverlap(w_rect,a_rect)
+        gx,gy,gw,gh=a_rect
+        assert gw==300 and gh==300
         run('xdotool','mousemove','--sync',str(gx+gw//2),str(gy+gh//2))
         witness=work/'pointer-witness.log'
         def query(label):
-            result=run(str(native),'--query',aw)
-            match=re.fullmatch(r'NATIVE_QUERY_OK (\d+) (-?\d+) (-?\d+) (\d+) (\d+)',result)
-            assert match and int(match[1])==int(aw)
-            assert (int(match[2]),int(match[3]))==(gx+gw//2,gy+gh//2)
-            assert (int(match[4]),int(match[5]))==(gw//2,gh//2)
+            result=native_query(aw,a_rect)
             with witness.open('a') as f:f.write(label+' '+result+'\n')
         query('AWAY_READY')
         phase('AWAY',0)
@@ -130,7 +176,6 @@ try:
         query('AWAY_END')
         # Timer witness still sees Wine unfocused before we restore focus.
         phase('AWAY_END',0)
-        run(str(native),'--lower',aw)
         focus(w)
         run('xdotool','mousemove','--window',w,'180','140')
         phase('BACK',1);click(1)

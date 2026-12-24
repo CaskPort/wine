@@ -1,4 +1,6 @@
 #include <X11/Xlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,22 +11,47 @@ static int geometry(Display *d, Window w, int *x, int *y, int *width, int *heigh
     XWindowAttributes attrs;
     Window child;
     if (!XGetWindowAttributes(d,w,&attrs) || attrs.map_state!=IsViewable ||
-        !attrs.override_redirect || !XTranslateCoordinates(d,w,DefaultRootWindow(d),0,0,x,y,&child))
+        attrs.override_redirect || !XTranslateCoordinates(d,w,DefaultRootWindow(d),0,0,x,y,&child))
         return 0;
     *width=attrs.width; *height=attrs.height;
     return *width>0 && *height>0;
 }
 
-static int pointer_witness(Display *d,Window w,int *rx,int *ry,int *wx,int *wy)
+static Window active_window(Display *d)
 {
-    Window root=DefaultRootWindow(d), root_return, child, focus;
-    int revert, dummyx,dummyy,width,height;
+    Atom property=XInternAtom(d,"_NET_ACTIVE_WINDOW",True),type=None;
+    int format=0;
+    unsigned long n=0,after=0;
+    unsigned char *bytes=NULL;
+    Window w=None;
+    if(property!=None && XGetWindowProperty(d,DefaultRootWindow(d),property,0,1,False,
+        XA_WINDOW,&type,&format,&n,&after,&bytes)==Success &&
+        type==XA_WINDOW && format==32 && n==1 && after==0 && bytes)
+        w=*(Window *)bytes;
+    if(bytes)XFree(bytes);
+    return w;
+}
+
+static int pointer_witness(Display *d,Window w,int *rx,int *ry,int *wx,int *wy,Window *frame)
+{
+    Window root=DefaultRootWindow(d), root_return, child, focus, current;
+    int revert, dummyx,dummyy,width,height,found=0;
     unsigned mask;
     if (!geometry(d,w,&dummyx,&dummyy,&width,&height)) return 0;
     XGetInputFocus(d,&focus,&revert);
+    if (focus!=w || active_window(d)!=w) return 0;
     if (!XQueryPointer(d,root,&root_return,&child,rx,ry,&dummyx,&dummyy,&mask) ||
-        root_return!=root || child!=w || focus!=w) return 0;
-    if (!XQueryPointer(d,w,&root_return,&child,&dummyx,&dummyy,wx,wy,&mask)) return 0;
+        root_return!=root || child==None) return 0;
+    *frame=child;
+    /* A managed client is reparented by fvwm. Root child is its frame;
+     * recursively query the live pointer path, not merely frame geometry. */
+    current=child;
+    for(unsigned i=0;i<32 && current!=None;i++) {
+        if(current==w){found=1;break;}
+        if(!XQueryPointer(d,current,&root_return,&child,&dummyx,&dummyy,wx,wy,&mask))return 0;
+        current=child;
+    }
+    if(!found || !XQueryPointer(d,w,&root_return,&child,&dummyx,&dummyy,wx,wy,&mask))return 0;
     return *wx>=0 && *wy>=0 && *wx<width && *wy<height;
 }
 
@@ -32,43 +59,41 @@ int main(int argc,char **argv)
 {
     Display *d=XOpenDisplay(NULL);
     if(!d)return 2;
-    if(argc==3) {
+    if(argc==3 && strcmp(argv[1],"--window")) {
         char *end; unsigned long id;
         errno=0;id=strtoul(argv[2],&end,0);
         if(errno||*end||!id)return 3;
-        Window w=(Window)id;
+        Window w=(Window)id, frame=None;
         int x,y,width,height,rx,ry,wx,wy;
-        if(!strcmp(argv[1],"--raise")||!strcmp(argv[1],"--lower")) {
-            if(!geometry(d,w,&x,&y,&width,&height))return 4;
-            if(!strcmp(argv[1],"--raise"))XRaiseWindow(d,w);
-            else XLowerWindow(d,w);
-            XSync(d,False);
-        } else if(!strcmp(argv[1],"--geometry")) {
+        if(!strcmp(argv[1],"--geometry")) {
             if(!geometry(d,w,&x,&y,&width,&height))return 5;
             printf("NATIVE_GEOMETRY %d %d %d %d\n",x,y,width,height);
         } else if(!strcmp(argv[1],"--query")) {
-            if(!pointer_witness(d,w,&rx,&ry,&wx,&wy))return 6;
-            printf("NATIVE_QUERY_OK %lu %d %d %d %d\n",id,rx,ry,wx,wy);
+            if(!pointer_witness(d,w,&rx,&ry,&wx,&wy,&frame))return 6;
+            printf("NATIVE_QUERY_OK %lu %d %d %d %d focus %lu active %lu root-child %lu\n",
+                   id,rx,ry,wx,wy,id,id,(unsigned long)frame);
         } else return 7;
         XCloseDisplay(d); return 0;
     }
-    if(argc!=1)return 8;
+    const char *title="WINE68_INPUT_AWAY";
+    if(argc==3 && !strcmp(argv[1],"--window") && !strcmp(argv[2],"WINE68_INPUT_PREFLIGHT"))
+        title=argv[2];
+    else if(argc!=1)return 8;
     int s=DefaultScreen(d);
-    XSetWindowAttributes attrs={0};
-    attrs.override_redirect=True;
-    attrs.background_pixel=WhitePixel(d,s);
-    attrs.event_mask=ButtonPressMask|ButtonReleaseMask|FocusChangeMask|StructureNotifyMask;
-    Window w=XCreateWindow(d,RootWindow(d,s),620,100,300,300,0,CopyFromParent,InputOutput,
-                           CopyFromParent,CWOverrideRedirect|CWBackPixel|CWEventMask,&attrs);
-    XStoreName(d,w,"WINE68_INPUT_AWAY");
-    XMapRaised(d,w);XFlush(d);
+    Window w=XCreateSimpleWindow(d,RootWindow(d,s),620,100,300,300,0,BlackPixel(d,s),WhitePixel(d,s));
+    XSizeHints hints={0};hints.flags=USPosition|USSize;hints.x=620;hints.y=100;hints.width=300;hints.height=300;
+    XSetWMNormalHints(d,w,&hints);
+    XStoreName(d,w,title);
+    XSelectInput(d,w,ButtonPressMask|ButtonReleaseMask|FocusChangeMask|StructureNotifyMask);
+    XMapWindow(d,w);XFlush(d);
     for(;;){
         XEvent e;XNextEvent(d,&e);
         if(e.type==MapNotify)puts("NATIVE_READY");
         else if(e.type==FocusIn)puts("NATIVE_FOCUS 1");
         else if(e.type==FocusOut)puts("NATIVE_FOCUS 0");
         else if(e.type==ButtonPress||e.type==ButtonRelease) {
-            int rx,ry,wx,wy,ok=pointer_witness(d,w,&rx,&ry,&wx,&wy);
+            int rx,ry,wx,wy; Window frame;
+            int ok=pointer_witness(d,w,&rx,&ry,&wx,&wy,&frame);
             printf("NATIVE_BUTTON %u %s %d %d\n",e.xbutton.button,
                    e.type==ButtonPress?"down":"up",e.xbutton.send_event,
                    ok && e.xbutton.window==w);

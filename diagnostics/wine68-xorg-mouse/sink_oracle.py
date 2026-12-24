@@ -30,14 +30,14 @@ def verify(app,xi,native,pointer,abi,mode,xtest_id):
     assert 'NATIVE_READY' in native and 'NATIVE_FOCUS 1' in native
     assert edges==[(1,'down',0,1),(1,'up',0,1),(3,'down',0,1),(3,'up',0,1)],('native edges',edges)
     # Independent native root hit-test and focus around every transition.
-    queries=[re.fullmatch(r"([A-Z0-9_-]+|[0-9]+-[a-z-]+) NATIVE_QUERY_OK (\d+) (-?\d+) (-?\d+) (\d+) (\d+)",line)
+    queries=[re.fullmatch(r"([A-Z0-9_-]+|[0-9]+-[a-z-]+) NATIVE_QUERY_OK (\d+) (-?\d+) (-?\d+) (\d+) (\d+) focus (\d+) active (\d+) root-child (\d+)",line)
              for line in pointer.splitlines()]
     assert all(queries)
     assert [m[1] for m in queries]==["AWAY_READY","1-before-down","1-after-down",
         "1-before-up","1-after-up","3-before-down","3-after-down","3-before-up",
         "3-after-up","AWAY_END"]
     assert len({tuple(m.groups()[1:]) for m in queries})==1
-    assert all((int(m[5]),int(m[6]))==(150,150) for m in queries)
+    assert all((int(m[5]),int(m[6]))==(150,150) and int(m[2])==int(m[7])==int(m[8]) and int(m[9])>0 for m in queries)
     expected=[(b,d) for b in (1,1,3,1) for d in ('down','up')]
     seen=[];ev=None;source=None
     for l in xi.splitlines():

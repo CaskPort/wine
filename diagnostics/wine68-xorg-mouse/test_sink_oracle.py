@@ -8,7 +8,7 @@ def sample(mode):
     for b in (1,1,3,1):
         for e in ('Press','Release'):xi+=f'EVENT type 15 (RawButton{e})\n device: 2 (4)\n detail: {b}\n'
     native='NATIVE_READY\nNATIVE_FOCUS 1\nNATIVE_BUTTON 1 down 0 1\nNATIVE_BUTTON 1 up 0 1\nNATIVE_BUTTON 3 down 0 1\nNATIVE_BUTTON 3 up 0 1\n'
-    pointer=''.join(f'{k} NATIVE_QUERY_OK 123 770 250 150 150\n' for k in ['AWAY_READY','1-before-down','1-after-down','1-before-up','1-after-up','3-before-down','3-after-down','3-before-up','3-after-up','AWAY_END'])
+    pointer=''.join(f'{k} NATIVE_QUERY_OK 123 770 250 150 150 focus 123 active 123 root-child 999\n' for k in ['AWAY_READY','1-before-down','1-after-down','1-before-up','1-after-up','3-before-down','3-after-down','3-before-up','3-after-up','AWAY_END'])
     return '\n'.join(a),xi,native,pointer
 for mode in ('inputsink','bgdefault'):
     a,b,c,d=sample(mode);verify(a,b,c,d,64,mode,4)
@@ -18,6 +18,7 @@ for mode in ('inputsink','bgdefault'):
          (a,b,c.replace('NATIVE_BUTTON 3 up 0 1\n',''),d)]
     bad += [(a,b,c,d.replace('1-after-down NATIVE_QUERY_OK','1-after-down INVALID')),
             (a,b,c,d.replace('123 770 250','124 770 250',1)),
+            (a,b,c,d.replace('active 123','active 124')),
             (a.replace('PHASE AWAY_END 0 0','FOCUS 1\nPHASE AWAY_END 0 0'),b,c,d),
             (a,b,c.replace('NATIVE_BUTTON 1 down 0 1','NATIVE_BUTTON 1 down 0 0'),d)]
     if mode=='inputsink':
@@ -27,4 +28,4 @@ for mode in ('inputsink','bgdefault'):
         try:verify(*triple,64,mode,4)
         except AssertionError:pass
         else:raise RuntimeError('false pass')
-print('2 background positive +24 negative controls passed')
+print('2 background positive +26 negative controls passed')
