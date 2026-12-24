@@ -1,0 +1,64 @@
+name: Wine 68 native XI2 core routing discriminator
+on:
+  push:
+    branches: [dot/diag-wine68-x11-native-rawsplit]
+    paths: [.github/workflows/wine68-x11-native-rawsplit.yml]
+permissions:
+  contents: read
+concurrency:
+  group: wine68-x11-native-rawsplit
+  cancel-in-progress: false
+jobs:
+  native-protocol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require exact diagnostic-only commit and source
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-x11-native-rawsplit &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == 66a68ee0f64460617634e3a0489099c861cb1e3b &&
+             "$(git rev-parse HEAD^1^{tree})" == 82bf9b196be9a23276c6c8184390b20e2bf22700 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-x11-native-rawsplit/native_protocol.py)" == 3904266ec6425e5d9a5116cb33a413d669a0b50d ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-x11-native-rawsplit/native-lane.sh)" == b87f76381cd03d269033d53264c2c7eb241fbbdb ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-x11-native-rawsplit/test_protocol.py)" == db631436f2f5f75e023dd561180c06dfd5c4dd79 ]]
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-x11-native-rawsplit.yml diagnostics/wine68-x11-native-rawsplit/{native_protocol.py,native-lane.sh,test_protocol.py} | sort | cmp - "$RUNNER_TEMP/changed"
+          mkdir -m 700 "$RUNNER_TEMP/native-evidence"
+      - name: Install only native Xorg test dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends xserver-xorg-core xserver-xorg-video-dummy xauth x11-utils libx11-6 libxi6 libxtst6
+      - name: Fixture controls and native protocol routing
+        run: |
+          set -euo pipefail
+          here=diagnostics/wine68-x11-native-rawsplit
+          PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_protocol.py" | tee "$RUNNER_TEMP/native-evidence/selftest.txt"
+          grep -Fx 'PROTOCOL_CONTROL_PASS 1+4 (synthetic only)' "$RUNNER_TEMP/native-evidence/selftest.txt"
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C HOME="$RUNNER_TEMP" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            bash "$here/native-lane.sh" diagnostics/wine68-xorg-mouse/xorg-dummy.conf "$RUNNER_TEMP/native-protocol"
+      - name: Retain exact native witness (no Xauthority cookie)
+        if: always()
+        run: |
+          set -euo pipefail
+          for f in Xorg.log Xorg.console.log protocol.log; do
+            if [[ -f "$RUNNER_TEMP/native-protocol/$f" ]]; then cp "$RUNNER_TEMP/native-protocol/$f" "$RUNNER_TEMP/native-evidence/"; fi
+          done
+          grep -Fx NATIVE_XI2_CORE_PROTOCOL_PASS "$RUNNER_TEMP/native-evidence/protocol.log"
+          echo 'Native XI2/core protocol discriminator passed; Wine product fix not tested.' >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine68-x11-native-rawsplit-${{ github.run_id }}
+          path: ${{ runner.temp }}/native-evidence/
+          retention-days: 7
+          if-no-files-found: warn
