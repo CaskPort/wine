@@ -1,0 +1,63 @@
+name: Wine 68 official archive OSC loopback
+on:
+  push:
+    branches: [dot/diag-wine68-osc-loopback]
+    paths: [.github/workflows/wine68-osc-loopback.yml]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-osc-loopback
+  cancel-in-progress: false
+jobs:
+  osc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require isolated exact archive OSC test
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=62fdc8935cf77b1ba47ad8cf9dc99a5bc079ca8c
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_REF_NAME" == dot/diag-wine68-osc-loopback && "$GITHUB_EVENT_NAME" == push &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/changed"
+          printf 'A\t.github/workflows/wine68-osc-loopback.yml\nA\tdiagnostics/wine68-osc/osc-peer.py\nA\tdiagnostics/wine68-osc/osc-probe.c\nA\tdiagnostics/wine68-osc/run.sh\n' | cmp - "$RUNNER_TEMP/changed"
+          mkdir -m 700 "$RUNNER_TEMP/results"
+      - name: Verify official candidate and boot archive bytes
+        timeout-minutes: 13
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash diagnostics/wine68-format-batch/seal.sh
+      - name: Install only test compiler and runtime dependencies
+        timeout-minutes: 7
+        run: |
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            xvfb xauth zstd libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 \
+            libxcursor1 libxrender1 libxinerama1 libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0
+      - name: Native peer and exact Wine PE32 PE64 OSC loopback
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/osc"
+          cp diagnostics/wine68-osc/* "$RUNNER_TEMP/osc/"
+          cd "$RUNNER_TEMP/osc"
+          xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" bash run.sh "$RUNNER_TEMP/install68" "$RUNNER_TEMP/results" | tee "$RUNNER_TEMP/results/osc.log"
+          grep -Fx OSC_GATE_PASS "$RUNNER_TEMP/results/osc.log" >"$RUNNER_TEMP/results/gate.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine68-osc-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
+          retention-days: 7
