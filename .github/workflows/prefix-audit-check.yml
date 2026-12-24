@@ -1,0 +1,21 @@
+name: prefix evidence audit fixtures
+on:
+  pull_request:
+    paths:
+      - 'scripts/compare-prefix.py'
+      - 'scripts/tests/test_compare_prefix.py'
+      - '.github/workflows/prefix-audit-check.yml'
+      - 'docs/verification/prefix-evidence-audit.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify synthetic explicit-flush evidence and mutations
+        run: python3 scripts/tests/test_compare_prefix.py
