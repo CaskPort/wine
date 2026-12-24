@@ -10,9 +10,9 @@ base=6412bf8f4074ee229683e0c9d69ae3b42361cbda
 head=$(jq -r .pull_request.head.sha "$GITHUB_EVENT_PATH")
 [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 # Exact cumulative media patch tree, including the tested MPEG-2 timestamp pair.
-expected_patch_tree=bff50130185ef1f5370ba6c832b0b29279ac3ca3
+expected_patch_tree=21edd64509f8e9e673a0c531032483a724ab5b00
 [[ "$(git rev-parse HEAD:patches)" == "$expected_patch_tree" ]]
-[[ "$(git hash-object dlls/winedmo/unix_transform.c)" == eab6b08c5f7c15f99f89d54aaf439bc15981288d ]]
+[[ "$(git hash-object dlls/winedmo/unix_transform.c)" == b5bc97599eeaa813e8923270ed5ef75409ad48c5 ]]
 grep -Fx "patch_tree_sha=$expected_patch_tree" "$artifact/BUILD-INFO.txt"
 grep -Fx "source_sha=$GITHUB_SHA" "$artifact/BUILD-INFO.txt"
 grep -Fx "run_id=$GITHUB_RUN_ID" "$artifact/BUILD-INFO.txt"
