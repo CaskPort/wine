@@ -1,0 +1,83 @@
+name: Wine 68 official Wayland PE32 pump fault discrimination
+'on':
+  push:
+    branches: [dot/diag-wine68-wayland-pump]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-wayland-pump
+  cancel-in-progress: false
+jobs:
+  pump:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact diagnostic-only branch
+        run: |
+          set -euo pipefail
+          parent=a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-wayland-pump &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == fb87cbc7f0ff8e50307f08c0f3b945d407866797 ]]
+          git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-wayland-pump.yml diagnostics/wine68-wayland-pump/{control.c,observer.cpp,seat.py,oracle.py,test-oracle.py,run.py,lane.sh,seal.py,producer.json} | sort | cmp - "$RUNNER_TEMP/changed"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-pump/control.c)" == dcace4914755b9f8bf2083f12d8039e9f28af97a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-pump/observer.cpp)" == 7ddfe98a6426251204448417bbe85d7906240324 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-pump/seat.py)" == aa077741bf55d86c19cf7659da992bd9d8ff9d9e ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-pump/oracle.py)" == 11a5663105e6c84f1861d5ba32c9b71cfd95d043 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-pump/test-oracle.py)" == 7e385b63ace7754430a2852be247955858a432f1 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-pump/run.py)" == fe7f45bb740828ef618d0a330bcb42e87684eca6 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-pump/lane.sh)" == b28841942d61024c5ab9e674ea1a3d57f1a53d1c ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-pump/seal.py)" == 58d701a9d606ef15b4e393abc965411ea581c27c ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-pump/producer.json)" == 620a91e3f8bda409994f505073a32a75937c52a1 ]]
+          mkdir -m 700 "$RUNNER_TEMP/pump-results"
+      - name: Verify immutable official archive
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -I diagnostics/wine68-wayland-pump/seal.py fetch diagnostics/wine68-wayland-pump/producer.json "$RUNNER_TEMP/provenance" "$RUNNER_TEMP/downloaded"
+          mkdir -m 700 "$RUNNER_TEMP/pump-results/provenance"
+          cp "$RUNNER_TEMP/provenance/"{verified,run,head,merge,job,candidate,boot}.json "$RUNNER_TEMP/pump-results/provenance/"
+          cp "$RUNNER_TEMP/downloaded/"{BUILD-INFO.txt,SHA256SUMS} "$RUNNER_TEMP/pump-results/provenance/"
+      - name: Install only runtime and probe compilers
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 g++-mingw-w64-i686 sway zstd libfreetype6 libwayland-client0 libwayland-cursor0 libxkbcommon0 libxkbregistry0 libgnutls30t64 libvulkan1 libasound2t64 libpulse0 libfontconfig1 libdbus-1-3 libgl1
+          sway --version | tee "$RUNNER_TEMP/pump-results/sway-version.txt"
+      - name: Source oracle controls and archive extract
+        run: |
+          set -euo pipefail
+          python3 -B diagnostics/wine68-wayland-pump/test-oracle.py | tee "$RUNNER_TEMP/pump-results/selftest.txt"
+          [[ "$(sha256sum "$RUNNER_TEMP/downloaded/wine-wow64.tar.zst" | cut -d' ' -f1)" == a73cc538c5cf1f63bca3def8f82671c3284782da2965af817d3b08f8f0f2760a ]]
+          mkdir "$RUNNER_TEMP/pump-install"
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/pump-install.tar" "$RUNNER_TEMP/downloaded/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/pump-install.tar" "$RUNNER_TEMP/pump-install" <<'PY'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],"r:") as t:t.extractall(sys.argv[2],filter="data")
+          PY
+          rm -- "$RUNNER_TEMP/pump-install.tar"
+          [[ -x "$RUNNER_TEMP/pump-install/bin/wine" && -x "$RUNNER_TEMP/pump-install/bin/wineserver" ]]
+      - name: Separate direct posted, wait, and known AV controls; exact prior observer
+        timeout-minutes: 22
+        run: |
+          set -euo pipefail
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash diagnostics/wine68-wayland-pump/lane.sh "$RUNNER_TEMP/pump-install" "$RUNNER_TEMP/pump-results"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine68-wayland-pump-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pump-results/
+          if-no-files-found: error
+          retention-days: 7
