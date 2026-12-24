@@ -1,0 +1,164 @@
+name: Wine 68 combined official archive media runtime (no rebuild)
+'on':
+  push:
+    branches: ['dot/diag-wine68-combined-media-replay']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-combined-media-replay
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact official head and six diagnostic-only additions
+        run: |
+          set -euo pipefail
+          parent=a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-combined-media-replay &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == fb87cbc7f0ff8e50307f08c0f3b945d407866797 ]]
+          git diff --name-status --no-renames "$parent" HEAD >"$RUNNER_TEMP/combined-media-diff"
+          printf 'A\t.github/workflows/wine68-combined-media-replay.yml\nA\tscripts/ci/wine68-combined-h264-variant.py\nA\tscripts/ci/wine68-combined-mpeg4-phase.py\nA\tscripts/ci/wine68-combined-producer.json\nA\tscripts/ci/wine68-combined-replay.sh\nA\tscripts/ci/wine68-combined-seal.py\n' | cmp - "$RUNNER_TEMP/combined-media-diff"
+          [[ "$(git rev-parse HEAD:patches)" == 21edd64509f8e9e673a0c531032483a724ab5b00 &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0111-winedmo-drain-h264-dmo-on-discontinuity.patch)" == 290e3c0e99e0ff66e63c61c24c7d6b71336db6d4 &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0112-winedmo-index-idle-mpeg2-ts-keyframe-byte-seeks.patch)" == b6db2bc449c49b77aaa9b6a46fd5b9578559f6a9 &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0113-winedmo-preserve-h264-dmo-presentation-timestamps.patch)" == 2309e9c68298e529bc08914d91fbcd91bcc9a7ea &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0114-winedmo-index-original-mpeg2-ts-bytestream.patch)" == 1e3fe5d12922aa188eb6aab116c47bcc9b791401 &&
+             "$(git rev-parse HEAD:scripts/ci/smoke-wow64-boot.sh)" == 1fb3caac9c0e4f3a047cac51cfd5b5d253e5f9b5 &&
+             "$(git rev-parse HEAD:scripts/ci/wow64-boot-probe.c)" == 56f45ee20b22280642010854f8b8d486e2cfc442 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-h264-variant.py)" == ec43c724901923616d23ffb6bc91640c08b4c1ab &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-mpeg4-phase.py)" == e418ea90fc929efe9a412368155324a830390194 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-producer.json)" == 620a91e3f8bda409994f505073a32a75937c52a1 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-replay.sh)" == 3cf794e5f5090983afc72628a34dde65e9886b1c &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-combined-seal.py)" == 5c2894fb11bf0ea46bbefa838148b0f51ee13ce1 ]]
+          mkdir -m 700 "$RUNNER_TEMP/combined-media-evidence"
+          printf 'INCOMPLETE: combined official archive not run yet\n' >"$RUNNER_TEMP/combined-media-evidence/summary.md"
+      - name: Verify and download immutable official producer archive(s)
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I scripts/ci/wine68-combined-seal.py fetch scripts/ci/wine68-combined-producer.json \
+            "$RUNNER_TEMP/combined-provenance" "$RUNNER_TEMP/wow64-downloaded"
+      - name: Install runtime and standalone probe compilers only
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            ffmpeg xvfb xauth x11-utils zstd libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 \
+            libxcursor1 libxrender1 libxinerama1 libgl1 libgnutls30t64 libwayland-client0 \
+            libxkbcommon0 libxkbregistry0 libvulkan1 libasound2t64 libpulse0 libfontconfig1 \
+            libx11-6 libxcomposite1 libdbus-1-3
+      - name: Boot exact archived PE32 and PE64 in fresh prefixes
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/wow64-boot-log"
+          bash scripts/ci/smoke-wow64-boot.sh "$RUNNER_TEMP/wow64-downloaded" \
+            "$RUNNER_TEMP/wow64-boot-log" 2>&1 | tee "$RUNNER_TEMP/wow64-boot-log/boot-step.log"
+      - name: Revalidate producer/boot proof and unpack once for all lanes
+        id: prepare
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          python3 -I scripts/ci/wine68-combined-seal.py verify-replay scripts/ci/wine68-combined-producer.json \
+            "$RUNNER_TEMP/combined-provenance" "$RUNNER_TEMP/wow64-downloaded" \
+            "$RUNNER_TEMP/wow64-boot-log" "$RUNNER_TEMP/combined-media-evidence"
+          mkdir "$RUNNER_TEMP/combined-media-install"
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/combined-media-install.tar" -- \
+            "$RUNNER_TEMP/wow64-downloaded/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/combined-media-install.tar" "$RUNNER_TEMP/combined-media-install" <<'PY'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],"r:") as t:t.extractall(sys.argv[2],filter="data")
+          PY
+          rm -- "$RUNNER_TEMP/combined-media-install.tar"
+          [[ -x "$RUNNER_TEMP/combined-media-install/bin/wine" &&
+             -x "$RUNNER_TEMP/combined-media-install/bin/wineserver" &&
+             -s "$RUNNER_TEMP/combined-media-install/lib/wine/x86_64-unix/winewayland.so" ]]
+      - name: Checkout exact independent H264 and MPEG4 observers
+        id: h264-probes
+        if: always() && !cancelled() && steps.prepare.outcome == 'success'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: cc18010e138eb2e3c7fe24bf094fd204db257ff3
+          path: .diag-h264
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Replay baseline24, additional48, H264 strict raw trace8 and variants12
+        if: always() && !cancelled() && steps.prepare.outcome == 'success' && steps.h264-probes.outcome == 'success'
+        timeout-minutes: 60
+        run: |
+          set -euo pipefail
+          bash scripts/ci/wine68-combined-replay.sh h264 "$RUNNER_TEMP/combined-media-install" "$GITHUB_WORKSPACE/.diag-h264"
+      - name: Checkout exact independent active-seek observer
+        id: seek-probes
+        if: always() && !cancelled() && steps.prepare.outcome == 'success'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: fce4e6f5e68d8120f09306c8d9b48773e481efc0
+          path: .diag-seek
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Replay corrected same-graph MPEG2 TS EOF-idle seek PE32 and PE64
+        if: always() && !cancelled() && steps.prepare.outcome == 'success' && steps.seek-probes.outcome == 'success'
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          bash scripts/ci/wine68-combined-replay.sh seek "$RUNNER_TEMP/combined-media-install" "$GITHUB_WORKSPACE/.diag-seek"
+      - name: Replay prior MPEG4 AVI six phase controls independently
+        if: always() && !cancelled() && steps.prepare.outcome == 'success' && steps.h264-probes.outcome == 'success'
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          [[ "$(git -C .diag-h264 rev-parse HEAD)" == cc18010e138eb2e3c7fe24bf094fd204db257ff3 &&
+             -z "$(git -C .diag-h264 status --porcelain)" ]]
+          mkdir "$RUNNER_TEMP/combined-mpeg4-work" "$RUNNER_TEMP/combined-media-evidence/mpeg4"
+          cd "$RUNNER_TEMP/combined-mpeg4-work"
+          env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$PWD" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" PYTHONDONTWRITEBYTECODE=1 \
+            xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" \
+            python3 -u "$GITHUB_WORKSPACE/scripts/ci/wine68-combined-mpeg4-phase.py" \
+            "$GITHUB_WORKSPACE/.diag-h264/diagnostics/wine68-format-batch" \
+            "$RUNNER_TEMP/combined-media-evidence/mpeg4" --install "$RUNNER_TEMP/combined-media-install" \
+            | tee "$RUNNER_TEMP/combined-media-evidence/mpeg4/run.log"
+          grep -Fx 'MPEG4_PHASE_RUNTIME_PASS 6/6' "$RUNNER_TEMP/combined-media-evidence/mpeg4/run.log"
+      - name: Require every independent combined gate, preserve historical failures
+        if: always()
+        run: |
+          set -euo pipefail
+          e="$RUNNER_TEMP/combined-media-evidence"
+          for lane in h264 seek mpeg4; do
+            if [[ -f "$e/$lane/summary.md" ]]; then cat "$e/$lane/summary.md" >>"$GITHUB_STEP_SUMMARY"; fi
+          done
+          grep -Fx H264_DMO_CANDIDATE_RUNTIME_GATE_PASS "$e/h264/gate.txt"
+          grep -Fx BATCH_GATE_PASS "$e/h264/baseline/run.log"
+          grep -Fx 'H264_VARIANT_RUNTIME_PASS 12/12' "$e/h264/variant/run.log"
+          grep -Fx MPEG2_EOF_INDEX_CANDIDATE_RUNTIME_GATE_PASS "$e/seek/gate.txt"
+          grep -Fx 'MPEG4_PHASE_RUNTIME_PASS 6/6' "$e/mpeg4/run.log"
+          echo COMBINED_WINE68_OFFICIAL_ARCHIVE_RUNTIME_PASS | tee "$e/gate.txt" >>"$GITHUB_STEP_SUMMARY"
+      - name: Upload sealed combined runtime evidence, no Wine release
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-combined-media-evidence-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/combined-media-evidence/
+            ${{ runner.temp }}/combined-provenance/*.json
+            ${{ runner.temp }}/combined-provenance/boot.zip
+            ${{ runner.temp }}/wow64-boot-log/
+          retention-days: 7
+          if-no-files-found: error

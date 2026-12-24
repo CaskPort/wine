@@ -1,0 +1,19 @@
+{
+  "candidate": {
+    "id": 17783462206,
+    "bytes": 521245006,
+    "sha256": "e091b3e4b24e3ed3db7f11798151bf0e36f9b823019e8ef0dc8a9e134d6a45cc",
+    "expires": "2026-12-31T16:17:12Z"
+  },
+  "boot": {
+    "id": 17783288457,
+    "bytes": 8939,
+    "sha256": "edd260d9537aff746a2db7ebfbe5fb4a91713825548b627b58195538591de1bd",
+    "expires": "2026-12-31T16:19:36Z"
+  },
+  "inner_bytes": 521244173,
+  "inner_sha256": "a73cc538c5cf1f63bca3def8f82671c3284782da2965af817d3b08f8f0f2760a",
+  "build_info_sha256": "67042777369fe5c29fe517a9cf7ab4a75d19e669e6a247db300dd7b869b8a2bc",
+  "sums_sha256": "fa6e2e99f14bf908d8103fe237190eac2db1c96455701bddf6986aa2a0ffbcad",
+  "producer_mode": "success"
+}
