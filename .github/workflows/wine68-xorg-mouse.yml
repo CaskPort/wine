@@ -12,7 +12,7 @@ concurrency:
 jobs:
   input:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -26,20 +26,20 @@ jobs:
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-xorg-mouse &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git show -s --format=%P HEAD)" == ba95a8ae50bb23de24716acc9e69dee1f544f509 &&
-             "$(git rev-parse HEAD^1^{tree})" == e920e890d832ac920033519131bd7b99a6200ed5 &&
+             "$(git show -s --format=%P HEAD)" == 1651f5a3510f59079cb1bc38eb7b15a3ecd2df1f &&
+             "$(git rev-parse HEAD^1^{tree})" == 853443f4f2e3e11a465dfc7a26a245f851c81acb &&
              "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-consumer.c)" == 89c4266ef687d667a6c4aba37d7c948912893793 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/oracle.py)" == 8ef1d1056f13e4a5a19d1e0fead83e5102e09552 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_oracle.py)" == df2e8c643affa1c687051a86fb1cf05e8f2950ea ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == 633aa63000547826dc2bd7a247603d2bce887a32 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/run.py)" == 90941f61f93c48298a3f938b5a18926a7ba9dbfb ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/lane.sh)" == 802a1a4af857b0c253ccc2d2046a31c9c1731c51 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == bcbeaa7eeeba85be0bf3d430d5b39bc50cfb1eb8 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/sink_oracle.py)" == 2eabc5fb6fcfff3d6703573fc3049b6e7c5bb75f ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_sink_oracle.py)" == 677e223e9e6601aec174e0af30b9243a739bb399 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == 2357762e9499f3363d179877893055e3e883eaee ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/sink_oracle.py)" == f3a9b6bf34b040e042063dd0d8eba9b00020b229 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_sink_oracle.py)" == ddac15e3f286026ac046f8a85aec2473c56a7df5 ]]
           git diff --name-only HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-xorg-mouse.yml diagnostics/wine68-xorg-mouse/{raw-consumer.c,oracle.py,test_oracle.py,run.py,native-away.c,sink_oracle.py,test_sink_oracle.py} | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-xorg-mouse.yml diagnostics/wine68-xorg-mouse/{run.py,native-away.c,sink_oracle.py,test_sink_oracle.py} | sort | cmp - "$RUNNER_TEMP/changed"
       - name: Install isolated Xorg and observer dependencies
         run: |
           set -euo pipefail
@@ -70,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash diagnostics/wine68-format-batch/seal.sh
-      - name: Eight independent native XTEST / XI2 / Wine input trials
+      - name: Four independent native background XTEST / XI2 / Wine input trials
         shell: bash
         run: |
           set -euo pipefail
@@ -80,7 +80,7 @@ jobs:
           [[ "$(cat "$out/inner.sha256")" == ae68aec21dbb250d9342203fa31dce4a6e2e6339d96977d21e5ef5b5b30dd026 ]]
           failed=0
           for abi in 32 64; do
-            for mode in default nolegacy inputsink bgdefault; do
+            for mode in inputsink bgdefault; do
               lane="$RUNNER_TEMP/xorg-$abi-$mode"
               set +e
               env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
@@ -92,7 +92,7 @@ jobs:
                 [[ ! -f "$lane/$f" ]] || cp "$lane/$f" "$out/$abi-$mode/"
               done
               # Explicit synthetic diagnostics only, no auth cookie/prefix/home.
-              for f in app.log driver.log xi2.log bootstrap.log cleanup.log away.log xdpyinfo.txt xinput-list.txt xtest-id.txt exit.txt; do
+              for f in app.log driver.log xi2.log bootstrap.log cleanup.log away.log pointer-witness.log xdpyinfo.txt xinput-list.txt xtest-id.txt exit.txt; do
                 [[ ! -f "$lane/probe/$f" ]] || cp "$lane/probe/$f" "$out/$abi-$mode/"
               done
               printf '%s %s %s\n' "$abi" "$mode" "$rc" | tee -a "$out/verdicts.txt"

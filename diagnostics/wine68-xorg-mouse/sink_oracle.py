@@ -1,8 +1,8 @@
 """Independent functional witness for registered background Raw Input."""
 import re
-def verify(app,xi,native,abi,mode,xtest_id):
+def verify(app,xi,native,pointer,abi,mode,xtest_id):
     assert mode in ('inputsink','bgdefault')
-    phases={};key=None;focus=[];other=[]
+    phases={};key=None;focus=[];other=[];away_focus=[]
     for line in app.splitlines():
         x=line.split();assert x
         if x[0]=='PHASE':
@@ -11,21 +11,33 @@ def verify(app,xi,native,abi,mode,xtest_id):
         elif x[0] in ('RAW','RAW_CODE','LEGACY'):
             assert key is not None and len(x)==2
             phases[key][('RAW','RAW_CODE','LEGACY').index(x[0])+1].append(int(x[1]))
-        elif x[0]=='FOCUS':focus.append(int(x[1]))
+        elif x[0]=='FOCUS':
+            focus.append(int(x[1]))
+            if key=='AWAY':away_focus.append(int(x[1]))
         else:other.append(tuple(x))
     assert ('REGISTER',str(256 if mode=='inputsink' else 0)) in other
     assert ('READY',str(abi)) in other
     assert other[-3:]==[('REMOVE','1'),('DESTROY','1'),('EXIT','1')]
     assert not any(x[0]=='ERROR' for x in other)
-    assert list(phases)==['BASE','FOREGROUND','AWAY','BACK','TAIL']
+    assert list(phases)==['BASE','FOREGROUND','AWAY','AWAY_END','BACK','TAIL']
     assert any(focus[i:i+3]==[1,0,1] for i in range(len(focus)-2))
     assert phases['BASE']==[1,[],[],[]] and phases['TAIL']==[1,[],[],[]]
+    assert phases['AWAY_END']==[0,[],[],[]] and 1 not in away_focus,('Wine regained focus while clicking native',away_focus)
     for k in ('FOREGROUND','BACK'):
         assert phases[k]==[1,[1,2],[0,0],[513,514]],(k,phases[k])
     # Actual native X11 client must receive exactly its two pairs, never XSendEvent.
-    edges=[(int(b),d,int(s)) for b,d,s in re.findall(r'(?m)^NATIVE_BUTTON (\d+) (down|up) (\d+)$',native)]
+    edges=[(int(b),d,int(s),int(ok)) for b,d,s,ok in re.findall(r'(?m)^NATIVE_BUTTON (\d+) (down|up) (\d+) (\d+)$',native)]
     assert 'NATIVE_READY' in native and 'NATIVE_FOCUS 1' in native
-    assert edges==[(1,'down',0),(1,'up',0),(3,'down',0),(3,'up',0)],('native edges',edges)
+    assert edges==[(1,'down',0,1),(1,'up',0,1),(3,'down',0,1),(3,'up',0,1)],('native edges',edges)
+    # Independent native root hit-test and focus around every transition.
+    queries=[re.fullmatch(r"([A-Z0-9_-]+|[0-9]+-[a-z-]+) NATIVE_QUERY_OK (\d+) (-?\d+) (-?\d+) (\d+) (\d+)",line)
+             for line in pointer.splitlines()]
+    assert all(queries)
+    assert [m[1] for m in queries]==["AWAY_READY","1-before-down","1-after-down",
+        "1-before-up","1-after-up","3-before-down","3-after-down","3-before-up",
+        "3-after-up","AWAY_END"]
+    assert len({tuple(m.groups()[1:]) for m in queries})==1
+    assert all((int(m[5]),int(m[6]))==(150,150) for m in queries)
     expected=[(b,d) for b in (1,1,3,1) for d in ('down','up')]
     seen=[];ev=None;source=None
     for l in xi.splitlines():

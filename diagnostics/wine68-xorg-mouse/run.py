@@ -98,9 +98,39 @@ try:
     if background:
         phase('BASE',1)
         phase('FOREGROUND',1);click(1)
+        # Native override-redirect client: bypass WM stacking/placement.
+        # Verify source window geometry and root hit-test independently before
+        # each real XTEST transition; never send clicks to a window directly.
+        run(str(native),'--raise',aw)
         focus(aw)
-        run('xdotool','mousemove','--window',aw,'120','120')
-        phase('AWAY',0);click(1);click(3)
+        match=re.fullmatch(r'NATIVE_GEOMETRY (-?\d+) (-?\d+) (\d+) (\d+)',run(str(native),'--geometry',aw))
+        assert match
+        gx,gy,gw,gh=map(int,match.groups())
+        assert gw==300 and gh==300 and gx>=0 and gy>=0
+        run('xdotool','mousemove','--sync',str(gx+gw//2),str(gy+gh//2))
+        witness=work/'pointer-witness.log'
+        def query(label):
+            result=run(str(native),'--query',aw)
+            match=re.fullmatch(r'NATIVE_QUERY_OK (\d+) (-?\d+) (-?\d+) (\d+) (\d+)',result)
+            assert match and int(match[1])==int(aw)
+            assert (int(match[2]),int(match[3]))==(gx+gw//2,gy+gh//2)
+            assert (int(match[4]),int(match[5]))==(gw//2,gh//2)
+            with witness.open('a') as f:f.write(label+' '+result+'\n')
+        query('AWAY_READY')
+        phase('AWAY',0)
+        for b in (1,3):
+            query(f'{b}-before-down')
+            run('xdotool','mousedown',str(b))
+            try:
+                time.sleep(.2);query(f'{b}-after-down')
+                query(f'{b}-before-up')
+            finally:
+                run('xdotool','mouseup',str(b))
+            time.sleep(.5);query(f'{b}-after-up')
+        query('AWAY_END')
+        # Timer witness still sees Wine unfocused before we restore focus.
+        phase('AWAY_END',0)
+        run(str(native),'--lower',aw)
         focus(w)
         run('xdotool','mousemove','--window',w,'180','140')
         phase('BACK',1);click(1)
@@ -133,7 +163,8 @@ try:
     assert 'winex11.drv' in trace.lower()
     if background:
         verify_sink(body(),(work/'xi2.log').read_text(errors='replace'),
-                    (work/'away.log').read_text(errors='replace'),int(abi),mode,xtest_id)
+                    (work/'away.log').read_text(errors='replace'),
+                    (work/'pointer-witness.log').read_text(errors='replace'),int(abi),mode,xtest_id)
         labels=()
     else:
         labels=verify(body(),(work/'xi2.log').read_text(errors='replace'),trace,int(abi),mode,xtest_id)
