@@ -65,11 +65,12 @@ class Pointer:
         print("host", stamp, opcode, *args, flush=True)
         self.request(5, opcode, words(stamp, *args))
         self.request(5, 4)
+        return stamp
 
     def move(self, x, y):
         if not (0 <= x < self.extent[0] and 0 <= y < self.extent[1]):
             raise ValueError((x, y))
-        self.frame(1, x, y, *self.extent)
+        return self.frame(1, x, y, *self.extent)
 
     def button(self, key, down):
         if down == (key in self.held):

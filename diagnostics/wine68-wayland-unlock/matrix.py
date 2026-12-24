@@ -3,6 +3,7 @@
 from collections import namedtuple
 import json
 import os
+import re
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -38,6 +39,29 @@ def rect():
     v = views[0]
     r = v["rect"]
     return tuple(r[k] for k in ("x", "y", "width", "height"))
+
+
+def coordinate_sample(rows, wire, stamp, surface, start, target):
+    expected = tuple(b-a for a,b in zip(start,target))
+    actual = [e for e in rows if e.name == "move"]
+    check(actual and all(abs(e.x-target[0])<=2 and abs(e.y-target[1])<=2 for e in actual),
+          ("legacy motion",target,actual))
+    cursors = [e for e in rows if e.name == "cursor"]
+    check(cursors and abs(cursors[-1].x-target[0])<=2 and abs(cursors[-1].y-target[1])<=2,
+          ("GetCursorPos",target,cursors[-1:]))
+    raw = [e for e in rows if e.name == "raw"]
+    check(not any(e.name=="raw_error" for e in rows) and len(raw)==1 and
+          (raw[0].x,raw[0].y)==expected and raw[0].mask==0 and raw[0].value==0,
+          ("relative WM_INPUT",expected,raw))
+    ms=stamp & 0xffffffff
+    us=stamp*1000
+    m=re.findall(r"wl_pointer[#@]\d+\.motion\("+str(ms)+r", ([\-\d.]+), ([\-\d.]+)\)",wire)
+    r=re.findall(r"zwp_relative_pointer_v1[#@]\d+\.relative_motion\("+str(us>>32)+r", "+
+                 str(us&0xffffffff)+r", ([\-\d.]+), ([\-\d.]+), ([\-\d.]+), ([\-\d.]+)\)",wire)
+    check(len(m)==1 and tuple(map(float,m[0]))==surface,("native absolute wire",surface,m))
+    check(len(r)==1 and tuple(map(float,r[0]))==expected+expected,("native relative wire",expected,r))
+    return {"stamp":stamp,"surface":surface,"client":target,"delta":expected,
+            "legacy_count":len(actual),"raw_count":len(raw),"cursor":(cursors[-1].x,cursors[-1].y)}
 
 
 def buttons(rows, names):
@@ -112,13 +136,32 @@ class Matrix:
         self.delay = self.event("tick").mask / 1000
         check(0 < self.delay < 3, self.delay)
         x, y, w, h = rect()
-        self.p.move(x+w//2, y+h//3)
-        sleep(.2)
-        m = self.event("move")
-        check(m, "no client input")
-        self.dx, self.dy = w//2-m.x, h//3-m.y
-        print("calibration", rect(), self.dx, self.dy, ready, self.delay)
-        check(0 <= self.dx < 40 and 5 <= self.dy < 80, "invalid frame offset")
+        outer,client=self.event("outer"),self.event("client")
+        check(outer and client and (outer.mask,outer.value)==(w,h),
+              ("Sway/Win32 outer size",rect(),outer,client))
+        self.dx,self.dy=client.x-outer.x,client.y-outer.y
+        check((self.dx,self.dy)==(self.event("tick").x,self.event("tick").y) and
+              0 <= self.dx < 40 and 5 <= self.dy < 80 and client.mask>420 and client.value>240,
+              ("Win32 geometry",outer,client))
+        print("independent geometry",rect(),outer,client,self.dx,self.dy,ready,self.delay)
+        points=[(w//2-self.dx,h//3-self.dy),(144,65),(254,65),(113,87)]
+        records=[]
+        (logs/"coordinate.json").write_text(json.dumps({"status":"NOT_RUN","samples":records},indent=2))
+        for i,point in enumerate(points):
+            self.mark()
+            surface=(self.dx+point[0],self.dy+point[1])
+            stamp=self.p.move(x+surface[0],y+surface[1])
+            self.wait(lambda:self.event("move") and self.event("cursor"),"missing coordinate events",3)
+            sleep(.25)
+            if not i:
+                m=self.event("move")
+                check(abs(m.x-point[0])<=2 and abs(m.y-point[1])<=2,("entry coordinate",point,m))
+                continue
+            records.append(coordinate_sample(self.rows(),(logs/"wine.log").read_text(),stamp,
+                                             surface,points[i-1],point))
+            (logs/"coordinate.json").write_text(json.dumps({"status":"RUNNING","samples":records},indent=2))
+        (logs/"coordinate.json").write_text(json.dumps({"status":"PASS","samples":records},indent=2))
+        self.mark()
 
     def rows(self):
         check(self.proc.poll() is None, ("observer exited", self.proc.returncode))

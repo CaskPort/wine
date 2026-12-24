@@ -2,14 +2,15 @@ from pathlib import Path
 import hashlib
 import tempfile
 import zipfile
-from verify import verify,REPO,REF,WORKFLOW,PATCH_TREE,SERIES,ARCHIVE
+from verify import verify,REPO,REF,WORKFLOW,SERIES,ARCHIVE
 
 head='a'*40
+PATCH_TREE='c'*40
 raw=b"synthetic fixture only"
 inner=hashlib.sha256(raw).hexdigest()
 env=dict(GITHUB_SHA=head,GITHUB_RUN_ID="77",EXPECTED_ARTIFACT_ID="88",GITHUB_REPOSITORY=REPO,
          GITHUB_REPOSITORY_ID="1389904798",GITHUB_REF=REF,GITHUB_RUN_ATTEMPT="1",
-         RUNNER_ENVIRONMENT="github-hosted",GITHUB_EVENT_NAME="push",EXPECTED_INNER=inner)
+         RUNNER_ENVIRONMENT="github-hosted",GITHUB_EVENT_NAME="push",EXPECTED_INNER=inner,EXPECTED_PATCH_TREE=PATCH_TREE)
 info=(f"source_sha={head}\nsource_ref={REF}\nrepository={REPO}\nworkflow={WORKFLOW}\nrun_id=77\n"
       f"run_attempt=1\npatch_tree_sha={PATCH_TREE}\nseries_sha256={SERIES}\nruntime_gate=not_run\n")
 sums=f"{inner}  {ARCHIVE}\n"
@@ -39,6 +40,6 @@ for m in (lambda a:a.update(id=99),lambda a:a["workflow_run"].update(id=99),
           lambda a:a["workflow_run"].update(head_sha="b"*40),lambda a:a.update(expired=True),
           lambda a:a.update(size_in_bytes=1)):
     trial(metadata=m)
-for e in ({"EXPECTED_ARTIFACT_DIGEST":"b"*64},{"GITHUB_RUN_ATTEMPT":"2"},{"GITHUB_REF":"refs/heads/other"}):
+for e in ({"EXPECTED_ARTIFACT_DIGEST":"b"*64},{"GITHUB_RUN_ATTEMPT":"2"},{"GITHUB_REF":"refs/heads/other"},{"EXPECTED_PATCH_TREE":"d"*40}):
     trial(envchange=e)
-print("12 negative + 1 positive archive-seal controls pass")
+print("13 negative + 1 positive archive-seal controls pass")

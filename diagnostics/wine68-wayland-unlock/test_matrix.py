@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from matrix import Event, buttons, dropped, geometry, idle
+from matrix import Event, buttons, dropped, geometry, idle, coordinate_sample
 from seat import Pointer, words
 
 
@@ -11,6 +11,22 @@ def row(name, bits=0, x=355, y=170, value=0, capture=0):
 
 
 class Checks(unittest.TestCase):
+    def test_coordinates(self):
+        stamp=124364
+        wire=("wl_pointer#24.motion(124364, 258.00000000, 95.00000000)\n"
+              "zwp_relative_pointer_v1#25.relative_motion(0, 124364000, 110.00000000, 0.00000000, 110.00000000, 0.00000000)\n")
+        rows=[row("move",x=254,y=65),row("cursor",x=254,y=65),row("raw",x=110,y=0)]
+        args=(wire,stamp,(258,95),(144,65),(254,65))
+        self.assertEqual(coordinate_sample(rows,*args)["delta"],(110,0))
+        for bad in (rows[:2],rows+[rows[2]],[rows[0]._replace(x=364),*rows[1:]],
+                    [rows[0],rows[1]._replace(x=364),rows[2]],
+                    [*rows[:2],rows[2]._replace(mask=1)],
+                    [*rows[:2],rows[2]._replace(x=0)]):
+            self.assertRaises(AssertionError,coordinate_sample,bad,*args)
+        self.assertRaises(AssertionError,coordinate_sample,rows,"",*args[1:])
+        self.assertRaises(AssertionError,coordinate_sample,rows,wire+wire,*args[1:])
+        self.assertRaises(AssertionError,coordinate_sample,rows,wire.replace("258.00000000","368.00000000"),*args[1:])
+
     def test_clicks(self):
         pair = [row("Ld", 1), row("Lu")]
         buttons(pair, "Ld Lu")

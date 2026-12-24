@@ -153,8 +153,29 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         auto hit = DefWindowProcW(h, WM_NCHITTEST, 0, MAKELPARAM(cursor.x, cursor.y));
         emit("tick", GetDoubleClickTime(), {offset.x - r.left, offset.y - r.top}, hit);
+#ifndef PUMP_STARTUP_ONLY
+        RECT client;
+        if (!GetClientRect(h, &client)) return 0;
+        emit("outer", r.right-r.left, {r.left,r.top}, r.bottom-r.top);
+        emit("client", client.right-client.left, offset, client.bottom-client.top);
+        if (ScreenToClient(h, &cursor)) emit("cursor", 0, cursor);
+#endif
         return 0;
     }
+#ifndef PUMP_STARTUP_ONLY
+    case WM_INPUT:
+    {
+        RAWINPUT raw = {};
+        UINT size = sizeof(raw);
+        if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == (UINT)-1 ||
+            raw.header.dwType != RIM_TYPEMOUSE || size < sizeof(RAWINPUT))
+            marker("raw_error");
+        else
+            emit("raw", raw.data.mouse.usFlags, {raw.data.mouse.lLastX,raw.data.mouse.lLastY},
+                 raw.data.mouse.usButtonFlags);
+        break; /* DefWindowProc releases foreground raw input. */
+    }
+#endif
     case WM_NCLBUTTONDOWN: emit("nc", 0, q, wp); break;
     case WM_NCLBUTTONDBLCLK: emit("nc2", 0, q, wp); break;
     case WM_MOUSEMOVE:
@@ -232,6 +253,10 @@ int main()
                              CW_USEDEFAULT, CW_USEDEFAULT, 500, 340, nullptr, nullptr,
                              c.hInstance, nullptr);
     if (!window || FAILED(RegisterDragDrop(window, &destination))) return 3;
+#ifndef PUMP_STARTUP_ONLY
+    RAWINPUTDEVICE raw_device = {0x01, 0x02, 0, window};
+    if (!RegisterRawInputDevices(&raw_device, 1, sizeof(raw_device))) return 5;
+#endif
     ShowWindow(window, SW_SHOWNORMAL);
     UpdateWindow(window);
     const DWORD tid = GetCurrentThreadId();

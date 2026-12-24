@@ -9,12 +9,11 @@ import stat
 import sys
 import zipfile
 
-PATCH_TREE="a80f39b5a7ad488baf69ef44944bb4a66811fb94"
 SERIES="4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3"
 ARCHIVE="wine-wow64.tar.zst"
 REPO="CaskPort/wine"
-REF="refs/heads/dot/diag-wine68-wayland-unlock"
-WORKFLOW=f"{REPO}/.github/workflows/wine68-wayland-unlock.yml@{REF}"
+REF="refs/heads/dot/diag-wine68-wayland-frame-split"
+WORKFLOW=f"{REPO}/.github/workflows/wine68-wayland-frame-split.yml@{REF}"
 
 def sha(path):
     with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
@@ -26,6 +25,8 @@ def verify(meta, zip_path, package, env):
     head,run,aid=env["GITHUB_SHA"],int(env["GITHUB_RUN_ID"]),int(env["EXPECTED_ARTIFACT_ID"])
     digest=env["EXPECTED_ARTIFACT_DIGEST"].removeprefix("sha256:")
     inner=env["EXPECTED_INNER"]
+    patch_tree=env["EXPECTED_PATCH_TREE"]
+    require(re.fullmatch(r"[0-9a-f]{40}",patch_tree) is not None,"patch tree syntax")
     require(re.fullmatch(r"[0-9a-f]{40}",head) is not None and re.fullmatch(r"[0-9a-f]{64}",digest) is not None
             and re.fullmatch(r"[0-9a-f]{64}",inner) is not None,"hash syntax")
     require(env["GITHUB_REPOSITORY"]==REPO and env["GITHUB_REPOSITORY_ID"]=="1389904798"
@@ -40,7 +41,7 @@ def verify(meta, zip_path, package, env):
     require(zip_path.stat().st_size==meta["size_in_bytes"] and 0<zip_path.stat().st_size<800_000_000
             and sha(zip_path)==digest,"outer archive size/digest")
     info=(f"source_sha={head}\nsource_ref={REF}\nrepository={REPO}\nworkflow={WORKFLOW}\nrun_id={run}\n"
-          f"run_attempt=1\npatch_tree_sha={PATCH_TREE}\nseries_sha256={SERIES}\nruntime_gate=not_run\n").encode()
+          f"run_attempt=1\npatch_tree_sha={patch_tree}\nseries_sha256={SERIES}\nruntime_gate=not_run\n").encode()
     sums=f"{inner}  {ARCHIVE}\n".encode()
     with zipfile.ZipFile(zip_path) as z:
         entries=z.infolist()
@@ -57,7 +58,7 @@ def verify(meta, zip_path, package, env):
             with z.open(x) as src,(package/x.filename).open("xb") as dst:
                 shutil.copyfileobj(src,dst,1024*1024)
     require(sha(package/ARCHIVE)==inner,"inner archive digest")
-    return dict(head=head,run=run,id=aid,outer=digest,inner=inner,patch_tree=PATCH_TREE,series=SERIES)
+    return dict(head=head,run=run,id=aid,outer=digest,inner=inner,patch_tree=patch_tree,series=SERIES)
 
 if __name__=="__main__":
     meta,z,pkg,out=map(Path,sys.argv[1:])
