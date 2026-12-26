@@ -1,0 +1,136 @@
+name: Wine 68 sealed X11 background raw fan-out discriminator
+'on':
+  push:
+    branches: [dot/diag-wine68-x11-wine-fanout]
+    paths: [.github/workflows/wine68-x11-wine-fanout.yml]
+permissions:
+  pull-requests: read
+  contents: read
+  actions: read
+concurrency:
+  group: wine68-x11-wine-fanout
+  cancel-in-progress: false
+jobs:
+  input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require exact historical source and diagnostic-only scope
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-x11-wine-fanout &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == 66a68ee0f64460617634e3a0489099c861cb1e3b &&
+             "$(git rev-parse HEAD^1^{tree})" == 82bf9b196be9a23276c6c8184390b20e2bf22700 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal-historical.sh)" == 1c9912531fe130882d89ded8cf6a335e6211eb9b ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == 854242f96fa772b0b9c99a0c6ee798f578c91182 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/focus_gate.py)" == 921127306d3e48f29e943376635666f9eaa41ff4 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_focus_gate.py)" == a3df44e359de89f06c5f5e5b943104b0fc6f8a6a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-observer.c)" == d23ab883f1059ed83dbff8525ad3fc7ad286df6d ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-run.py)" == 7019b916e24c30eb3b4a0c041bf9c8339f421e55 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-oracle.py)" == 482048a962a2702575e0f77fd04c609cfa9c704b ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-lane.sh)" == 0f6d2222c6a772ca7ed2ad3dc871a0c070bf986d ]]
+          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-background-fanout-witness.md)" == b69f41c11f2690d26096aace930b5c34713c3f05 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-quiesce.py)" == 1a618c6488e64a7defc0cb1b167caa246e502050 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-fanout-quiesce.py)" == 09d2a0145ef2a1f35bca181404ddf644f799b7db ]]
+          git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-x11-wine-fanout.yml diagnostics/wine68-xorg-mouse/fanout-{observer.c,run.py,oracle.py,lane.sh,quiesce.py} diagnostics/wine68-xorg-mouse/test-fanout-quiesce.py docs/patches/wine68-x11-background-fanout-witness.md | sort | cmp - "$RUNNER_TEMP/changed"
+      - name: Install isolated Xorg and observer dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            xserver-xorg-core xserver-xorg-video-dummy fvwm libx11-dev xauth x11-utils x11-xserver-utils xdotool xinput zstd jq \
+            libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 \
+            libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0
+      - name: Compile only harmless PE observers and test independent gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/results"
+          cd diagnostics/wine68-xorg-mouse
+          PYTHONDONTWRITEBYTECODE=1 python3 fanout-oracle.py | tee "$RUNNER_TEMP/results/selftest.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test_focus_gate.py | tee "$RUNNER_TEMP/results/selftest-focus.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test-fanout-quiesce.py |& tee "$RUNNER_TEMP/results/selftest-quiesce.txt"
+          gcc -std=c11 -Wall -Wextra -Werror native-away.c -o "$RUNNER_TEMP/native-away" -lX11
+          sha256sum "$RUNNER_TEMP/native-away" > "$RUNNER_TEMP/results/native-away-sha256.txt"
+          for abi in 32 64; do
+            cc=i686-w64-mingw32-gcc; [[ "$abi" == 32 ]] || cc=x86_64-w64-mingw32-gcc
+            "$cc" -std=c11 -Wall -Wextra -Werror -static fanout-observer.c -o "$RUNNER_TEMP/observer-$abi.exe" -luser32
+            file "$RUNNER_TEMP/observer-$abi.exe" | tee -a "$RUNNER_TEMP/results/pe.txt"
+          done
+          grep -Eq 'observer-32.exe:.*PE32 executable' "$RUNNER_TEMP/results/pe.txt"
+          grep -Eq 'observer-64.exe:.*PE32\+ executable' "$RUNNER_TEMP/results/pe.txt"
+          sha256sum "$RUNNER_TEMP"/observer-*.exe > "$RUNNER_TEMP/results/observer-sha256.txt"
+      - name: Seal exact successful official archive, not a new build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash diagnostics/wine68-format-batch/seal-historical.sh --self-test | grep -Fx "HISTORICAL_SEAL_METADATA_SELFTEST_PASS 48 controls"
+          bash diagnostics/wine68-format-batch/seal-historical.sh
+          grep -Fx HISTORICAL_ARCHIVE_SEAL_PASS "$RUNNER_TEMP/results/seal-status.txt"
+      - name: Actual cross-process Win32 and external native fan-out, PE32 and PE64
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd diagnostics/wine68-xorg-mouse
+          out="$RUNNER_TEMP/results"
+          root="$RUNNER_TEMP/install68"
+          [[ "$(cat "$out/inner.sha256")" == ae68aec21dbb250d9342203fa31dce4a6e2e6339d96977d21e5ef5b5b30dd026 ]]
+          failed=0
+          for abi in 32 64; do
+            lane="$RUNNER_TEMP/xorg-$abi-fanout"
+            set +e
+            env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+              RUNNER_TEMP="$RUNNER_TEMP" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REPOSITORY_ID="$GITHUB_REPOSITORY_ID" \
+              GITHUB_REF_NAME="$GITHUB_REF_NAME" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+              timeout --kill-after=12s 350s bash fanout-lane.sh "$root" "$RUNNER_TEMP/observer-$abi.exe" "$lane" "$abi" fanout >"$out/$abi-fanout-result.txt" 2>&1
+            rc=$?
+            set -e
+            mkdir "$out/$abi-fanout"
+            for f in Xorg.log Xorg.console.log fvwm.log; do
+              if [[ -f "$lane/$f" && ! -L "$lane/$f" ]]; then cp "$lane/$f" "$out/$abi-fanout/"; fi
+            done
+            for f in sink.log default.log receiver.log sink-driver.log default-driver.log receiver-driver.log xi2.log bootstrap.log bootstrap-cleanup.log cleanup.log away.log native-preflight.log native-preflight-witness.txt focus-witness.log pointer-witness.log xdpyinfo.txt xinput-list.txt xtest-id.txt; do
+              if [[ -f "$lane/probe/$f" && ! -L "$lane/probe/$f" ]]; then cp "$lane/probe/$f" "$out/$abi-fanout/"; fi
+            done
+            printf '%s fanout %s\n' "$abi" "$rc" | tee -a "$out/verdicts.txt"
+            # No subsequent Wine lane on unknown cleanup; leave the exact private prefix untouched.
+            if [[ -e "$lane/probe/unknown-server-state" || -L "$lane/probe/unknown-server-state" ||
+                  -e "$lane/probe/pfx" || -L "$lane/probe/pfx" || "$rc" == 124 || "$rc" == 137 || "$rc" == 143 ]] ||
+               grep -q 'PRIVATE_SERVER_UNKNOWN' "$out/$abi-fanout-result.txt" ||
+               grep -q '"status": "UNKNOWN"' "$out/$abi-fanout/"{bootstrap-cleanup.log,cleanup.log} 2>/dev/null; then
+              printf '%s PRIVATE_SERVER_UNKNOWN_STOP\n' "$abi" | tee -a "$out/verdicts.txt"
+              if [[ "$abi" == 32 ]]; then printf '64 fanout NOT_RUN_PRIVATE_STATE_UNKNOWN\n' | tee -a "$out/verdicts.txt"; fi
+              failed=$((failed+1)); break
+            fi
+            if [[ "$rc" != 0 ]] || ! grep -Fxq FRESH_PREFIX_REMOVED_AFTER_WAIT "$out/$abi-fanout/cleanup.log" ||
+               ! grep -q '"status": "PRIVATE_SERVER_QUIESCED"' "$out/$abi-fanout/cleanup.log"; then
+              failed=$((failed+1)); continue
+            fi
+            if ! grep -Fxq NATIVE_MANAGED_PREFLIGHT_PASS "$out/$abi-fanout/native-preflight-witness.txt" ||
+               ! grep -Fxq "NATIVE_XTEST_STIMULUS_EXACT $abi" "$out/$abi-fanout-result.txt" ||
+               ! grep -Fq "WINE_FOREGROUND_FANOUT_PASS $abi WINE_A" "$out/$abi-fanout-result.txt" ||
+               ! grep -Fq "WINE_FOREGROUND_FANOUT_PASS $abi WINE_B" "$out/$abi-fanout-result.txt" ||
+               ! grep -Fq "NATIVE_EXTERNAL_INPUTSINK_PASS $abi" "$out/$abi-fanout-result.txt"; then
+              failed=$((failed+1))
+            fi
+          done
+          [[ "$failed" == 0 ]]
+      - name: Upload synthetic evidence (not user data)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-x11-fanout-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: warn
+          retention-days: 7
