@@ -1,7 +1,7 @@
 """Archive-only ordinary boot and separate direct foreground idle policy control."""
 import hashlib,json,os,resource,shutil,stat,subprocess as sp,sys,time
 from pathlib import Path
-import crash,history,mode_archive,passive,process,idle_oracle
+import crash,history,mode_archive,passive,process,idle_oracle,idle_stream
 req=idle_oracle.req
 BOUND=100
 LOG_CAP=8*1024**2
@@ -23,11 +23,19 @@ def run_case(lane,pin,archive,case,out):
     row=dict(lane=lane,status='NOT_PROVEN',source_merge=pin['merge'],source_run=pin['run'],archive_sha256=pin['outer_sha'],
              commands=[],observations=[],samples=[],external_shutdown_request=False,explicit_flush=False,
              frozen_before_cleanup=False,cleanup_proven=False,forced_cleanup=False)
-    start=time.monotonic();fg=None;boot=None;clean=False;fg_file=None;boot_file=None
+    start=time.monotonic();fg=None;boot=None;clean=False;capture=None;boot_file=None
     def elapsed():return round(time.monotonic()-start,3)
     def save():(out/'result.json').write_text(json.dumps(row,sort_keys=True)+'\n')
     def state():return crash.compact(crash.snapshot(prefix,install))
-    def crashed():return any(history.CRASH.encode() in read_log(out/name) for name in ('boot.log','server.log'))
+    def stream():
+        if capture is None:return b'',None
+        return capture.snapshot()
+    def stream_ok():
+        _,receipt=stream()
+        req(receipt is None or receipt['error'] is None,'foreground stream incomplete or over budget')
+    def crashed():
+        _,receipt=stream()
+        return history.CRASH.encode() in read_log(out/'boot.log') or bool(receipt and receipt['source_sigsegv_message'])
     def observe():
         s=state()
         if not row['observations'] or s!={k:v for k,v in row['observations'][-1].items() if k!='elapsed'}:
@@ -46,13 +54,13 @@ def run_case(lane,pin,archive,case,out):
             # Separate intentional launch alteration: empty directory only;
             # no prior boot or registry data. Socket readiness by stat, not connect.
             prefix.mkdir(mode=0o700)
-            fg_file=(out/'server.log').open('xb')
-            fg=sp.Popen([server,'-f','-d1','-p45'],env=env,stdin=sp.DEVNULL,stdout=fg_file,stderr=sp.STDOUT)
+            fg=sp.Popen([server,'-f','-d1','-p45'],env=env,stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.STDOUT,bufsize=0)
+            capture=idle_stream.Capture(fg.stdout)
             row['commands'].append(dict(label='foreground_server',pid=fg.pid,args=['-f','-d1','-p45'],started_elapsed=elapsed()))
             deadline=time.monotonic()+15
             while True:
                 s=observe();owner=passive.held_identity(s)
-                req(not crashed() and fg.poll() is None and time.monotonic()<deadline,'foreground startup failed')
+                stream_ok();req(not crashed() and fg.poll() is None and time.monotonic()<deadline,'foreground startup failed')
                 if owner is not None:
                     req(owner['pid']==fg.pid,'foreground startup owner mismatch')
                     dev,ino=owner['prefix']
@@ -68,7 +76,7 @@ def run_case(lane,pin,archive,case,out):
         b=dict(label='boot',pid=boot.pid,args=['wineboot.exe','--init'],started_elapsed=elapsed());row['commands'].append(b)
         deadline=time.monotonic()+180
         while boot.poll() is None:
-            observe();req(time.monotonic()<deadline,'boot timeout');read_log(out/'boot.log');read_log(out/'server.log');time.sleep(.1)
+            observe();req(time.monotonic()<deadline,'boot timeout');read_log(out/'boot.log');stream_ok();time.sleep(.1)
         b.update(rc=boot.returncode,ended_elapsed=elapsed());observe()
         req(boot.returncode==0,'boot failed')
         if crashed():row['status']='SOURCE_SIGSEGV_MESSAGE_OBSERVED'
@@ -82,7 +90,12 @@ def run_case(lane,pin,archive,case,out):
                 row['samples'].append(sample)
                 req(len(row['samples'])<=501,'sample cap')
                 fgrc=fg.poll() if fg is not None else None
-                status=idle_oracle.verdict(lane,owner,row['samples'],boot.returncode,fg.pid if fg else None,fgrc,read_log(out/'server.log'))
+                selected,receipt=stream();stream_ok()
+                # rc0 alone is insufficient while unread bytes remain in the
+                # pipe. Do not evaluate missing markers until actual EOF.
+                effective_rc=fgrc if receipt is None or receipt['eof'] else None
+                status=idle_oracle.verdict(lane,owner,row['samples'],boot.returncode,fg.pid if fg else None,effective_rc,selected)
+                sample['stream']=receipt
                 sample['foreground_rc']=fgrc
                 row['status']=status
                 row['observation_bound_reached']=time.monotonic()>=deadline
@@ -111,10 +124,18 @@ def run_case(lane,pin,archive,case,out):
         # Freeze before *any* cleanup signal or additional Wine process.
         try:
             row['frozen_log_sha256']={}
-            for n in ('boot.log','server.log'):
+            for n in ('boot.log',):
                 if (out/n).exists():
                     raw=read_log(out/n);(out/('frozen-'+n)).write_bytes(raw)
                     row['frozen_log_sha256'][n]=hashlib.sha256(raw).hexdigest()
+            if capture is not None:
+                selected,receipt=stream()
+                (out/'frozen-server.log').write_bytes(selected)
+                (out/'frozen-server-stream.json').write_text(json.dumps(receipt,sort_keys=True)+'\n')
+                row['frozen_log_sha256']['server.log']=receipt['selected_sha256']
+                row['frozen_stream']=receipt
+                if receipt['error'] or (row['status']=='FOREGROUND_IDLE45_EXIT0_VALID_HIVES' and not receipt['eof']):
+                    row['status']='NOT_PROVEN'
         except Exception as e:row['freeze_failure']=str(e);row['status']='NOT_PROVEN'
         row['frozen_before_cleanup']=True;row['freeze_elapsed']=elapsed();save()
         try:
@@ -133,7 +154,12 @@ def run_case(lane,pin,archive,case,out):
             else:clean=True
             if fg is not None:row['foreground_rc_after_cleanup']=fg.wait(timeout=5)
         except Exception as e:row['cleanup_failure']=str(e);clean=False
-        if fg_file:fg_file.close()
+        if capture is not None:
+            row['stream_reader_joined_after_cleanup']=capture.join(5)
+            selected,receipt=stream()
+            (out/'server.log').write_bytes(selected)
+            (out/'server-stream.json').write_text(json.dumps(receipt,sort_keys=True)+'\n')
+            if not row['stream_reader_joined_after_cleanup']:clean=False
         if boot_file:boot_file.close()
         row['cleanup_proven']=clean;save()
         if clean:shutil.rmtree(case)

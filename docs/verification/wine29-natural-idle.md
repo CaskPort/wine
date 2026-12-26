@@ -81,3 +81,53 @@ Local oracle tests exercise distinct route labels, wrong PID/start,
 unknown or resumed owners, live clients, missing/changed hives, crash
 marker, wrong rc, missing/duplicate/out-of-order server trace, wrong
 lane and actual-source guards. Actual hosted run pending.
+
+
+## First actual run and bounded log correction
+
+Run 51999425153 is retained red. Its authenticated evidence artifact
+17932053149 outer ZIP
+(706,227 bytes, SHA256
+`50157186f5b6ff8ab3f3cbf7628730166c161b462d7261e82335f7b686a1054d`)
+records ordinary boot rc0, last bound sample 112.498 s from launch,
+same owner PID 3069/start 7922, 11 remaining clients, and valid real
+hives. No source crash was observed. Forced cleanup happened after
+the bound; this is **not a natural release**. Foreground direct
+PID3231 held exact lock, then the old raw 8 MiB foreground log limit
+aborted before boot completed at freeze 1.979 s. Final raw server log
+8,673,307 bytes (96,337 complete lines, digest
+`5c5872e896f832b9da9022b5187f7d10001f1457dbb6febe89528f05eb5029f1`)
+had exact start PID3231 and exiting PID3231 after forced cleanup only,
+no internal shutdown marker or crash message. Its post-cleanup rc0
+does not establish idle release.
+
+Exact old server/request.c source invokes trace_request and trace_reply
+when debug_level is nonzero. Thus `-d1` intentionally emits verbose
+request/reply data; increasing the raw on-disk log cap is not needed.
+The corrected foreground reader drains the pipe in 64 KiB chunks,
+tracks full byte count and SHA256 within a finite 512 MiB processing
+budget, and retains only exact complete lifecycle lines (starting
+PID, shutting down, exiting PID) under a 64 KiB selected budget.
+No raw foreground request trace is stored or uploaded. Long lines
+are discarded only from lifecycle selection; the existing exact
+source crash signature is scanned across chunk boundaries even on
+long lines. Oversized processing/marker budgets or stream read errors
+invalidate the receipt while the pipe continues draining until cleanup.
+For positive startup-to-exit receipt, actual EOF is mandatory in
+addition to original PID/lock/free/hive/rc0 and ordered lifecycle
+conditions. Held samples have a partial transcript and explicitly
+report EOF=false; no success inferred from incomplete log.
+
+Separate selected bytes/counts/digests, crash marker, complete-line
+and overlong-line counts, EOF and error are frozen before any cleanup.
+The post-cleanup selected transcript/receipt is separate; it may
+include forced exit markers that cannot enter the earlier frozen
+verdict. Original 8 MiB ordinary/boot raw-log guard remains unchanged.
+Tests recover exactly the two expected marker lines and raw digest
+from the authenticated first-run trace, reject forced exit as idle,
+exercise >8 MiB synthetic and real subprocess pipe drain, chunk-split
+crash, incomplete/prefixed/overlong fake lifecycle records, and budget
+failure. Hosted replay independently pins the prior run and artifact
+metadata and exact outer seal, reruns that same small recorded trace
+regression, and uploads only the resulting test receipt, not old raw
+trace data. Actual corrected runtime pending.

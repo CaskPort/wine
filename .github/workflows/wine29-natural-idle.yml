@@ -18,21 +18,23 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Exact parent and add-only scope
+      - name: Exact parent and narrow receipt correction scope
         run: |
           set -euo pipefail
-          parent=0e93b5a8355dddb3243aea9983cb201cfd7fca02
+          parent=684461b4c3b161ed2b1e2e6ecf4534beff19b673
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine29-natural-idle &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == e423d84a2f57142c17935c572c1c7db04d36bd42 &&
+             "$(git rev-parse "$parent^{tree}")" == 6ba355789f3d23c73630c3c6b508c0bf753517a6 &&
              "$(git rev-parse HEAD:patches)" == f2bbc8d82bea734db74cfd564c3e0954df97ba10 ]]
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/idle-scope"
-          printf 'A\t%s\n' .github/workflows/wine29-natural-idle.yml docs/verification/wine29-natural-idle.md diagnostics/wine29-prefix-crash/{idle_oracle.py,idle_run.py,test_idle.py} | sort | cmp - "$RUNNER_TEMP/idle-scope"
+          { printf 'M\t%s\n' .github/workflows/wine29-natural-idle.yml docs/verification/wine29-natural-idle.md diagnostics/wine29-prefix-crash/idle_run.py
+            printf 'A\t%s\n' diagnostics/wine29-prefix-crash/{idle_stream.py,test_idle_stream.py}
+          } | sort | cmp - "$RUNNER_TEMP/idle-scope"
           mkdir -m700 "$RUNNER_TEMP/idle-evidence" "$RUNNER_TEMP/idle-downloads" "$RUNNER_TEMP/idle-work" "$RUNNER_TEMP/idle-home"
-          python3 -B diagnostics/wine29-prefix-crash/test_idle.py 2>&1 | tee "$RUNNER_TEMP/idle-evidence/oracle-tests.log"
-      - name: Authenticate historical red and old normal producer/boot/package
+          { python3 -B diagnostics/wine29-prefix-crash/test_idle.py; python3 -B diagnostics/wine29-prefix-crash/test_idle_stream.py; } 2>&1 | tee "$RUNNER_TEMP/idle-evidence/oracle-tests.log"
+      - name: Authenticate prior diagnostic red, historical red and normal producer/boot/package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,7 +49,17 @@ jobs:
           a.download({'baseline':p},w,e)
           a.gh('actions/artifacts/17789946377/zip',w/'historical.zip',90)
           (e/'historical-red.json').write_text(json.dumps(history.verify(w/'historical.zip'),sort_keys=True)+'\n')
+          a.gh('actions/runs/51999425153',e/'prior-idle-run.json')
+          run=json.loads((e/'prior-idle-run.json').read_text())
+          assert run['id']==51999425153 and run['head_sha']=='684461b4c3b161ed2b1e2e6ecf4534beff19b673' and run['head_branch']=='dot/diag-wine29-natural-idle' and run['run_attempt']==1 and run['event']=='push' and run['status']=='completed' and run['conclusion']=='failure' and run['repository']['id']==a.REPO_ID and run['head_repository']['id']==a.REPO_ID
+          a.gh('actions/artifacts/17932053149',e/'prior-idle-artifact.json')
+          meta=json.loads((e/'prior-idle-artifact.json').read_text())
+          assert meta['id']==17932053149 and meta['name']=='wine29-natural-idle-evidence-51999425153' and meta['size_in_bytes']==706227 and meta['digest']=='sha256:50157186f5b6ff8ab3f3cbf7628730166c161b462d7261e82335f7b686a1054d' and meta['expired'] is False
+          r=meta['workflow_run'];assert r['id']==run['id'] and r['head_sha']==run['head_sha'] and r['head_branch']==run['head_branch'] and r['repository_id']==a.REPO_ID and r['head_repository_id']==a.REPO_ID
+          a.gh('actions/artifacts/17932053149/zip',w/'prior-idle.zip',90)
+          a.sealed(w/'prior-idle.zip',706227,'50157186f5b6ff8ab3f3cbf7628730166c161b462d7261e82335f7b686a1054d')
           PY
+          python3 -B diagnostics/wine29-prefix-crash/test_idle_stream.py --actual "$RUNNER_TEMP/idle-downloads/prior-idle.zip" 2>&1 | tee "$RUNNER_TEMP/idle-evidence/prior-idle-regression.log"
       - name: Install runtime dependencies only (no Wine build)
         timeout-minutes: 10
         run: |
@@ -74,8 +86,8 @@ jobs:
           from pathlib import Path
           p=Path(sys.argv[1]);dest=Path(sys.argv[2]);assert p.is_dir() and not p.is_symlink() and not dest.exists() and not dest.is_symlink()
           roles=('ordinary','foreground_idle45')
-          roots={'oracle-tests.log','run.log','summary.json','historical-red.json'}|{f'baseline-{kind}.json' for kind in ('run','package','boot','boot-proof')}
-          cases={'result.json','version.log','boot.log','server.log','frozen-boot.log','frozen-server.log','system.reg','user.reg','userdef.reg'}
+          roots={'oracle-tests.log','run.log','summary.json','historical-red.json','prior-idle-run.json','prior-idle-artifact.json','prior-idle-regression.log'}|{f'baseline-{kind}.json' for kind in ('run','package','boot','boot-proof')}
+          cases={'result.json','version.log','boot.log','server.log','frozen-boot.log','frozen-server.log','server-stream.json','frozen-server-stream.json','system.reg','user.reg','userdef.reg'}
           allow=roots|{f'{role}/{name}' for role in roles for name in cases};files=[];total=0
           for root,dirs,names in os.walk(p,followlinks=False):
               for name in dirs:
