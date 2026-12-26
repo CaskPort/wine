@@ -1,0 +1,92 @@
+name: Native audio suspension resume and disconnect discriminator
+'on':
+  push:
+    branches: [dot/diag-wine68-audio-admission]
+    paths: [.github/workflows/wine68-audio-native-resume.yml]
+permissions:
+  contents: read
+concurrency:
+  group: wine68-audio-native-resume
+  cancel-in-progress: false
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact prior admission candidate and native-only source scope
+        id: scope
+        run: |
+          set -euo pipefail
+          parent=1e59d1c794f11afc6cb6406482bc66b2d1f71685
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-audio-admission &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == 37b07ac189466f29738dbbeda313f9d9ceaa4b8f &&
+             "$(git rev-parse HEAD:patches)" == 9347759230e735bd6161db346c60737b873829d7 ]]
+          mkdir -m 700 "$RUNNER_TEMP/results"
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/scope"
+          { printf 'M\t%s\n' docs/verification/winepulse-local-admission.md;
+            printf 'A\t%s\n' .github/workflows/wine68-audio-native-resume.yml scripts/tests/winepulse-admission/{native_resume_gate.c,native_resume.py,test-native-resume.py}; } | sort | cmp - "$RUNNER_TEMP/scope"
+          for f in $(cut -f2 "$RUNNER_TEMP/scope"); do
+            [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
+          done
+          cd scripts/tests/winepulse-admission
+          sha256sum --strict -c - <<'FIXTURES'
+          c6f8614967d37a91179239695e4cbd07b83efbed7ad4d64403fbde5059b9b69a  capture.py
+          949e037847c4632638ee7246509944fa3c411bc6646c71599de1aa2858e146ae  metadata.py
+          32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  oracle.py
+          0b02f8b56da68e262a4e292efaf69a015a2b1d8916034b8fa1de89d984b3d8ca  quiesce.py
+          8ea12df25f212e5a2069d92f2a8fbd7bb2a35ac8317c1e35687635ce05f3f149  rewind_capture.py
+          a805bd9337ec5e4746138f43e4d15675350dee7252075af10a2b54a691838bb9  runtime_gate.py
+          2e01bbb3bd2f3ad0262794a1a3c05df9a4189d47e73eb109d5e8515948af9b2c  native_resume_gate.c
+          f5a717ca54d32cb85b5c78f03d7e1dd663d39466083e8c005220e78ae744e092  native_resume.py
+          23285331aaef4f3297c6639f434b64b95dd6338837739a878c5d496424a2c7b9  test-native-resume.py
+          FIXTURES
+      - name: Native diagnostic tools only
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc pkg-config libpulse-dev pulseaudio pulseaudio-utils python3-numpy
+          { pulseaudio --version; pactl --version; pkg-config --modversion libpulse; } > "$RUNNER_TEMP/results/pulse-version.log"
+          cd scripts/tests/winepulse-admission
+          /usr/bin/python3 -B test-native-resume.py |& tee "$RUNNER_TEMP/results/native-resume-controls.log"
+          /usr/bin/python3 -B oracle.py | tee "$RUNNER_TEMP/results/oracle-controls.log"
+          /usr/bin/python3 -B metadata.py | tee "$RUNNER_TEMP/results/metadata-controls.log"
+          cc -std=c11 -O2 -Wall -Wextra -Werror native_resume_gate.c -o native_resume_gate $(pkg-config --cflags --libs libpulse)
+      - name: Four isolated real native suspension and disconnect arms
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY WINEPREFIX WINELOADER WINESERVER LD_PRELOAD
+          cd scripts/tests/winepulse-admission
+          /usr/bin/python3 -B native_resume.py
+      - name: Bound evidence (no raw PCM)
+        id: evidence
+        if: always() && steps.scope.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/results" <<'PY'
+          import stat,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]);assert p.is_dir() and not p.is_symlink()
+          names=set("pulse-version.log native-resume-controls.log oracle-controls.log metadata-controls.log".split())
+          names.update(f"{m}-native-resume.log" for m in ("reference","force","force-hold","force-prewarm"))
+          files=list(p.iterdir());assert files and len(files)<=len(names)
+          for f in files:
+              s=f.lstat()
+              assert f.name in names and stat.S_ISREG(s.st_mode) and 0<s.st_size<=65536
+          PY
+      - name: Upload bounded native diagnostic evidence
+        if: always() && steps.evidence.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-audio-native-resume-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
+          retention-days: 7

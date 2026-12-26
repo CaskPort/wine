@@ -205,3 +205,113 @@ appropriate. The local native-gate strict compilation against official
 v16.1 headers and installed libpulse succeeded; phase/active sequence
 and inherited fixture unit controls passed. MinGW PE compilation and
 real Pulse runtime require the hosted run.
+
+## Actual admission candidate build and runtime: 51976545055
+
+[Run 51976545055](https://github.com/CaskPort/wine/actions/runs/51976545055)
+built, installed, sealed and executed the exact admission candidate.
+Artifact 17925757801 (521240809-byte outer ZIP) SHA-256
+`afb8e0dab67cf0b67449934add0e5c18a51028c6d29d9a7bd1774b5f38f7125c`;
+inner archive SHA-256
+`bd39409da265d443113c3107a2d17e8bd0158a0604aa736ab39d4c33e7c0d521`.
+Source commit `1e59d1c794f11afc6cb6406482bc66b2d1f71685`,
+patches tree `9347759230e735bd6161db346c60737b873829d7`.
+The independent source model and full apply passed; actual runtime
+remained red. Evidence ZIP artifact 17925214079 (22871 bytes)
+SHA-256 `53c07fb8b8c46da98f48c9276004a923dc7a62a3713fb4f318e48a5ac7a6e8e0`.
+Installed binary hashes remained unchanged after the runtime gate.
+
+Five of 18 strict passes, 11 failures and two explicitly not run
+(native prerequisite failed). All measured PE prefixes quiesced.
+The normal same-rate no-rewind/trivial rows were:
+
+| Lane | Result | Actual bad/tail frames |
+|---|---|---:|
+| Native fixed close | exact | 0 |
+| Native variable close | exact | 0 |
+| PE32 close | red | 720 |
+| PE32 hold | exact | 0 |
+| PE32 prime | red | 720 |
+| PE64 close | red | 480 |
+| PE64 hold | red | 240 |
+| PE64 prime | exact | 0 |
+
+The native force lane verified actual SUSPENDED state and PA writable
+exhaustion (6720 of 576000 bytes submitted, 569280 remaining), then
+resumed, submitted all 576000 bytes and observed successful drain.
+It nevertheless captured only 143280 of 144000 active frames, zero
+internal silence, so both PE force lanes were correctly skipped. The
+lost 720 frames are **leading**, not a tail: regenerate exact input
+`signal(144000,11)` SHA-256
+`3b7f1224f2f4077f43293ae63fb332cb710437eea9bcdffe80223c1863e4a453`.
+The actual active SHA-256
+`bb86d13f1cc3bcaec6f42e7092cd40ecc6947d2000145957c0dfd78dfb1102b4`
+equals the exact input suffix after removing 720 leading frames; the
+same-length prefix hash
+`fb17db1d92de54b2a1f18ede17c63e0a52a4540221f2d559d0f5a4c7cb42cfeb`
+does not match. This is verified source/receipt hash comparison, not
+a claim to possess raw PCM. Likewise the two Pause rows' identical
+active SHA-256
+`e8928f5832d87f09112906c0b23ea2dfee546c234987aef4e914e1087af1ada3`
+equals the exact 143760-frame input prefix (missing 240 tail frames);
+both logical pause positions stayed 12000 and resumed to 144000.
+Neither is a passing runtime gate.
+
+Reset PE32/64 logical before/after 12000/0 and renewed logical
+completion 48000; exact old active prefix lengths 7200 and 6960,
+renewed actual active length 47760 in both. Renewed exact-sequence
+failed; receipt does not establish that the 240 renewed frames were
+tail or stale. Native 44.1→48k trivial reference passed with 48000
+active frames. PE32/64 rate-reopen both negotiated actual 44100 then
+48000 with trivial method and reported logical completion; combined
+active lengths 95630/95592 vs 96000, exact reference sequence failed.
+These are all actual compatibility failures, not a conclusion that
+the admission guard caused them. The sealed build remains unverified.
+
+## Next native-only host-control A/B
+
+[PulseAudio v16.1 protocol-native.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/pulsecore/protocol-native.c)
+blob `672182fbc3eb41ae14e1cd03ed5919efbdfa0599`: drain handling
+(1361–1412) may acknowledge when the memblock queue is not readable;
+the underflow path (1472–1485) uses force or sink-input safe-to-remove
+before acknowledging. A callback is explicitly not proof that every
+sample reached the monitor recorder (or physical audio).
+The actual leading-loss hash motivates separating sink/monitor
+readiness from stream removal, rather than changing Wine.
+
+Four native-only tests, no Wine archive/download/build or process,
+same exact prior nonzero payload (hash-gated), private 48k stereo
+S16LE, trivial resampler, actual norewinds=true sink argument,
+same direct libpulse rate-variable stream attributes, route and
+recorder PID, exact original active sequence. All trace missing
+segment type, exact matching prefix/suffix and first/last indices
+only where unambiguous, plus internal silent frames. No relaxed
+oracle, recovery crop or raw PCM upload.
+
+- Reference: normal direct drain and disconnect, positive.
+- Force: the measured suspended sink + zero writable + immediate resume,
+  direct drain and disconnect, reproduction.
+- Force-hold: identical force/resume, after actual drain callback keep
+  the same exact stream open until a new 96000 bytes of monitor capture
+  are observed, verify route still exists, then disconnect. Not a
+  product delay or arbitrary sleep.
+- Force-prewarm: after actual forced writable exhaustion cork the real
+  playback stream while still suspended, wait for its actual cork
+  callback, resume sink while still corked, verify independent monitor
+  recorder identity, actual non-suspended state and 96000 new bytes
+  of all-zero pre-roll, then uncork via actual callback, finish and
+  disconnect. This deliberately changes test host readiness before
+  playback; both cork/resume paths may modify sink timing and a result
+  cannot identify the exact internal PA event mechanism by itself.
+
+All lanes require actual disconnect success, independent post-disconnect
+progress, strict exact active PCM and no internal gap (there is no
+intentional intermission once payload starts). Native positive failing
+or directed prewarm/hold witness failing invalidates the corresponding
+comparison. Historic candidate runtime red stays unchanged. If
+prewarm arm resolves leading loss reproducibly while direct force
+fails and hold arm does not, use that proven host control only in a
+separate archive-only PE force replay of the same sealed candidate;
+do not claim Wine fixed. If direct force fails to reproduce no causal
+conclusion; if all force arms fail or readiness unproven, no PE force
+promotion. Actual result pending.
