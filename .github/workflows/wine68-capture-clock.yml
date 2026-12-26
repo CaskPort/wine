@@ -1,0 +1,138 @@
+name: Wine68 capture logical clock baseline replay (no Wine build)
+'on':
+  push:
+    branches: [dot/diag-wine68-capture-clock]
+    paths: [.github/workflows/wine68-capture-clock.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine68-capture-clock
+  cancel-in-progress: false
+jobs:
+  clock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact original product and diagnostic-only child
+        run: |
+          set -euo pipefail
+          parent=a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-capture-clock &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse HEAD:patches)" == 21edd64509f8e9e673a0c531032483a724ab5b00 && "$(git rev-parse HEAD:.github/workflows/build.yml)" == 0e4da46f87fb4470942dca7e7c636fb61fca63c1 ]]
+          git diff --name-status --no-renames "$parent" HEAD | cmp - <(printf 'A\t%s\n' .github/workflows/wine68-capture-clock.yml docs/verification/wine68-capture-clock.md \
+            scripts/ci/wine68-capture-clock-baseline.json scripts/ci/wine68-capture-clock-probe.c scripts/ci/wine68-capture-clock-runtime.py scripts/ci/wine68-capture-clock-seal.py)
+          for f in $(git diff --name-only "$parent" HEAD); do [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]; done
+          mkdir -m700 "$RUNNER_TEMP/results" "$RUNNER_TEMP/baseline"
+      - name: Authenticate original ordinary PR producer archive and boot receipt
+        timeout-minutes: 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I scripts/ci/wine68-capture-clock-seal.py fetch scripts/ci/wine68-capture-clock-baseline.json "$RUNNER_TEMP/baseline/provenance" "$RUNNER_TEMP/baseline/package"
+      - name: Install source and PE observer dependencies only
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc gcc-multilib pkg-config libpulse-dev zstd pulseaudio pulseaudio-utils python3-numpy \
+            xvfb xauth gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 libfreetype6 libxext6 libxfixes3 libxi6 \
+            libxrandr2 libxcursor1 libxrender1 libxinerama1 libxcomposite1 libgl1 libgnutls30t64 libasound2t64 \
+            libwayland-client0 libwayland-cursor0 libpulse0 libxkbcommon0 libxkbregistry0 libfontconfig1 libdbus-1-3 libvulkan1
+          { pulseaudio --version; pactl --version; pkg-config --modversion libpulse; } | tee "$RUNNER_TEMP/results/pulse-version.log"
+          test "$(pkg-config --modversion libpulse)" = 16.1
+          test "$(pulseaudio --version)" = 'pulseaudio 16.1'
+      - name: Exact independent audio monitor oracle source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 4f4e6e6deaef1751da74018e8c3fd0ba30f0e3d2
+          path: .audio-oracle
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Compile same public unit observer in PE32 and PE64
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          [[ "$(git -C .audio-oracle rev-parse HEAD)" == 4f4e6e6deaef1751da74018e8c3fd0ba30f0e3d2 ]]
+          (cd .audio-oracle/scripts/tests/winepulse-admission; sha256sum --strict -c - <<'HASHES'
+          c6f8614967d37a91179239695e4cbd07b83efbed7ad4d64403fbde5059b9b69a  capture.py
+          949e037847c4632638ee7246509944fa3c411bc6646c71599de1aa2858e146ae  metadata.py
+          32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  oracle.py
+          0b02f8b56da68e262a4e292efaf69a015a2b1d8916034b8fa1de89d984b3d8ca  quiesce.py
+          8ea12df25f212e5a2069d92f2a8fbd7bb2a35ac8317c1e35687635ce05f3f149  rewind_capture.py
+          a805bd9337ec5e4746138f43e4d15675350dee7252075af10a2b54a691838bb9  runtime_gate.py
+          f5a717ca54d32cb85b5c78f03d7e1dd663d39466083e8c005220e78ae744e092  native_resume.py
+          HASHES
+          )
+          for arch in i686 x86_64; do
+            bits=64; fmt=pei-x86-64; [[ "$arch" != i686 ]] || { bits=32; fmt=pei-i386; }
+            "$arch-w64-mingw32-gcc" -std=c11 -O2 -Wall -Wextra -Werror scripts/ci/wine68-capture-clock-probe.c -lole32 -luuid -o "$RUNNER_TEMP/capture-clock$bits.exe"
+            "$arch-w64-mingw32-objdump" -f "$RUNNER_TEMP/capture-clock$bits.exe" | grep -F "file format $fmt"
+          done
+      - name: Actual PE32 and PE64 capture baseline, no Wine rebuild
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY LD_PRELOAD CASKPORT_PA_TRACE CASKPORT_TIMING_RECEIPT GITHUB_HEAD_REF
+          w="$RUNNER_TEMP/baseline"
+          mkdir -m700 "$w/boot" "$w/install" "$RUNNER_TEMP/results/baseline"
+          bash scripts/ci/smoke-wow64-boot.sh "$w/package" "$w/boot" 2>&1 | tee "$w/boot/boot-step.log"
+          python3 -I scripts/ci/wine68-capture-clock-seal.py verify scripts/ci/wine68-capture-clock-baseline.json "$w/provenance" "$w/package" "$w/boot" "$RUNNER_TEMP/results/baseline"
+          timeout --kill-after=5s 120s zstd -dq -o "$w/install.tar" -- "$w/package/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$w/install.tar" "$w/install" <<'PY'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],'r:') as tar:tar.extractall(sys.argv[2],filter='data')
+          PY
+          rm -- "$w/install.tar"
+          (cd "$w/install"; test -s lib/wine/x86_64-unix/winepulse.so; sha256sum bin/wine bin/wineserver lib/wine/x86_64-unix/winepulse.so) > "$RUNNER_TEMP/results/baseline/installed.sha256"
+          set +e
+          xvfb-run -a /usr/bin/python3 -B scripts/ci/wine68-capture-clock-runtime.py "$w/install" "$GITHUB_WORKSPACE/.audio-oracle/scripts/tests/winepulse-admission" "$RUNNER_TEMP"
+          rc=$?
+          set -e
+          (cd "$w/install"; sha256sum -c "$RUNNER_TEMP/results/baseline/installed.sha256") | tee "$RUNNER_TEMP/results/baseline/installed-after.log"
+          if compgen -G "$RUNNER_TEMP/audio-fixture.*" >/dev/null; then exit 2; fi
+          python3 - "$RUNNER_TEMP/results" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]);out={}
+          for bits in (32,64):
+              n=f'capture-pe{bits}';f=p/(n+'.log');lines=f.read_text().splitlines() if f.is_file() else []
+              out[n]='BASELINE_RED_REPRODUCED' if all(x in lines for x in ('BASELINE_UNRELEASED_CAPTURE_CLOCK_WRAP_REPRODUCED','BASELINE_CAPTURE_WRAP_AND_CONTROLS_VERIFIED','exact_capture_PCM=true','capture_stop_stable=true','prefix_cleanup=QUIESCED')) else 'NOT_VERIFIED'
+          (p/'summary.json').write_text(json.dumps({'lanes':out,'capture_repaired':False,'hardware_origin_proven':False},sort_keys=True)+'\n')
+          assert all(v!='NOT_VERIFIED' for v in out.values())
+          PY
+          exit "$rc"
+      - name: Bound evidence inventory
+        if: always()
+        id: evidence
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/results" <<'PY'
+          import stat,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]);root=set('pulse-version.log capture-pe32.log capture-pe64.log summary.json'.split());child=set('BUILD-INFO.txt SHA256SUMS archive-seal.json producer-run.json producer-head.json producer-merge.json producer-job.json producer-candidate.json producer-boot.json installed.sha256 installed-after.log'.split())
+          for d in p.iterdir():
+              if d.is_dir():
+                  assert d.name=='baseline' and not d.is_symlink()
+                  files=list(d.iterdir());assert len(files)<=len(child)
+                  for f in files:
+                      s=f.lstat();assert f.name in child and stat.S_ISREG(s.st_mode) and s.st_nlink==1 and 0<s.st_size<=262144
+              else:
+                  s=d.lstat();assert d.name in root and stat.S_ISREG(s.st_mode) and s.st_nlink==1 and 0<s.st_size<=262144
+          PY
+      - name: Upload bounded baseline capture receipts only
+        if: always() && steps.evidence.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-capture-clock-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,29 @@
+{
+  "base": "6412bf8f4074ee229683e0c9d69ae3b42361cbda",
+  "boot": {
+    "bytes": 8939,
+    "expires": "2026-12-31T16:19:36Z",
+    "id": 17783288457,
+    "sha256": "edd260d9537aff746a2db7ebfbe5fb4a91713825548b627b58195538591de1bd"
+  },
+  "branch": "dot/wine59-mpeg1-parser-eos",
+  "candidate": {
+    "bytes": 521245006,
+    "expires": "2026-12-31T16:17:12Z",
+    "id": 17783462206,
+    "sha256": "e091b3e4b24e3ed3db7f11798151bf0e36f9b823019e8ef0dc8a9e134d6a45cc"
+  },
+  "head": "a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b",
+  "inner_bytes": 521244173,
+  "inner_sha256": "a73cc538c5cf1f63bca3def8f82671c3284782da2965af817d3b08f8f0f2760a",
+  "job": 159556089649,
+  "merge": "1740d11f327c11dff2903c248b013329de36362e",
+  "patchtree": "21edd64509f8e9e673a0c531032483a724ab5b00",
+  "pr": 68,
+  "role": "baseline",
+  "run": 51620870350,
+  "schema": 1,
+  "series": "4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3",
+  "tree": "fb87cbc7f0ff8e50307f08c0f3b945d407866797",
+  "workflow_id": 400219039
+}
