@@ -1,0 +1,150 @@
+diff --git a/dlls/winepulse.drv/pulse.c b/dlls/winepulse.drv/pulse.c
+index a7e04ba..651e1bd 100644
+--- a/dlls/winepulse.drv/pulse.c
++++ b/dlls/winepulse.drv/pulse.c
+@@ -107,6 +107,8 @@
+     SIZE_T peek_ofs, read_offs_bytes, lcl_offs_bytes, pa_offs_bytes;
+     SIZE_T tmp_buffer_bytes, held_bytes, peek_len, peek_buffer_len, pa_held_bytes;
+     BYTE *local_buffer, *tmp_buffer, *peek_buffer;
++    BYTE *render_scratch;
++    SIZE_T render_scratch_bytes;
+     int16_t *haptic_buffer;
+     SIZE_T haptic_buffer_frames;
+     pa_usec_t haptic_reconnect_time;
+@@ -2864,16 +2866,17 @@
+     return STATUS_SUCCESS;
+ }
+ 
+-static int write_buffer(struct pulse_stream *stream, BYTE *buffer, UINT32 bytes)
++static int write_buffer(struct pulse_stream *stream, const BYTE *data, UINT32 bytes)
+ {
+     const float *vol = stream->vol;
+     pa_seek_mode_t seek;
+     int ret;
+     UINT32 i, channels, mute = 0;
+     BOOL adjust = FALSE;
+-    BYTE *end;
++    BYTE *buffer, *end;
+ 
+     if (!bytes) return 0;
++    if (bytes % pa_frame_size(&stream->ss)) return -1;
+ 
+     /* Adjust the buffer based on the volume for each channel */
+     channels = stream->ss.channels;
+@@ -2883,12 +2886,29 @@
+         if (vol[i] == 0.0f)
+             mute++;
+     }
++    if (!adjust) goto write;
++
++    /* A failed Pulse write has not consumed these bytes. Keep the local
++     * application samples intact so a later retry never scales them twice. */
++    if (stream->render_scratch_bytes < bytes)
++    {
++        if (!(buffer = realloc(stream->render_scratch, bytes)))
++        {
++            WARN("Failed to allocate render volume scratch.\n");
++            return -1;
++        }
++        stream->render_scratch = buffer;
++        stream->render_scratch_bytes = bytes;
++    }
++    buffer = stream->render_scratch;
+     if (mute == channels)
+     {
+         silence_buffer(stream->ss.format, buffer, bytes);
++        data = buffer;
+         goto write;
+     }
+-    if (!adjust) goto write;
++    memcpy(buffer, data, bytes);
++    data = buffer;
+ 
+     end = buffer + bytes;
+     switch (stream->ss.format)
+@@ -3006,7 +3026,7 @@
+         return 0;
+ 
+     seek = stream->rebase_write_index ? PA_SEEK_RELATIVE_ON_READ : PA_SEEK_RELATIVE;
+-    ret = pa_stream_write(stream->stream, buffer, bytes, NULL, 0, seek);
++    ret = pa_stream_write(stream->stream, data, bytes, NULL, 0, seek);
+     if (!ret && stream->rebase_write_index)
+     {
+         TRACE("Rebased stream %p write index on Pulse read index.\n", stream);
+@@ -3098,7 +3118,8 @@
+ {
+     /* write as much data to PA as we can */
+     UINT32 to_write;
+-    BYTE *buf = stream->local_buffer + stream->pa_offs_bytes;
++    BYTE *buf;
++    size_t writable;
+     UINT32 bytes;
+ 
+     if (pulse_stream_haptic(stream))
+@@ -3107,7 +3128,14 @@
+         return;
+     }
+ 
+-    bytes = pa_stream_writable_size(stream->stream);
++    writable = pa_stream_writable_size(stream->stream);
++    bytes = writable;
++    if (writable == (size_t)-1 || (size_t)bytes != writable)
++    {
++        WARN("Invalid Pulse writable size.\n");
++        return;
++    }
++    bytes -= bytes % pa_frame_size(&stream->ss);
+ 
+     if (stream->just_underran)
+     {
+@@ -3117,17 +3145,16 @@
+             to_write = bytes - stream->pa_held_bytes;
+             TRACE("prebuffering %u frames of silence\n",
+                     (int)(to_write / pa_frame_size(&stream->ss)));
+-            if (silence_buf && to_write > silence_buf_size)
++            if (!silence_buf || to_write > silence_buf_size)
+             {
++                UINT32 size = max(silence_buf_size, to_write);
++                if (!(buf = calloc(1, size))) return;
+                 free(silence_buf);
+-                silence_buf = NULL;
++                silence_buf = buf;
++                silence_buf_size = size;
+             }
+-            if (!silence_buf)
+-            {
+-                silence_buf_size = max(silence_buf_size, to_write);
+-                silence_buf = calloc(1, silence_buf_size);
+-            }
+-            pa_stream_write(stream->stream, silence_buf, to_write, NULL, 0, PA_SEEK_RELATIVE);
++            if (pa_stream_write(stream->stream, silence_buf, to_write, NULL, 0, PA_SEEK_RELATIVE))
++                return;
+         }
+ 
+         stream->just_underran = FALSE;
+@@ -3141,7 +3168,7 @@
+     {
+         to_write = stream->real_bufsize_bytes - stream->pa_offs_bytes;
+         TRACE("writing small chunk of %u bytes\n", to_write);
+-        write_buffer(stream, buf, to_write);
++        if (write_buffer(stream, buf, to_write)) return;
+         stream->pa_held_bytes -= to_write;
+         to_write = bytes - to_write;
+         stream->pa_offs_bytes = 0;
+@@ -3151,7 +3178,7 @@
+         to_write = bytes;
+ 
+     TRACE("writing main chunk of %u bytes\n", to_write);
+-    write_buffer(stream, buf, to_write);
++    if (write_buffer(stream, buf, to_write)) return;
+     stream->pa_offs_bytes += to_write;
+     stream->pa_offs_bytes %= stream->real_bufsize_bytes;
+     stream->pa_held_bytes -= to_write;
+@@ -3520,6 +3547,7 @@
+                             &size, MEM_RELEASE);
+     }
+     free(stream->peek_buffer);
++    free(stream->render_scratch);
+     free(stream->haptic_buffer);
+     free(stream->haptic_alsa_path);
+     free(stream);

@@ -1,0 +1,5 @@
+Feature: winepulse-write-acceptance
+Description: Advance render admission only for successful Pulse writes and preserve unaccepted samples across volume-adjusted retry.
+Author: FurDra64 <152027224+FurDra64@users.noreply.github.com>
+Upstream-Status: none
+Depends-On: winepulse-local-admission
