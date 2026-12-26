@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "base": "a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b",
+  "head": "2d93dcba1273d2488aef4e5a4670921b3af7f7da",
+  "tree": "f280e6f42b6b1ecc9c47d03e5083ba787255cc1d",
+  "merge": "341d059a3ee96013da49fb53f7b81f760d22b2be",
+  "branch": "dot/fix-wine68-pulse-write-acceptance",
+  "pr": 86,
+  "run": 52003536815,
+  "job": 160789131753,
+  "workflow_id": 400219039,
+  "candidate": {
+    "id": 17935941605,
+    "bytes": 521234647,
+    "sha256": "f538d8827c9b2b9c9072cb3e8dfc2155c3abce0722f5dfb15ea6c789dca216d4",
+    "expires": "2027-01-02T21:16:59Z"
+  },
+  "boot": {
+    "id": 17936330857,
+    "bytes": 861,
+    "sha256": "5a8d4cf3cec855998f5d3fd32447aed5967ab541d9bf64ae7cd744b6094d08bc",
+    "expires": "2027-01-02T21:17:49Z"
+  },
+  "inner_bytes": null,
+  "inner_sha256": "d5d7a8cbc0a2d7d975c0b4ebcd862f4c412955a13d979efc72a27a161b92ac38"
+}
