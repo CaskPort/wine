@@ -1,0 +1,172 @@
+name: Wine68 exact old multi-seek native discriminator (no Wine build)
+on:
+  push:
+    branches: [dot/diag-wine68-multi-native]
+    paths: [.github/workflows/wine68-multi-native.yml]
+permissions:
+  contents: read
+concurrency:
+  group: wine68-multi-native
+  cancel-in-progress: false
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact existing multi diagnostic parent and isolated additions
+        id: scope
+        run: |
+          set -euo pipefail
+          parent=0c758c91f1b4fbb5c7024d793529ddb6f698ffac
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-multi-native &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == 1e8edea53b0e7819858ccb3936cb0083363e8a9b &&
+             "$(git rev-parse HEAD:patches)" == 21edd64509f8e9e673a0c531032483a724ab5b00 ]]
+          git diff --name-status --no-renames "$parent" HEAD | cmp - <(printf 'A\t%s\n' \
+            .github/workflows/wine68-multi-native.yml \
+            docs/wine68-multi-seek-native-diagnostic.md \
+            scripts/tests/wine68-multi-native/run.py \
+            scripts/tests/wine68-multi-native/test-native.c)
+          for f in $(git diff --name-only "$parent" HEAD); do
+            [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
+          done
+          [[ "$(git rev-parse HEAD:docs/wine68-multi-seek-native-diagnostic.md)" == 04e9ec289a904dc870b00b52f80d20ecf38c6f26 &&
+             "$(git rev-parse HEAD:scripts/tests/wine68-multi-native/run.py)" == 24165f47a6d32f87c148028dad23c194ba88e662 &&
+             "$(git rev-parse HEAD:scripts/tests/wine68-multi-native/test-native.c)" == 5afdd0635af49e6e2582be26911a4404b8ac7f59 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-current-active-seek.py)" == 034cc01f473edc735bcf11758b1e60b3f2fcaaa3 ]]
+          mkdir -m 700 "$RUNNER_TEMP/native-evidence"
+          {
+            printf 'consumer=%s\nparent=%s\npatch_tree=%s\n' "$GITHUB_SHA" "$parent" "$(git rev-parse HEAD:patches)"
+            printf 'prior_runtime_run=51998111158\nprior_runtime_artifact=17931901609\n'
+            printf 'prior_runtime_zip_sha256=c616ad9df3a9f6379cb1b063abe28cf68abd35bb15856349290d360b8d3aca3d\n'
+            printf 'prior_runtime=6/6 red; no product fix\n'
+          } > "$RUNNER_TEMP/native-evidence/scope.txt"
+          printf 'INCOMPLETE: source-extracted native tests not yet executed\n' > "$RUNNER_TEMP/native-evidence/summary.txt"
+      - name: Strict old patch series check and apply, no product delta
+        id: source
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          e="$RUNNER_TEMP/native-evidence"
+          [[ "$(sha256sum patches/series.conf | cut -d' ' -f1)" == 4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3 ]]
+          bash scripts/lint-series.sh | tee "$e/lint.log"
+          bash scripts/apply-patches.sh --all --check --backend git-apply | tee "$e/apply-check.log"
+          bash scripts/apply-patches.sh --all --backend git-apply | tee "$e/apply.log"
+          grep -F 'check passed: 106 patchsets, 657 files (dry-run)' "$e/apply-check.log"
+          grep -F 'applied: 106 patchsets, 657 files' "$e/apply.log"
+          # Whole old-source hashes in addition to the test's exact snippet SHA256.
+          [[ "$(git hash-object dlls/winedmo/main.c)" == 0a62c54a155c1712b2f221bf20e43d0ba57af6d7 &&
+             "$(git hash-object dlls/winedmo/unix_demuxer.c)" == 84c9dc54d55f8c6f8024215e98fffbf43348809d &&
+             "$(git hash-object dlls/winedmo/unixlib.h)" == 55156bd7e996b12be939cde08969ae18570453d0 &&
+             "$(git hash-object dlls/winedmo/winedmo_private.h)" == 838e39a5de4bccc91897a5f170b4b513d7433d12 &&
+             "$(git hash-object dlls/winedmo/unixlib.c)" == 166577cd406efdb4fba3f5435f72c5002baac64a &&
+             "$(git hash-object dlls/winedmo/winedmo_quartz_parser.c)" == b601d60b67d38862ae963beeb324edc0a0d0df77 ]]
+          sha256sum dlls/winedmo/{main.c,unix_demuxer.c,unixlib.h,winedmo_private.h,unixlib.c,winedmo_quartz_parser.c} > "$e/source.sha256"
+      - name: Install native-only dependencies
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc make curl xz-utils pkg-config zlib1g-dev \
+            ffmpeg libavformat-dev libavcodec-dev libavutil-dev
+          {
+            ffmpeg -version
+            pkg-config --modversion libavformat libavcodec libavutil
+            dpkg-query -W ffmpeg libavformat-dev libavcodec-dev libavutil-dev
+          } > "$RUNNER_TEMP/native-evidence/versions.txt"
+      - name: Exact historical independent fixture generator source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: fce4e6f5e68d8120f09306c8d9b48773e481efc0
+          path: .seek-observer
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Independently regenerate and verify exact authenticated fixture
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          e="$RUNNER_TEMP/native-evidence"
+          [[ "$(git -C .seek-observer rev-parse HEAD)" == fce4e6f5e68d8120f09306c8d9b48773e481efc0 &&
+             "$(git -C .seek-observer rev-parse HEAD:diagnostics/wine68-format-batch/seek.py)" == f97de858bdeea412fafc93e5b8f57c3ffd7a0cb1 ]]
+          work="$RUNNER_TEMP/fixture"
+          mkdir "$work" "$work/results"
+          cp .seek-observer/diagnostics/wine68-format-batch/seek.py "$work/"
+          cp scripts/ci/wine68-current-active-seek.py "$work/active.py"
+          (
+            cd "$work"
+            python3 -B -c 'import active,pathlib; active.fixture("multi",pathlib.Path("results"))'
+            [[ "$(stat -c %s seek.ts)" == 374496 ]]
+            printf '%s  %s\n' 189d2eb25b56355cb2d01db815054a03fee43c2e7df7cd1dd773fe00de3dd7dc seek.ts | sha256sum -c -
+            [[ "$(sha256sum results/seek.ts | cut -d' ' -f1)" == 189d2eb25b56355cb2d01db815054a03fee43c2e7df7cd1dd773fe00de3dd7dc ]]
+          )
+          cp "$work/results/fixture.json" "$e/fixture.json"
+          cp "$work/seek.ts" "$e/seek.ts"
+      - name: Verify FFmpeg ABI and version, compile pinned native library only if needed
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          e="$RUNNER_TEMP/native-evidence"
+          # Prefer the actual Ubuntu 24.04 native FFmpeg ABI for the producer.
+          # Never fallback from a red test to a different library.
+          if [[ "$(pkg-config --modversion libavformat)" == 60.16.100 &&
+                "$(ffmpeg -version | sed -n '1s/^ffmpeg version \([^ ]*\).*/\1/p')" == 6.1.1* ]]; then
+            printf 'system\n' > "$RUNNER_TEMP/ffmpeg-mode"
+            printf 'mode=system libavformat=60.16.100 FFmpeg=6.1.1\n' > "$e/library.txt"
+          else
+            work="$RUNNER_TEMP/ffmpeg61"
+            mkdir "$work"
+            curl --fail --location --proto '=https' --max-time 90 --retry 1 \
+              https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz -o "$work/source.tar.xz"
+            (
+              cd "$work"
+              printf '%s  source.tar.xz\n' 8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968 | sha256sum -c -
+              tar -xf source.tar.xz
+              cd ffmpeg-6.1.1
+              ./configure --disable-everything --disable-programs --disable-doc --disable-network \
+                --disable-autodetect --disable-x86asm --disable-debug --disable-avdevice --disable-avfilter \
+                --disable-swresample --disable-swscale --enable-avformat --enable-avcodec --enable-avutil \
+                --enable-demuxer=mpegts --enable-demuxer=mpegvideo --enable-parser=mpegvideo \
+                --enable-decoder=mpeg2video --enable-parser=mpegaudio --enable-decoder=mp2 --enable-protocol=file
+              make -j"$(nproc)"
+            ) > "$e/ffmpeg-build.log" 2>&1
+            printf '%s\n' "$work/ffmpeg-6.1.1" > "$RUNNER_TEMP/ffmpeg-mode"
+            printf 'mode=pinned-static libavformat=60.16.100 source_sha256=8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968\n' > "$e/library.txt"
+          fi
+      - name: Run 80 source-extracted native diagnostics, no product repair claim
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          e="$RUNNER_TEMP/native-evidence"
+          python3 -B scripts/tests/wine68-multi-native/run.py "$GITHUB_WORKSPACE" "$(cat "$RUNNER_TEMP/ffmpeg-mode")" "$e/seek.ts" 2>&1 |
+            tee "$e/native.log"
+          python3 - "$e/native.log" <<'PY'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text()
+          assert s.count("libavformat 3936356 length=374496")==1
+          lines=[x for x in s.splitlines() if x.startswith("scan=")]
+          assert len(lines)==80
+          assert len([x for x in lines if "method=0 blocked=1" in x and "ret=-1" in x and "nonEOF_zero=18 EOF_zero=0" in x])==8
+          assert len([x for x in lines if "method=4 blocked=1" in x and "byte_guard=1 " in x and "exact=1 audio=1" in x])==5
+          assert len([x for x in lines if "method=4 blocked=1" in x and "byte_guard=0 " in x and "exact=1 audio=1" in x])==3
+          assert s.count("GENERIC_FAILURE_REPRODUCED=8")==1
+          assert s.count("Exact PE callback: flushing non-EOF zero vs valid-offset read vs natural EOF PASS")==1
+          PY
+          printf '80/80 native causal diagnostic observations verified; generic blocked failures 8/8; conservative byte guard 5/8 allowed and 3/8 declined; actual prior six PE runtime lanes remain red. No Wine build or product fix.\n' > "$e/summary.txt"
+      - name: Upload bounded native diagnostic evidence
+        if: always() && steps.scope.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-multi-native-${{ github.run_id }}
+          path: ${{ runner.temp }}/native-evidence/
+          retention-days: 7
+          if-no-files-found: error
