@@ -3,6 +3,7 @@
 import argparse,collections,datetime,hashlib,json,os,re,shutil,stat,subprocess,sys,tarfile,zipfile
 from pathlib import Path,PurePosixPath
 import xml.etree.ElementTree as ET
+from decimal import Decimal
 import replay,bundle,runtime
 cmp=runtime.cmp
 HERE=Path(__file__).resolve().parent
@@ -110,26 +111,86 @@ def observation(raw,xml,code):
     root=ET.fromstring(xml.read_text())
     text=raw.read_text()
     starts=list(re.finditer(r"(?m)^([a-z0-9_]+:[a-z0-9_]+) start [^\n]*$",text))
-    done=list(re.finditer(r"(?m)^([a-z0-9_]+:[a-z0-9_]+):[0-9a-f]+ done \((-?[0-9]+)\)[^\n]*$",text))
+    done=list(re.finditer(r"(?m)^([a-z0-9_]+:[a-z0-9_]+):([0-9a-f]+) done \((-?[0-9]+)\) in ([0-9]+)s ([0-9]+)B$",text))
     req(sorted(m.group(1) for m in starts)==sorted(cmp.EXPECTED) and
         sorted(m.group(1) for m in done)==sorted(cmp.EXPECTED),"missing, extra or duplicate raw suite")
-    for start,end in zip(starts,done):
+    overflow_seen=[]
+    for i,(start,end) in enumerate(zip(starts,done)):
         k=start.group(1);row=rows[k]
         req(end.group(1)==k and start.end()<end.start(),"suite order")
         suite=next(s for s in root if s.attrib["name"]==k)
-        skips=[t.attrib["name"] for t in suite if t.find("skipped") is not None]
-        req(row["incomplete"]==([f"skipped assertions: declared={row['skipped']}, reported={len(skips)}"] if row["skipped"] else []) and
-            len(skips)==row["skipped"],"non-skip incomplete report or missing skips")
         body=text[start.end():end.start()]
+        tail=text[end.end():starts[i+1].start() if i+1<len(starts) else len(text)]
+        pid,status,seconds,size=end.group(2),int(end.group(3)),int(end.group(4)),int(end.group(5))
         req(all(int(x)==0 for x in re.findall(r"Silenced [0-9]+ todos, ([0-9]+) skips and [0-9]+ traces\.",body)),"muted skip")
         counts=re.findall(r" ([0-9]+) tests executed \(([0-9]+) marked as todo, ([0-9]+) as flaky, ([0-9]+) failures?\), ([0-9]+) skipped\.",body)
-        req(bool(counts),"raw count missing")
-        total,todo,flaky,fail,skip=[sum(int(x[i]) for x in counts) for i in range(5)]
+        total,todo,flaky,fail,skip=[sum(int(x[j]) for x in counts) for j in range(5)]
         req(total==row["tests"] and fail==row["failures"] and skip==row["skipped"] and
-            todo+flaky+fail<=total and int(end.group(2))==min(fail,255),"raw/XML counts or exit disagreement")
-        row.update(skip_rows=skips,todo=todo,flaky=flaky)
-    req(code==(3 if any(r["failures"] for r in rows.values()) else 0),"actual winetest return mismatch")
+            todo+flaky+fail<=total,"raw/XML summary disagreement")
+        skips=[];emitted=[];abnormal={}
+        for t in suite:
+            name=t.attrib["name"]
+            if t.find("skipped") is not None:
+                skips.append(name);emitted.append(name)
+            elif t.find("failure") is not None:
+                if re.fullmatch(re.escape(k)+r" (timeout|status -?[0-9]+|output overflow)",name):
+                    label=name[len(k)+1:]
+                    req(label not in abnormal and cmp.number(t,"assertions")==total and
+                        t.get("file")==suite.get("file"),"malformed abnormal testcase")
+                    abnormal[label]=t
+                else:emitted.append(name)
+        # Source report_test_done parses each raw source:line[:time] line
+        # into the exact JUnit assertion identity, independently of summary.
+        observed=[]
+        for line in body.splitlines():
+            m=re.fullmatch(r"([^:\n]+):([0-9]+)(?::[0-9.]+)? ((?:Tests skipped: |Test failed: |Test succeeded inside todo block: |Test succeeded inside flaky todo block: ).*)",line)
+            if m:observed.append(f"{k} {m[1]}:{m[2]} {m[3]}")
+        req(collections.Counter(observed)==collections.Counter(emitted),"raw/XML emitted assertion disagreement")
+        # Exact WineHQ winetest report_test_done semantics: timeout=WAIT_TIMEOUT
+        # (258), status mismatch compared to emitted failures, output overflow
+        # raw marker after done above 32KiB. Source counters can be partial or
+        # absent for crash/timeout, so preserve uncounted observed rows as red.
+        emitted_fail=len(row["ordinary_failures"])+len(row["unexpected_todo_passes"])
+        expected_abnormal={}
+        if status==258:
+            time=Decimal(suite.attrib["time"])
+            req(time>=120 and int(time)==seconds,"invalid timeout timing")
+            expected_abnormal["timeout"]=f"Test timeout after {suite.attrib['time']} seconds"
+        elif status!=emitted_fail:
+            expected_abnormal[f"status {status}"]=f"Test exited with status {status}"
+        overflow=list(re.finditer(r"(?m)^"+re.escape(k)+r":"+re.escape(pid)+r" The test prints too much data \(([0-9]+) bytes\)$",tail))
+        if overflow:
+            req(len(overflow)==1 and int(overflow[0].group(1))==size and size>32768,"malformed output overflow")
+            expected_abnormal["output overflow"]=f"Test prints too much data ({size//1024}kB > 32kB)"
+            overflow_seen.append(f"{k}:{pid} The test prints too much data ({size} bytes)")
+        req(set(abnormal)==set(expected_abnormal),"missing or unexpected abnormal marker")
+        for label,t in abnormal.items():
+            req(t.findtext("system-out")==expected_abnormal[label],"abnormal XML/raw reason mismatch")
+        if not abnormal:
+            req(bool(counts) and total>0 and len(skips)==skip and emitted_fail==fail,
+                "normal suite missing summary or assertion coverage")
+            req(status==min(fail,255),"normal suite raw exit/XML disagreement")
+            req(row["incomplete"]==([f"skipped assertions: declared={skip}, reported={len(skips)}"] if skip else []),"normal non-skip incomplete report")
+        else:
+            req(bool(row["incomplete"]),"abnormal suite must remain incomplete")
+            # Accept only source-backed comparator reasons, all retained.
+            reasons=[]
+            if not total:reasons.append("zero assertions")
+            if skip or skips:reasons.append(f"skipped assertions: declared={skip}, reported={len(skips)}")
+            reasons.extend(k+" "+label for label in abnormal)
+            if emitted_fail!=fail:reasons.append("failure count disagrees with emitted assertions")
+            # For zero-skip reports the aggregate excludes (possibly partial)
+            # summarized failures; comparator already checks that arithmetic.
+            req(row["incomplete"]==reasons,"unexplained incomplete coverage in abnormal suite")
+        row.update(skip_rows=skips,todo=todo,flaky=flaky,
+                   raw_status=status,raw_done_seconds=seconds,raw_output_bytes=size,
+                   raw_summary_count=len(counts),emitted_failures=emitted_fail,
+                   abnormal_events=expected_abnormal)
+    all_overflow=re.findall(r"(?m)^[a-z0-9_]+:[a-z0-9_]+:[0-9a-f]+ The test prints too much data \([0-9]+ bytes\)$",text)
+    req(all_overflow==overflow_seen,"unattributed overflow marker")
+    req(code==(3 if any(r["failures"] or r["abnormal_events"] for r in rows.values()) else 0),"actual winetest return mismatch")
     return rows
+
 
 def evidence_controls(report):
     q=json.loads((report/"quiescence.json").read_text())
@@ -155,11 +216,13 @@ def observed_lane(install,oracle,work,report,bits):
             if not re.fullmatch(r"[a-z0-9_]+:[a-z0-9_]+: incomplete XML",strict_error):raise
     finally:runtime.run=original
     req(len(code)==1,"missing actual direct winetest exit")
+    (report/"direct-winetest-exit.json").write_text(json.dumps(
+        {"actual_exit":code[0],"strict_error":strict_error},sort_keys=True)+"\n")
     evidence_controls(report)
     for name in ("preflight","test"):
         req((report/(name+"-boot.log")).read_text().splitlines().count(f"wow64-probe-ok:{bits}")==1,"boot receipt")
     rows=observation(report/"winetest.log",report/"winetest.xml",code[0])
-    req(bool(strict_error)==any(r["skipped"] for r in rows.values()),"strict skip gate disagrees")
+    req(bool(strict_error)==any(r["incomplete"] for r in rows.values()),"strict incomplete gate disagrees")
     modules={}
     for m in sorted(runtime.MODULES):
         test=work/"extracted"/(m+"_test.exe");runtime.pe(test,bits)
@@ -181,11 +244,11 @@ def compare(a,b):
     changes={}
     for k in sorted(cmp.EXPECTED):
         x,y=a["rows"][k],b["rows"][k]
-        changes[k]=dict(stock={n:x[n] for n in ("tests","failures","skipped","skip_rows","ordinary_failures","unexpected_todo_passes","todo","flaky")},
-            candidate={n:y[n] for n in ("tests","failures","skipped","skip_rows","ordinary_failures","unexpected_todo_passes","todo","flaky")},
+        changes[k]=dict(stock={n:x[n] for n in ("tests","failures","skipped","skip_rows","ordinary_failures","unexpected_todo_passes","todo","flaky","incomplete","raw_status","raw_done_seconds","raw_output_bytes","raw_summary_count","emitted_failures","abnormal_events")},
+            candidate={n:y[n] for n in ("tests","failures","skipped","skip_rows","ordinary_failures","unexpected_todo_passes","todo","flaky","incomplete","raw_status","raw_done_seconds","raw_output_bytes","raw_summary_count","emitted_failures","abnormal_events")},
             observed_new_failure_signatures=dict(collections.Counter(y["failure_signatures"])-collections.Counter(x["failure_signatures"])),
             observed_missing_failure_signatures=dict(collections.Counter(x["failure_signatures"])-collections.Counter(y["failure_signatures"])),
-            covered_without_skips=not x["skipped"] and not y["skipped"] and y["tests"]>=x["tests"])
+            covered_without_skips=not x["incomplete"] and not y["incomplete"] and y["tests"]>=x["tests"])
     return dict(status="incomplete_diagnostic_only",official_baseline=False,attested=False,
                 same_host=True,ge="not_run",strict_comparison=strict,observed_by_suite=changes)
 

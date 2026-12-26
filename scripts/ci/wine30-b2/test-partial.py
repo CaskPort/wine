@@ -14,7 +14,9 @@ def fixture(root):
             cid=ET.SubElement(suite,"testcase",classname=key,name=f"{key} {source}:9 Tests skipped: fixture absent",assertions="1")
             ET.SubElement(cid,"system-out").text="Tests skipped: fixture absent";ET.SubElement(cid,"skipped")
         ET.SubElement(suite,"testcase",classname=key,name=f"{4-skipped} succeeding tests",assertions=str(4-skipped))
-        raw.extend([key+" start "+source,f"01ab:{key}:0 4 tests executed (0 marked as todo, 0 as flaky, 0 failures), {skipped} skipped.",key+":01ab done (0)"])
+        raw.append(key+" start "+source)
+        if skipped: raw.append(f"{source}:9 Tests skipped: fixture absent")
+        raw.extend([f"01ab:{key}:0 4 tests executed (0 marked as todo, 0 as flaky, 0 failures), {skipped} skipped.",key+":01ab done (0) in 0s 100B"])
     xml=root/"xml";text=root/"raw";ET.ElementTree(x).write(xml,encoding="utf-8");text.write_text("\n".join(raw)+"\n")
     return text,xml
 class Cases(unittest.TestCase):
@@ -33,6 +35,50 @@ class Cases(unittest.TestCase):
             with self.assertRaises(ValueError):p.observation(raw,xml,3)
             x=ET.parse(xml);x.getroot()[0].set("skipped","2");x.write(xml)
             with self.assertRaises(ValueError):p.observation(raw,xml,0)
+    def test_abnormal_source_backed_status_timeout_and_overflow(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t);raw,x=fixture(root)
+            tree=ET.parse(x);suite=next(s for s in tree.getroot() if s.get("name")=="dinput:device8")
+            def event(label,reason,total):
+                tc=ET.SubElement(suite,"testcase",classname="dinput:device8",name="dinput:device8 "+label,
+                   file=suite.attrib["file"],assertions=str(total),time=suite.attrib["time"])
+                ET.SubElement(tc,"system-out").text=reason;ET.SubElement(tc,"failure")
+            original=raw.read_text()
+            suite.set("file","dlls/dinput/tests/device8.c");suite.set("time","120.008000")
+            event("timeout","Test timeout after 120.008000 seconds",4)
+            tree.write(x)
+            raw.write_text(original.replace("dinput:device8:01ab done (0) in 0s 100B","dinput:device8:01ab done (258) in 120s 100B"))
+            out=p.observation(raw,x,3)
+            self.assertEqual(out["dinput:device8"]["abnormal_events"],{"timeout":"Test timeout after 120.008000 seconds"})
+            self.assertTrue(out["dinput:device8"]["incomplete"])
+            raw.write_text(raw.read_text().replace("done (258)","done (0)"))
+            with self.assertRaises(ValueError):p.observation(raw,x,3)
+            suite.remove(suite[-1]);suite.set("time","0.082000");suite.set("tests","0");suite.set("skipped","0")
+            # No final summary, but a source-authenticated emitted skip row.
+            suite.remove(next(c for c in suite if not list(c)))
+            event("status -1073741819","Test exited with status -1073741819",0)
+            tree.write(x)
+            raw.write_text(original.replace("01ab:dinput:device8:0 4 tests executed (0 marked as todo, 0 as flaky, 0 failures), 1 skipped.\n","")
+                .replace("dinput:device8:01ab done (0) in 0s 100B","dinput:device8:01ab done (-1073741819) in 0s 85B"))
+            out=p.observation(raw,x,3)
+            self.assertEqual(out["dinput:device8"]["raw_summary_count"],0)
+            self.assertEqual(len(out["dinput:device8"]["skip_rows"]),1)
+            self.assertTrue(out["dinput:device8"]["incomplete"])
+            raw.write_text(raw.read_text().replace("fixture absent","forged"))
+            with self.assertRaises(ValueError):p.observation(raw,x,3)
+            # Fresh normal fixture with independently paired overflow marker.
+            raw,x=fixture(root);tree=ET.parse(x);suite=next(s for s in tree.getroot() if s.get("name")=="dinput:device8")
+            suite.set("file","dlls/dinput/tests/device8.c");suite.set("time","0.000000")
+            event("output overflow","Test prints too much data (36kB > 32kB)",4)
+            tree.write(x)
+            raw.write_text(raw.read_text().replace("dinput:device8:01ab done (0) in 0s 100B",
+                "dinput:device8:01ab done (0) in 0s 37305B\ndinput:device8:01ab The test prints too much data (37305 bytes)"))
+            out=p.observation(raw,x,3)
+            self.assertEqual(out["dinput:device8"]["raw_output_bytes"],37305)
+            self.assertTrue(out["dinput:device8"]["incomplete"])
+            raw.write_text(raw.read_text().replace("(37305 bytes)","(37306 bytes)"))
+            with self.assertRaises(ValueError):p.observation(raw,x,3)
+
     def test_compare_always_partial_and_new_signature_visible(self):
         with tempfile.TemporaryDirectory() as t:
             raw,x=fixture(Path(t));rows=p.observation(raw,x,0)

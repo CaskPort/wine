@@ -59,3 +59,44 @@ drift fails closed; no comparison is made from such a pair. A diagnostic
 result is never an original-baseline-match claim, signed baseline, or green
 official comparison, even if the original producer environment happened to
 match. The official signed-baseline verifier remains unchanged.
+
+## Actual PE32 patched-stack abnormalities, retained as diagnostic red
+
+Run 51990518022/job 160747429836 authenticated exact stock and candidate,
+ran both PE32 lanes and stopped before PE64 at non-skip incomplete report
+or missing skips. Authentic diagnostic artifact 17928782944, size 255784,
+SHA-256 5ea954717e158ea9c093cbb95a5d4e7e02c02fc633a40e6141a1d0cf3a411641,
+contains both PE32 raw/XML and four quiescence proofs and cleanup true.
+Stock: 149685 summarized assertions, 31 failures, 96 skips; candidate:
+148629 summarized assertions, 74 failures, 95 skips. These are incomplete
+summary counters, not complete coverage. Three candidate suite red outcomes:
+
+* dinput:force_feedback: raw signed process status -1073741819 (0xc0000005);
+  no final assertion summary, XML declared zero tests/failures/skips,
+  actual raw and XML contain the same emitted skip. Stock had the normal
+  intentional WoW64 skip summary. The candidate access violation occurred
+  after the emitted skip; root cause not established.
+* win32u:d3dkmt: raw WAIT_TIMEOUT status 258 after 120 s; XML 120.008 s.
+  Candidate reports only three summarized child assertions, versus 1250
+  stock, and one raw/XML emitted failure not in the unfinished main summary.
+* user32:msg: raw exit 34, 37305 bytes, and explicit excess-output marker;
+  XML output overflow 36kB > 32kB, 34 failures versus stock two.
+
+Other observed counts include dinput:dinput eight failures versus stock zero,
+user32:input ten versus nine, win32u:win32u two versus zero. This compares
+the entire candidate patched stack against pristine upstream, **not** the
+isolated #78 patch; these observations do not attribute causality to #78.
+The candidate pre/post environment snapshot was not completed by the
+previous validator, so no completed same-host coverage comparison is claimed.
+
+The unchanged official comparator still marks abnormal reports incomplete.
+For unsigned diagnostic collection only, source-backed winetest
+report_test_done status, WAIT_TIMEOUT and output overflow markers are now
+independently verified against exact raw exit, seconds, bytes, corresponding
+XML event and emitted raw/XML assertion identity multiset. Missing or partial
+counters are admitted as *observed incomplete* only for a proven abnormal
+suite; all unexplained mismatches fail. Such suites are never marked as
+covered. The direct child exit is saved before parsing. This permits PE64
+collection after PE32's abnormal results only when independent environment,
+installed/oracle identity and actual prefix/process cleanup checks continue
+to pass. Overall unsigned diagnostic always remains nonzero.
