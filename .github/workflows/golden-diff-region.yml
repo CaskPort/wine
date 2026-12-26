@@ -1,0 +1,30 @@
+name: golden-diff-region
+on:
+  push:
+    branches: [dot/wine31-golden-region]
+    paths:
+      - 'scripts/golden-diff.py'
+      - 'scripts/tests/test_golden_diff.py'
+      - 'scripts/tests/fixtures/golden-0092-reduced.json'
+      - '.github/workflows/golden-diff-region.yml'
+  pull_request:
+    paths:
+      - 'scripts/golden-diff.py'
+      - 'scripts/tests/test_golden_diff.py'
+      - 'scripts/tests/fixtures/golden-0092-reduced.json'
+      - '.github/workflows/golden-diff-region.yml'
+permissions:
+  contents: read
+concurrency:
+  group: golden-diff-region-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/tests/test_golden_diff.py
