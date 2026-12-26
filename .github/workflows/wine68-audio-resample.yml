@@ -1,0 +1,152 @@
+name: Wine68 guarded PCM variable-rate discriminator (diagnostic only)
+'on':
+  push:
+    branches: [dot/diag-wine68-audio-resample]
+    paths: [.github/workflows/wine68-audio-resample.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine68-audio-resample
+  cancel-in-progress: false
+jobs:
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact independent diagnostic-only source scope
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=1e32350341d72d95cfe0eae9c074a612bc86b9b9
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-audio-resample &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == eecc4c276b61a0f46da51d1b03cb61a77989f6c6 ]]
+          mkdir -m 700 "$RUNNER_TEMP/results"
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/scope"
+          printf 'A\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/{capture.py,metadata.py,native.c,oracle.py,player.c,seal.py,startup_oracle.py,test-seal.py,quiesce.py,test-quiesce.py} | sort | cmp - "$RUNNER_TEMP/scope"
+          for f in $(cut -f2 "$RUNNER_TEMP/scope"); do
+             [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
+          done
+          cd diagnostics/wine68-audio
+          sha256sum --strict -c - <<'FIXTURES'
+          3324419a4db7d93901a2ff98192855e889339d80af5bf717c5e12d022b9da7c3  capture.py
+          813de5dd73b01b86f97cb608a4d064c473e5ac11182e9d05ce6350d86566696b  metadata.py
+          38264c07e817e72731e93e923aae23733a3843405f6ac6c84b1b41b57616935c  native.c
+          32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  oracle.py
+          1b7ad0c5c73b53e0c5dd97e0d950cd1ce7644047609d15438b939153ac84b4a5  player.c
+          761464fe843492e9cc468e55b092d02b840c4998a700b037b996571eac8d792b  seal.py
+          9dfe105befaee319883916fafdd4f12e3341a4cc983f003437e162ec0b7d83df  startup_oracle.py
+          7849568617aee020f70152b48ba2d911f3713febcb6c55302fa7f7733516ae28  test-seal.py
+          0b02f8b56da68e262a4e292efaf69a015a2b1d8916034b8fa1de89d984b3d8ca  quiesce.py
+          6847a3c5fdd27402efb5a24ac98d3e2585dd7ee76d8ea75e13a39c0b074a5c55  test-quiesce.py
+          FIXTURES
+      - name: Compile only diagnostic players and run fixture tests (no Wine build)
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc pkg-config libpulse-dev zstd pulseaudio pulseaudio-utils python3-numpy \
+            xvfb xauth gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 libfreetype6 libxext6 libxfixes3 libxi6 \
+            libxrandr2 libxcursor1 libxrender1 libxinerama1 libgl1 libgnutls30t64 libudev1 libasound2t64 \
+            libwayland-client0 libwayland-cursor0 libpulse0 libxkbcommon0 libxkbregistry0 libfontconfig1 libdbus-1-3 libvulkan1
+          { pulseaudio --version; pactl --version; pkg-config --modversion libpulse; } > "$RUNNER_TEMP/results/pulse-version.log"
+          cd diagnostics/wine68-audio
+          /usr/bin/python3 -B oracle.py | tee "$RUNNER_TEMP/results/oracle-controls.log"
+          /usr/bin/python3 -B metadata.py | tee "$RUNNER_TEMP/results/metadata-controls.log"
+          /usr/bin/python3 -B test-quiesce.py 2>&1 | tee "$RUNNER_TEMP/results/quiesce-controls.log"
+          cc -std=c11 -O2 -Wall -Wextra -Werror native.c -o native $(pkg-config --cflags --libs libpulse)
+          for arch in i686 x86_64; do
+            bits=64; if [[ "$arch" == i686 ]]; then bits=32; fi
+            "$arch-w64-mingw32-gcc" -std=c11 -O2 -Wall -Wextra -Werror player.c -o "player$bits.exe" -lwinmm
+            "$arch-w64-mingw32-objdump" -f "player$bits.exe"
+          done
+      - name: Seal proven immutable push producer and both raw startup witnesses
+        timeout-minutes: 13
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=diagnostics/wine68-audio
+          r="$RUNNER_TEMP/results"; q="$RUNNER_TEMP/audio-seal-meta"; d="$RUNNER_TEMP/audio-seal-download"
+          mkdir -m 700 "$q" "$d" "$RUNNER_TEMP/install68"
+          phase=controls
+          trap 'echo "SDL_SEAL_FAIL phase=$phase" | tee -a "$r/seal-phase.log"' ERR
+          mark() { phase="$1"; printf 'SDL_SEAL phase=%s\n' "$phase" | tee -a "$r/seal-phase.log"; }
+          python3 -B "$base/test-seal.py" | tee "$r/seal-controls.log"
+          mark producer-commit
+          timeout 30s gh api repos/CaskPort/wine/git/commits/1e32350341d72d95cfe0eae9c074a612bc86b9b9 > "$q/commit.json"
+          mark producer-run
+          timeout 30s gh api repos/CaskPort/wine/actions/runs/51630307158 > "$q/run.json"
+          mark producer-jobs
+          timeout 30s gh api repos/CaskPort/wine/actions/runs/51630307158/jobs > "$q/jobs.json"
+          for id in 17789122618 17789777206 17789386751 17789856294; do
+            mark "metadata-$id"
+            timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$id" > "$q/$id.json"
+            mark "download-$id"
+            timeout 240s gh api "repos/CaskPort/wine/actions/artifacts/$id/zip" > "$d/$id.zip"
+          done
+          unset GH_TOKEN GITHUB_TOKEN
+          mark exact-archive-and-raw-startup
+          PYTHONDONTWRITEBYTECODE=1 python3 "$base/seal.py" "$q" "$d" "$RUNNER_TEMP/audio-package" "$r" 2>&1 | tee "$r/seal.log"
+          rm -- "$d/17789856294.zip"
+          mark unpack
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/audio-payload.tar" "$RUNNER_TEMP/audio-package/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/audio-payload.tar" "$RUNNER_TEMP/install68" <<'PY'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],"r:") as t:t.extractall(sys.argv[2],filter="data")
+          PY
+          rm -- "$RUNNER_TEMP/audio-payload.tar"
+          mark installed-binary-hashes
+          cd "$RUNNER_TEMP/install68"
+          printf '%s\n' 'deb7fd4a27069fc212c909ba25c1c3a91889454073af15c6d28642a812f548ec  lib/wine/x86_64-unix/winewayland.so' 'a1572525674dc8cf119cbb10c959ae0886bdd59bc81af410da5781526c90d15a  bin/wine' '40ca9adb58616ab30988735264ce5cfa53ed583778060f12b950432db93d27f1  bin/wineserver' | sha256sum -c - | tee "$r/startup-binary-hashes.txt"
+          test -s lib/wine/x86_64-unix/winepulse.so
+          sha256sum bin/wine bin/wineserver lib/wine/x86_64-unix/winepulse.so > "$r/installed-audio.sha256"
+          mark complete
+      - name: Actual native fixed-variable and PE32-PE64 guarded PCM
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY
+          cd "$RUNNER_TEMP/install68"
+          sha256sum -c "$RUNNER_TEMP/results/installed-audio.sha256"
+          cd "$GITHUB_WORKSPACE/diagnostics/wine68-audio"
+          set +e
+          xvfb-run -a /usr/bin/python3 -B capture.py
+          rc=$?
+          set -e
+          cd "$RUNNER_TEMP/install68"
+          sha256sum -c "$RUNNER_TEMP/results/installed-audio.sha256" | tee "$RUNNER_TEMP/results/installed-after.log"
+          exit "$rc"
+      - name: Bound receipt inventory (no raw PCM or prefixes)
+        id: evidence
+        if: always() && steps.scope.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/results" <<'PY'
+          import stat,sys,re
+          from pathlib import Path
+          p=Path(sys.argv[1]); assert p.is_dir() and not p.is_symlink()
+          names=set("oracle-controls.log metadata-controls.log quiesce-controls.log seal-controls.log seal-phase.log seal.log seal.json startup-binary-hashes.txt installed-audio.sha256 installed-after.log pulse-version.log".split())
+          names.update(f"pe{bits}-{mode}-{method}-audio.log" for bits,mode in ((0,"fixed"),(0,"variable"),(32,"guard"),(64,"guard")) for method in ("auto","trivial"))
+          files=list(p.iterdir())
+          assert files and len(files)<=len(names)
+          for f in files:
+              s=f.lstat()
+              assert f.name in names and stat.S_ISREG(s.st_mode) and 0<s.st_size<=65536
+          PY
+      - name: Upload bounded diagnostics only
+        if: always() && steps.evidence.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-audio-resample-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
+          retention-days: 7
