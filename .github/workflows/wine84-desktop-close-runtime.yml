@@ -18,18 +18,18 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Exact diagnostic parent, add-only scope and immutable archive pins
+      - name: Exact diagnostic parent, narrow fixture correction scope and immutable archive pins
         run: |
           set -euo pipefail
-          parent=796379ad76386c655020f6c5f7d2a68866a84c81
+          parent=be98a41d267b84096c4536c5e86df9aed17c9d35
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine84-desktop-close-runtime &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 7d27febcfbdddf649f07b23f58a6aec8e51148b2 &&
+             "$(git rev-parse "$parent^{tree}")" == 716a7532af6b13fd186127e36e260d728b882dca &&
              "$(git rev-parse HEAD:patches)" == f2bbc8d82bea734db74cfd564c3e0954df97ba10 ]]
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/desktop-scope"
-          printf 'A\t%s\n' .github/workflows/wine84-desktop-close-runtime.yml docs/verification/wine84-desktop-close-runtime.md diagnostics/wine29-prefix-crash/{desktop_archive.py,desktop_child.c,desktop_oracle.py,desktop_pins.json,desktop_run.py,desktop_trace.py,test_desktop_runtime.py} | sort | cmp - "$RUNNER_TEMP/desktop-scope"
+          printf 'M\t%s\n' .github/workflows/wine84-desktop-close-runtime.yml docs/verification/wine84-desktop-close-runtime.md diagnostics/wine29-prefix-crash/{desktop_archive.py,desktop_child.c,desktop_oracle.py,desktop_pins.json,desktop_run.py,test_desktop_runtime.py} | sort | cmp - "$RUNNER_TEMP/desktop-scope"
           mkdir -m700 "$RUNNER_TEMP/desktop-evidence" "$RUNNER_TEMP/desktop-downloads" "$RUNNER_TEMP/desktop-work" "$RUNNER_TEMP/desktop-home" "$RUNNER_TEMP/desktop-probes"
           d=diagnostics/wine29-prefix-crash
           python3 -B - "$d" <<'PY'
@@ -46,13 +46,24 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B - "$RUNNER_TEMP/desktop-downloads" "$RUNNER_TEMP/desktop-evidence" <<'PY'
-          import sys
+          import sys,json
           from pathlib import Path
           sys.path.insert(0,'diagnostics/wine29-prefix-crash')
-          import desktop_archive as a
+          import desktop_archive as a,mode_archive as m
           p=Path('diagnostics/wine29-prefix-crash/desktop_pins.json')
-          a.download(a.read_pins(p),*map(Path,sys.argv[1:]))
+          w,e=map(Path,sys.argv[1:])
+          a.download(a.read_pins(p),w,e)
+          m.gh('actions/runs/52009909041',e/'prior-desktop-run.json')
+          run=json.loads((e/'prior-desktop-run.json').read_text())
+          assert run['id']==52009909041 and run['head_sha']=='be98a41d267b84096c4536c5e86df9aed17c9d35' and run['head_branch']=='dot/diag-wine84-desktop-close-runtime' and run['run_attempt']==1 and run['event']=='push' and run['status']=='completed' and run['conclusion']=='failure' and run['repository']['id']==m.REPO_ID and run['head_repository']['id']==m.REPO_ID
+          m.gh('actions/artifacts/17935394845',e/'prior-desktop-artifact.json')
+          meta=json.loads((e/'prior-desktop-artifact.json').read_text())
+          assert meta['id']==17935394845 and meta['name']=='wine84-desktop-close-evidence-52009909041' and meta['size_in_bytes']==14134 and meta['digest']=='sha256:58ee65e9ce6a9b9f79829937610a0843ef01df185b5918579f7bb0ee376ad2a2' and meta['expired'] is False
+          r=meta['workflow_run'];assert r['id']==run['id'] and r['head_sha']==run['head_sha'] and r['head_branch']==run['head_branch'] and r['repository_id']==m.REPO_ID and r['head_repository_id']==m.REPO_ID
+          m.gh('actions/artifacts/17935394845/zip',w/'prior-desktop.zip',90)
+          m.sealed(w/'prior-desktop.zip',14134,'58ee65e9ce6a9b9f79829937610a0843ef01df185b5918579f7bb0ee376ad2a2')
           PY
+          python3 -B diagnostics/wine29-prefix-crash/test_desktop_runtime.py --failed-fixture "$RUNNER_TEMP/desktop-downloads/prior-desktop.zip" 2>&1 | tee "$RUNNER_TEMP/desktop-evidence/prior-desktop-regression.log"
       - name: Compile actual PE64 child only, install runtime dependencies
         timeout-minutes: 10
         run: |
@@ -83,7 +94,7 @@ jobs:
           from pathlib import Path
           p=Path(sys.argv[1]);dest=Path(sys.argv[2]);assert p.is_dir() and not p.is_symlink() and not dest.exists() and not dest.is_symlink()
           roles=('baseline','candidate')
-          roots={'oracle-tests.log','pe.txt','probe-hash.txt','run.log','summary.json','candidate-merge.json','candidate-tree.json'}
+          roots={'oracle-tests.log','pe.txt','probe-hash.txt','run.log','summary.json','candidate-merge.json','candidate-tree.json','prior-desktop-run.json','prior-desktop-artifact.json','prior-desktop-regression.log'}
           roots|={f'{r}-{n}.json' for r in roles for n in ('run','package','boot','boot-proof')}
           cases={'result.json','version.log','boot.log','frozen-server.log','frozen-server-stream.json','server.log','server-stream.json'}
           cases|={f'{mode}.{ext}' for mode in ('default','explicit0','explicit2500') for ext in ('txt','log')}

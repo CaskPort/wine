@@ -31,7 +31,7 @@
     "series_sha": "92deba7fd6657a096df6594c521347c6613c68c48094e22d9b1704c0a75d3ae6",
     "outer_size": 521554915,
     "outer_sha": "f810392cfd0f5418eac6ab566fc971187c6c78f8981eeb77e485f51f1ae14caf",
-    "inner_size": null,
+    "inner_size": 521554082,
     "inner_sha": "23b644930958b1f93d4c256c1d22bfef3de7ba74cc92ca5a4c1afaab1c3246ec",
     "applied_winstation_sha": "a23305590b4bd1ade4ead648e7446e852ec78f65a580ba2582e62f287c036e80",
     "boot": {

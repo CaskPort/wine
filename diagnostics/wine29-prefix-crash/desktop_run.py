@@ -126,7 +126,7 @@ def run_role(role,pin,archive,case,out,probe):
                     s=snap();ca=alive(s,child);oa=alive(s,manager);evidence_sample(s,ca,oa)
                     if not ca:
                         c['child_exit_elapsed']=elapsed()
-                        desktop_oracle.receipt(read_file(report,4096),mode,name,True)
+                        c['late_enumerated_count']=desktop_oracle.receipt(read_file(report,4096),mode,name,True)['late_enumerated_count']
                         c['child_exit_proven']=True
                         if not oa and c['owner_exit_elapsed'] is None:c['owner_exit_elapsed']=elapsed()
                         break

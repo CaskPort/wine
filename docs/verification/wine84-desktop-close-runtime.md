@@ -103,3 +103,53 @@ instrumented fixture raw log provided real first-thread request/reply
 and self-exit/death parser controls without downloading large archive.
 Strict host GCC syntax against real candidate Wine headers also passed.
 Real PE64 compile and actual Wine runtime gated to hosted workflow.
+
+
+## First actual replay: explicit desktop enumeration fixture correction
+
+Run 52009909041/job 160809606612 failed after exact package admission,
+actual PE64 compile, corrected boot directory fixture and independent
+cleanup in both roles. Authenticated evidence artifact 17935394845
+(14,134 bytes, SHA256
+58ee65e9ce6a9b9f79829937610a0843ef01df185b5918579f7bb0ee376ad2a2)
+has identical first explicit2500 child report in both roles:
+CHILD_FAIL unexpected named desktop window owner 5.
+No READY, setter or lifetime samples; zero/default not attempted.
+Neither runtime product path is proven; original red retained.
+Candidate complete authenticated inner archive byte count was 521,554,082
+and exact inner digest matched. That count is now independently
+pre-pinned, no hosted derivation needed on subsequent runs.
+
+The prior test conflated EnumDesktopWindows API failure and callback
+rejection with one message. Last-error 5 means access denied if from
+the API, but the old callback could return FALSE while stale last-error
+remained. The raw failure does not distinguish them. In identical
+old/candidate applied dlls/user32/win.c
+bcf88ee21bd2b61e80dfa3358f738c14f17a5714 and server/window.c
+7843f27cda778f048098d3ee180037ad8f7447ea, the public non-null
+EnumDesktopWindows call builds a list through get_window_list;
+the server explicitly calls get_desktop_obj(..., DESKTOP_READOBJECTS).
+GetThreadDesktop simply returns an already-associated handle in
+get_thread_desktop, not a newly requested enumeration access right.
+The test now explicitly opens the already verified named desktop
+using public OpenDesktopW(..., DESKTOP_READOBJECTS), verifies its
+name and separate handle, uses it for both enumerations and closes
+it before the normal child exit. This requests the correct right,
+does not bypass permissions or change a product access check.
+
+The callback records count, invalid owner IDs, and bounded first
+foreign PID/window/visibility independently; API failure reports
+exact last-error and callback count. Success still rejects all
+foreign or invalid owners (including hidden windows), requires the
+actual child window counted exactly once and verifies accounting.
+The normal READY/DONE report now includes both positive bounded
+enumeration counts and the external oracle requires both. No
+loosening of source trace, owner identity, actual child and manager
+exit or timing requirements. If a real foreign owner appears,
+the new evidence distinguishes that from access failure.
+Actual extracted callback harness tests correct read handle, denied
+handle, visible and hidden foreign windows, missing child and invalid
+owner. Existing synthetic oracles plus authentic old failed receipt
+retained red; hosted rerun verifies same prior run/artifact and
+executes the prior fixture regression before the corrected runtime.
+No large package re-download locally or duplicate Wine build.

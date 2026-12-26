@@ -8,12 +8,15 @@ def receipt(raw,mode,name,done=False):
     lines=raw.replace(b'\r\n',b'\n').decode('ascii').splitlines()
     req(len(lines)==(2 if done else 1),'report line count')
     x=lines[0].split()
-    req(len(x)==8 and x[:3]==['DESKTOP_READY',mode,name] and all(v.isdecimal() for v in x[3:]),'ready shape')
-    child,owner,d,w,delay=map(int,x[3:])
+    req(len(x)==9 and x[:3]==['DESKTOP_READY',mode,name] and all(v.isdecimal() for v in x[3:]),'ready shape')
+    child,owner,d,w,delay,count=map(int,x[3:])
     req(child>0 and owner>0 and child!=owner and d>0 and w>0 and d!=w,'window or process identity')
     req(delay==(2500 if mode=='explicit2500' else 0),'delay mismatch')
-    if done:req(lines[1]==f'DESKTOP_DONE {child}','normal child receipt missing')
-    return dict(child_win=child,owner_win=owner,desktop_window=d,child_window=w,delay=delay)
+    req(0<count<=512,'pre-enumeration child witness count')
+    if done:
+        z=lines[1].split()
+        req(len(z)==3 and z[:2]==['DESKTOP_DONE',str(child)] and z[2].isdecimal() and 0<int(z[2])<=512,'normal child/late-enumeration receipt missing')
+    return dict(child_win=child,owner_win=owner,desktop_window=d,child_window=w,delay=delay,enumerated_count=count,late_enumerated_count=int(z[2]) if done else None)
 
 def mapping(events,win):
     rows=[x for x in events if x[0]=='map' and x[1]==win]
@@ -49,6 +52,7 @@ def verdict(mode,role,r,events):
     req(mode in MODES and role in ('baseline','candidate'),'invalid case')
     req(r['owner_alive_when_child_ready'] and r['child_alive_when_ready'] and r['same_owner_before_child_exit'] and
         r['same_server'] and r['child_exit_proven'] and not r['external_close_or_kill'],'missing process lifetime proof')
+    req(0<r.get('enumerated_count',0)<=512 and 0<r.get('late_enumerated_count',0)<=512,'both exact window enumeration receipts required')
     owner_exited=r['owner_exit_elapsed'] is not None
     evidence(events,r,mode,owner_exited)
     if not owner_exited:

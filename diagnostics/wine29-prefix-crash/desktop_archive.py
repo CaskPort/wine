@@ -17,7 +17,7 @@ def validate_candidate(p):
     req(all(a.positive(p[k],2**63-1) for k in ('artifact','run','pr')),'id field')
     req(all(a.hexn(p[k],40) for k in ('head','merge','patch_tree')) and all(a.hexn(p[k],64) for k in ('outer_sha','inner_sha','series_sha','applied_winstation_sha')),'seal syntax')
     req(a.positive(p['outer_size'],600*1024**2),'outer size')
-    req(p['inner_size'] is None or (a.positive(p['inner_size'],600*1024**2) and p['inner_size']<p['outer_size']),'inner size')
+    req(p['inner_size']==521554082 and p['inner_size']<p['outer_size'],'exact actual inner size')
     req(isinstance(p['branch'],str) and p['branch'].startswith('dot/') and all(c.isalnum() or c in '/-' for c in p['branch']),'branch')
     b=p['boot'];req(isinstance(b,dict) and set(b)=={'artifact','size','sha'} and a.positive(b['artifact'],2**63-1) and b['artifact']!=p['artifact'] and a.positive(b['size'],8*1024**2) and a.hexn(b['sha'],64),'boot pin')
     req((p['artifact'],p['branch'],p['merge'],p['patch_tree'],p['series_sha'],p['outer_size'],p['outer_sha'],p['inner_sha'],
@@ -39,20 +39,9 @@ def read_pins(path):
     return d
 
 def extract(path,pin,target,work):
-    # If independent metadata lacks the candidate member byte count, exact
-    # outer seal binds ZIP member count; derive only on hosted runner before
-    # the existing strict extract/manifest/inner digest checks.
-    prior=pin['inner_size']
-    if prior is None:
-        validate_candidate(pin)
-        a.sealed(path,pin['outer_size'],pin['outer_sha'])
-        with zipfile.ZipFile(path) as z:
-            req(a.zip_members(z,601*1024**2)=={'BUILD-INFO.txt','SHA256SUMS','wine-wow64.tar.zst'},'candidate ZIP members')
-            n=z.getinfo('wine-wow64.tar.zst').file_size
-            req(a.positive(n,600*1024**2) and n<pin['outer_size'],'candidate member size')
-        pin={**pin,'inner_size':n}
-    r=a.extract(path,pin,target,work);r['inner_size_pre_pinned']=prior is not None
-    return r
+    # Both complete inner counts now independently pinned by earlier
+    # authenticated package replay; existing strict extraction unchanged.
+    return a.extract(path,pin,target,work)
 
 def download(pins,work,evidence):
     p=pins['candidate'];validate_candidate(p)
