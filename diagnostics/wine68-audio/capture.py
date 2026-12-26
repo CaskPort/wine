@@ -96,7 +96,7 @@ def capture(bits, mode, method, root, work, trace, rewind=None, terminal=False):
     net=work/"pulse.sock"
     server=recorder=app=None
     route_id=None
-    interposer=(base/"terminal_trace.so").resolve()
+    interposer=(base/"libterminal_trace.so").resolve()
     env=dict(os.environ,HOME=str(work),XDG_RUNTIME_DIR=str(work),XDG_CONFIG_HOME=str(work/"cfg"),
              PULSE_SERVER="unix:"+str(net),WINEPREFIX=str(work/"prefix"),
              WINEDLLOVERRIDES="mscoree,mshtml=",WINEDEBUG="-all",

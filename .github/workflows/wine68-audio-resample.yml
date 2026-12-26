@@ -23,21 +23,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          parent=244274345d7cdb31ce572a147d4c63c8791baff5
+          parent=0cf615ebb5c5e10bbf4741ea05c74fc9f8b1b488
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-audio-resample &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 6616a15e2a9a221fe46426fc4125427eb5f7a9a2 ]]
+             "$(git rev-parse "$parent^{tree}")" == 5a17cb891e62ac6835137153241a8a27e15ba9dd ]]
           mkdir -m 700 "$RUNNER_TEMP/results"
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/scope"
-          printf 'M\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/{capture.py,terminal_trace.c,terminal_trace.py,test-terminal.py} | sort | cmp - "$RUNNER_TEMP/scope"
+          printf 'M\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/capture.py | sort | cmp - "$RUNNER_TEMP/scope"
           for f in $(cut -f2 "$RUNNER_TEMP/scope"); do
              [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
           done
           cd diagnostics/wine68-audio
           sha256sum --strict -c - <<'FIXTURES'
-          db41cbf8857ea3af8116e504ea3d75bc78c0b66c128cf8f2d3890d72adb926d4  capture.py
+          6d81892f5c3bbfb3b40cb601fb91458440087fa71319e561b83111ddc1a971aa  capture.py
           949e037847c4632638ee7246509944fa3c411bc6646c71599de1aa2858e146ae  metadata.py
           e5ee97a07ce320cdc3b0eb8671377e6289b2afef7417f2f22565221c9b0225d6  native.c
           32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  oracle.py
@@ -72,8 +72,9 @@ jobs:
           /usr/bin/python3 -B test-quiesce.py 2>&1 | tee "$RUNNER_TEMP/results/quiesce-controls.log"
           /usr/bin/python3 -B test-rewind.py 2>&1 | tee "$RUNNER_TEMP/results/rewind-controls.log"
           /usr/bin/python3 -B test-wine-rewind.py 2>&1 | tee "$RUNNER_TEMP/results/wine-rewind-controls.log"
+          cc -std=c11 -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -Wall -Wextra -Werror -fPIC -shared terminal_trace.c -Wl,-z,defs -o libterminal_trace.so $(pkg-config --cflags --libs libpulse) -ldl
+          /usr/bin/python3 -B -c 'from terminal_trace import terminal_summary; import terminal_trace; assert terminal_trace.__file__.endswith("terminal_trace.py")'
           /usr/bin/python3 -B test-terminal.py 2>&1 | tee "$RUNNER_TEMP/results/terminal-controls.log"
-          cc -std=c11 -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -Wall -Wextra -Werror -fPIC -shared terminal_trace.c -Wl,-z,defs -o terminal_trace.so $(pkg-config --cflags --libs libpulse) -ldl
           cc -std=c11 -O2 -Wall -Wextra -Werror native.c -o native $(pkg-config --cflags --libs libpulse)
           for arch in i686 x86_64; do
             bits=64; if [[ "$arch" == i686 ]]; then bits=32; fi

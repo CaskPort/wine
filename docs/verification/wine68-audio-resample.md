@@ -492,3 +492,5 @@ the error-handling path, not actual sound playback. The independent
 parser accepts an exact health marker and rejects missing, empty,
 symlinked and truncated witnesses. Actual hosted five-lane result
 remains pending on retry.
+
+Terminal trace v3 (actual run 51971416384): compile and playback succeeded through recording, but all five lanes then raised ImportError. A shared library named terminal_trace.so shadows terminal_trace.py under Python module discovery. A real compiled dummy DSO reproduces the import failure; rename only the diagnostic DSO to libterminal_trace.so and run the parser import and controls after compiling it. The actual PCM oracle remains unchanged, and these prior five lanes are unverified.
