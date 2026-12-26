@@ -1,0 +1,285 @@
+--- a/dlls/winex11.drv/mouse.c
++++ b/dlls/winex11.drv/mouse.c
+@@ -543,6 +543,7 @@
+             data->x11_raw_generation = reply->generation;
+             data->x11_raw_epoch = reply->epoch;
+             data->x11_raw_armed = reply->armed;
++            data->x11_raw_sample = 0;
+             accepted = TRUE;
+         }
+     }
+@@ -607,16 +608,35 @@
+         TRACE( "X11_RAW_OWNER_FENCE_ARMED serial %u\n", data->x11_raw_fence );
+ }
+ 
+-static void x11_raw_owner_test( struct x11drv_thread_data *data, XGenericEventCookie *cookie, const INPUT *input )
++static void x11_raw_owner_deliver( struct x11drv_thread_data *data, XGenericEventCookie *cookie, const INPUT *input )
+ {
+     XIRawEvent *event = cookie->data;
++    BOOL accepted = FALSE;
+ 
+     if (!data->x11_raw_registered || !data->x11_raw_armed || cookie->send_event ||
+         event->deviceid != data->x11_raw_master || !(input->mi.dx || input->mi.dy)) return;
+-    TRACE( "X11_RAW_OWNER_ADMISSION serial %lu %s\n", cookie->serial,
+-           x11_raw_owner_request( data, NtUserGetDesktopWindow(), X11_RAW_OWNER_TEST, cookie->serial,
+-                                  LastKnownRequestProcessed( data->display ), input->mi.dx, input->mi.dy )
+-                                  ? "accepted" : "fallback" );
++    if (data->x11_raw_sample == ~(unsigned __int64)0)
++    {
++        x11_raw_owner_revoke( data );
++        return;
++    }
++
++    SERVER_START_REQ( x11_raw_motion_owner_deliver )
++    {
++        req->hwnd = wine_server_user_handle( NtUserGetDesktopWindow() );
++        req->generation = data->x11_raw_generation;
++        req->epoch = data->x11_raw_epoch;
++        req->sample = ++data->x11_raw_sample;
++        req->master = data->x11_raw_master;
++        req->serial = cookie->serial;
++        req->processed = LastKnownRequestProcessed( data->display );
++        req->dx = input->mi.dx;
++        req->dy = input->mi.dy;
++        req->time = input->mi.time;
++        if (!wine_server_call( req )) accepted = reply->accepted;
++    }
++    SERVER_END_REQ;
++    TRACE( "X11_RAW_OWNER_DELIVER serial %lu %s\n", cookie->serial, accepted ? "accepted" : "fallback" );
+ }
+ 
+ /***********************************************************************
+@@ -2183,12 +2203,12 @@
+         if (!(input.mi.dwFlags & MOUSEEVENTF_MOVE)) return FALSE;
+ 
+         /* A focused X11 client can also supply raw relative frames.
+-         * Until desktop/client raw ownership is negotiated, do not replay
+-         * the desktop's overlapping relative sample as cursor movement or
+-         * a second WM_INPUT. Keep the existing absolute route unchanged. */
++         * The dedicated server request admits only the fenced owner with no
++         * active peers. Never replay this sample as legacy cursor movement.
++         * Keep the existing absolute route unchanged. */
+         if (!(input.mi.dwFlags & MOUSEEVENTF_ABSOLUTE))
+         {
+-            x11_raw_owner_test( thread_data, xev, &input );
++            x11_raw_owner_deliver( thread_data, xev, &input );
+             return TRUE;
+         }
+ 
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -462,7 +462,7 @@
+     int      xinput2_rawinput;     /* XInput2 rawinput-only thread */
+     int      xinput2_major, xinput2_minor;
+     unsigned __int64 x11_raw_peer_lease;
+-    unsigned __int64 x11_raw_generation, x11_raw_epoch, x11_raw_nonce[2];
++    unsigned __int64 x11_raw_generation, x11_raw_epoch, x11_raw_nonce[2], x11_raw_sample;
+     Window   x11_raw_root, x11_raw_proof;
+     int      x11_raw_master;
+     unsigned int x11_raw_fence;
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -4659,7 +4659,7 @@
+     unsigned int   armed;
+ @END
+ 
+-/* Diagnostic-only generation-scoped query, arm, test and revoke. */
++/* Generation-scoped query, arm, diagnostic test and revoke. */
+ @REQ(x11_raw_motion_owner)
+     user_handle_t  hwnd;               /* exact full desktop HWND */
+     unsigned __int64 generation;      /* server binds to published proof */
+@@ -4681,3 +4681,20 @@
+ #define X11_RAW_OWNER_ARM      2
+ #define X11_RAW_OWNER_TEST     3
+ #define X11_RAW_OWNER_REVOKE   4
++
++/* Deliver a relative native X11 owner sample, without cursor/legacy replay. */
++@REQ(x11_raw_motion_owner_deliver)
++    user_handle_t  hwnd;
++    unsigned __int64 generation;
++    unsigned __int64 epoch;
++    unsigned __int64 sample;          /* monotonically increasing per publication */
++    unsigned int   master;
++    unsigned int   serial;
++    unsigned int   processed;
++    int            dx;
++    int            dy;
++    unsigned int   time;
++@REPLY
++    unsigned int   accepted;
++    unsigned int   selected;         /* eligible registered sink targets, not observed receipt */
++@END
+--- a/server/queue.c
++++ b/server/queue.c
+@@ -2129,6 +2129,7 @@
+ struct rawinput_message
+ {
+     struct thread           *foreground;
++    bool                     background_only;
+     struct hw_msg_source     source;
+     unsigned int             time;
+     unsigned int             message;
+@@ -2176,7 +2177,7 @@
+     if (!device) return;
+ 
+     if (raw_msg->message == WM_INPUT_DEVICE_CHANGE && !(device->flags & RIDEV_DEVNOTIFY)) return;
+-    if (process != raw_msg->foreground->process)
++    if (raw_msg->background_only || process != raw_msg->foreground->process)
+     {
+         if (raw_msg->message == WM_INPUT && !(device->flags & RIDEV_INPUTSINK)) return;
+         wparam = RIM_INPUTSINK;
+@@ -3359,7 +3360,7 @@
+ 
+ /* Root raw subscriptions are global: the existing peer route may use hwnd=0,
+  * which sends to the visible input desktop rather than its thread desktop.
+- * Keep all peer/core delivery unchanged. Only diagnostic owner admission is gated.
++ * Keep all peer/core delivery unchanged. Owner admission is gated.
+  * All fields are used by the single request dispatcher; leases are embedded in
+  * the server thread, so entering the fallback route cannot fail on allocation. */
+ static unsigned int x11_raw_peer_count;
+@@ -3440,7 +3441,7 @@
+         reply->accepted = x11_raw_release_peer( current, req->lease );
+ }
+ 
+-/* Diagnostic admission only: no cursor/input/hook state is touched. The driver
++/* Owner admission: no cursor/input/hook state is touched by the gate. The driver
+  * checks the native roundtrip and passes the expanded connection serial.
+  * Refuse a serial span too wide to distinguish stale wraparound cookies. */
+ static bool x11_raw_serial_valid( unsigned int fence, unsigned int serial, unsigned int processed )
+@@ -3481,6 +3482,7 @@
+     }
+     owner->hwnd = req->hwnd;
+     owner->generation = ++x11_raw_generation;
++    owner->last_sample = 0;
+     owner->root = req->root;
+     owner->proof = req->proof;
+     owner->master = req->master;
+@@ -3563,6 +3565,76 @@
+     release_object( desktop );
+ }
+ 
++/* A desktop owner should not manufacture a foreground WM_INPUT.  During
++ * Wine focus transitions retain the existing client/core route. */
++static bool x11_raw_external_foreground( struct desktop *desktop, struct thread *thread )
++{
++    struct thread_input *input = desktop->foreground_input;
++    user_handle_t owner = desktop->x11_raw_owner.hwnd;
++
++    if (desktop->foreground_pid && desktop->foreground_pid != thread->process->id) return false;
++    return !input || ((!input->shared->focus || input->shared->focus == owner) &&
++                      (!input->shared->active || input->shared->active == owner));
++}
++
++static bool x11_raw_owner_deliver( struct desktop *desktop, struct thread *thread,
++                                   const struct x11_raw_motion_owner_deliver_request *req )
++{
++    struct x11_raw_owner *owner = &desktop->x11_raw_owner;
++
++    if (!is_x11_raw_owner_window( desktop, req->hwnd, thread ) ||
++        !owner->registered || owner->hwnd != req->hwnd || owner->generation != req->generation ||
++        owner->master != req->master || !x11_raw_owner_ready( desktop ) || !owner->armed ||
++        owner->epoch != x11_raw_epoch || req->epoch != x11_raw_epoch ||
++        !req->sample || req->sample <= owner->last_sample || !(req->dx || req->dy) ||
++        !x11_raw_serial_valid( owner->fence, req->serial, req->processed ) ||
++        !x11_raw_external_foreground( desktop, thread )) return false;
++    owner->last_sample = req->sample;
++    return true;
++}
++
++/* Unlike the general hardware path, this route has no cursor or key update,
++ * legacy movement, low-level hooks or foreground recipient. Preserve the
++ * existing raw mouse ABI and only fan out to explicit same-desktop sinks. */
++static unsigned int x11_raw_dispatch_motion( struct desktop *desktop, int dx, int dy, unsigned int time )
++{
++    struct rawinput_message raw_msg = {0};
++    struct process *process;
++    unsigned int selected = 0;
++
++    raw_msg.background_only = true;
++    raw_msg.source = (struct hw_msg_source){ IMDT_MOUSE, IMO_HARDWARE };
++    raw_msg.time = time ? time : get_tick_count();
++    raw_msg.message = WM_INPUT;
++    raw_msg.flags = MOUSEEVENTF_MOVE;
++    if (!rawmouse_init( &raw_msg.rawinput, &raw_msg.data.mouse, dx, dy, MOUSEEVENTF_MOVE, 0, 0 ))
++        return 0;
++
++    LIST_FOR_EACH_ENTRY( process, &rawinput_processes, struct process, rawinput_entry )
++    {
++        const struct rawinput_device *device = process->rawinput_mouse;
++
++        if (!device || !(device->flags & RIDEV_INPUTSINK) ||
++            !is_x11_raw_sink_window( desktop, device->target, process )) continue;
++        queue_rawinput_message( desktop, process, &raw_msg );
++        ++selected;
++    }
++    return selected;
++}
++
++DECL_HANDLER(x11_raw_motion_owner_deliver)
++{
++    struct desktop *desktop = get_thread_desktop( current, 0 );
++
++    if (!desktop) return;
++    if (x11_raw_owner_deliver( desktop, current, req ))
++    {
++        reply->accepted = 1;
++        reply->selected = x11_raw_dispatch_motion( desktop, req->dx, req->dy, req->time );
++    }
++    release_object( desktop );
++}
++
+ /* send a hardware message to a thread queue */
+ DECL_HANDLER(send_hardware_message)
+ {
+--- a/server/user.h
++++ b/server/user.h
+@@ -61,11 +61,11 @@
+     struct timeout_user *timeout;          /* timeout for repeat */
+ };
+ 
+-/* Diagnostic-only X11 raw mouse ownership. No raw dispatch from these fields. */
++/* X11 raw relative owner identity and replay fence. */
+ struct x11_raw_owner
+ {
+     user_handle_t hwnd;
+-    unsigned __int64 generation, epoch, nonce_hi, nonce_lo;
++    unsigned __int64 generation, epoch, nonce_hi, nonce_lo, last_sample;
+     unsigned int root, proof, master, fence;
+     bool registered, armed;
+ };
+@@ -96,7 +96,7 @@
+     unsigned int         clip_flags;       /* last cursor clip flags */
+     user_handle_t        cursor_win;       /* window that contains the cursor */
+     desktop_shm_t       *shared;           /* desktop session shared memory */
+-    struct x11_raw_owner x11_raw_owner;    /* X11 owner proof (not a raw delivery route) */
++    struct x11_raw_owner x11_raw_owner;    /* X11 owner proof and native motion admission */
+ };
+ 
+ /* user handles functions */
+@@ -195,6 +195,7 @@
+ extern int is_window_transparent( struct window *win );
+ extern int make_window_active( user_handle_t window );
+ extern struct thread *get_window_thread( user_handle_t handle );
++extern bool is_x11_raw_sink_window( struct desktop *desktop, user_handle_t hwnd, struct process *process );
+ extern user_handle_t shallow_window_from_point( struct desktop *desktop, int x, int y );
+ extern struct thread *window_thread_from_point( user_handle_t scope, int x, int y );
+ extern user_handle_t find_window_to_repaint( user_handle_t parent, struct thread *thread );
+--- a/server/window.c
++++ b/server/window.c
+@@ -723,6 +723,16 @@
+            desktop->top_window->thread == thread;
+ }
+ 
++/* An owner-originated background raw sample must target an exact live
++ * window owned by the registering process on the same input desktop. */
++bool is_x11_raw_sink_window( struct desktop *desktop, user_handle_t hwnd, struct process *process )
++{
++    struct window *win = get_user_object( hwnd, NTUSER_OBJ_WINDOW );
++
++    return win && hwnd && win->handle == hwnd && win->desktop == desktop &&
++           win->thread && win->thread->process == process && win->thread->queue;
++}
++
+ /* get the top window size of a given desktop */
+ void get_virtual_screen_rect( struct desktop *desktop, struct rectangle *rect, int is_raw )
+ {
