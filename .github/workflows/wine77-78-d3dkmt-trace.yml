@@ -1,0 +1,69 @@
+name: Wine #77 versus #78 D3DKMT teardown trace (archive only)
+'on':
+  push:
+    branches: [dot/diag-wine77-78-focus]
+    paths: [.github/workflows/wine77-78-d3dkmt-trace.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine77-78-d3dkmt-trace
+  cancel-in-progress: false
+jobs:
+  focus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 140
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact failed focus parent and isolated D3DKMT trace scope
+        run: |
+          set -euo pipefail
+          parent=600e9a534b674b23677b68d5a18618eeddb0e4f2
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_REF" == refs/heads/dot/diag-wine77-78-focus && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == 0a18616f89e0ddb113824516326567ee79b72687 ]]
+          git diff --name-status --no-renames "$parent" HEAD | LC_ALL=C sort |
+            cmp - <(printf 'A\t%s\n' .github/workflows/wine77-78-d3dkmt-trace.yml \
+              docs/verification/wine77-78-d3dkmt-trace.md \
+              scripts/ci/wine30-b2/{d3dkmt_focus.py,test-d3dkmt-focus.py} | LC_ALL=C sort)
+          cd scripts/ci/wine30-b2
+          printf '%s\n' 'ad43dc092694e31f5e1a8671f0e3f507190e409d2195b3e3e8c7c023d7d7b82f  runtime.py' '85933bf8c9093860b814eabbbcd303b26d09c2ea069c14eda31a213b8fc163aa  bundle.py' '93cfcc5a0a549727f2ecb98edf9a6375892c8a8b3372d3dbbcdf24ae42cc1428  partial.py' 'ea0f50ed668840e26ed4266ec67b6d60e97e7f1503aed318de9a2eae4ab76b27  test-partial.py' '890327f77cfe20bc80c75dbfc098e09c3198b3955ff689a4f786d8fed5b06835  seal-product78.py' '534973a8acb786057686cfc57b494678bbac80388b6a756be70e5ce18f559e42  product78-pins.json' | sha256sum -c -
+          printf '%s\n' '9f28dc22fdb524348ecf43edc6f98cde62a5a3f22936bcdf130dc8cf5cd67a19  product77-pins.json' '8bc46eaec9f16dea1e27c8f5a04f413896fe7df043dfb7cd15d35f71fb65b2a1  seal-product77.py' | sha256sum -c -
+          python3 -B test-runtime.py
+          python3 -B test-partial.py
+          python3 -B test-focus.py
+          python3 -B test-d3dkmt-focus.py
+      - name: Install original matching B2 Xorg and Pulse dependencies
+        timeout-minutes: 40
+        run: bash scripts/ci/wine30-b2/deps.sh
+      - name: Seal exact stock shared oracle and normal #77 and #78 build archives
+        timeout-minutes: 36
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/ci/wine30-b2/d3dkmt_focus.py seal "$RUNNER_TEMP/focus-input"
+      - name: One D3DKMT suite with source assertion and API trace, same host and original PE32/64 oracle
+        timeout-minutes: 50
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          python3 -B scripts/ci/wine30-b2/d3dkmt_focus.py run "$RUNNER_TEMP/focus-input" "$RUNNER_TEMP/focus-evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine77-78-d3dkmt-trace-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/focus-evidence
+            ${{ runner.temp }}/focus-input/seal.json
+            ${{ runner.temp }}/focus-input/focus-seal.json
+            ${{ runner.temp }}/focus-input/oracle-evidence.json
+            ${{ runner.temp }}/focus-input/candidate/producer-*.log
+            ${{ runner.temp }}/focus-input/base77/producer-*.log
+          retention-days: 7
+          if-no-files-found: warn
