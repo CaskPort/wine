@@ -386,3 +386,62 @@ explicitly skipped (not successful); if native reference fails,
 all PE rows are skipped. Actual close/tail/reset/rate red from
 51976545055 remains independent and unresolved. No global drain,
 resampler switch, fixed product sleep, heavy trace, or rebuild.
+
+## Separate terminal-header discriminator (archive-only, not a repair)
+
+This is orthogonal to the forced host suspension/Pause-prewarm replay.
+Use the same exact sealed admission candidate and previous build/runtime
+evidence; no Wine build, product changes, PA suspension, Pause/Restart
+or verbose tracing. The existing original chirp
+(144000 frames, stereo 48k S16LE, SHA-256
+`8e7bdb4a6187e443f5967b8d3101081ee555d9c23b79c14bf2285b06de63ed6a`)
+is retained. A separate 9600-frame file is literal stereo zero.
+Both trailing controls submit the same total 153600 frames in the
+same order and the same input SHA; the single audible header submits
+144000. No leading prime or both-sided same-header guard repeat.
+
+| Client | Header or payload arrangement |
+|---|---|
+| Native variable direct drain | original audible-only |
+| Native variable direct drain | identical audible + trailing zero bytes |
+| PE32 and PE64 | one audible header (terminal close baseline) |
+| PE32 and PE64 | one header containing audible + trailing silence |
+| PE32 and PE64 | physically distinct audible header then zero guard header |
+
+Native direct-drain controls must pass on each matching total payload
+before that group of PE rows can be interpreted. All use exact native
+trivial/48k/no-rewind sink and independent monitor route, strict original
+PCM oracle unchanged plus literal audible byte equality and zero outside
+the aligned original audible interval. Report count, exact mismatch
+location and route; never treat the guard silence as observed audible
+frames or infer exact rendered zero duration from quiet capture.
+
+The PE probes use the **same WOM_DONE callback-function implementation
+on all three arms**, distinct prepared WAVEHDR objects and buffers for
+the two-header arm, actual header flags and callback pointer identity,
+atomic order/counters, and no extra callback I/O or playback sleep.
+Both headers must be actually queued before any callback, with first
+and second still pending; then exactly WOM_DONE order 1/2, both
+WHDR_DONE and no WHDR_INQUEUE before unprepare and immediate close.
+Single controls require exactly one WOM_DONE. Host observes actual
+same installed WinePulse stream, bounded timing and exact total bytes.
+No callback event coalescing is accepted as proof of two completions.
+
+Source WOD_MarkDoneHeaders uses logical clock to select completed
+headers, and WOD_PushData stops/resets when no first header remains.
+App HOLD after one WOM_DONE need not prevent that auto-stop/reset.
+With a separately queued second silent header, the first audible
+header can complete while an independent later header is still
+outstanding. If the native controls are exact and only trailing
+controls preserve audible tail, that supports terminal-path
+involvement under the measured conditions (not proof of a precise PA
+consumption clock or product fix). If only the distinct-header arm
+passes with the matched same-total single-header arm red, header-boundary
+handling warrants further root-cause work. If single already passes,
+the comparison does not reproduce the tail defect and no causal
+claim follows. If both trailing controls remain red, no repair
+recommendation follows solely from these observations. Original
+historical red, forced replay result and source-model scope remain
+independent. Actual result pending; source controls test exact input
+identity, original/literal oracle positives and negative corruptions,
+native prerequisites and unknown-cleanup stop.
