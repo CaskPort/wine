@@ -17,7 +17,7 @@ This separate push-only diagnostic seals the exact historical incomplete ZIP
 and stock install archive against the immutable real failed producer,
 successful build and recovery-upload steps, GitHub artifact metadata,
 outer SHA-256, inner measured checksum and whole installed tree, pristine
-source context, dependency/image/unchanged policy and four PE oracle bytes.
+source context, historical dependency/image and unchanged policy and four PE oracle bytes.
 It also seals the existing #78 candidate from its normal successful PR build,
 not a new build. No signing permission or attestation. No claim of complete
 baseline, official equivalence or GE comparison.
@@ -30,9 +30,32 @@ the separate report validator checks every raw start/end, direct child return,
 raw test/fail/skip summary and XML counts, inventory, and lists the actual
 skipped and failed rows and changed failure signatures by suite. Other failures,
 missing reports, unknown cleanup, mutated install or oracle trees, wrong ABI,
-or environment drift fail closed. An observed missing failure signature is
+or paired runtime environment drift fail closed. An observed missing failure signature is
 not proof that the same assertion ran and recovered. Suites with skips
 or reduced coverage are explicitly not comparable as complete. The diagnostic
 always exits nonzero and publishes unsigned raw/partial evidence; a no-new-
 failure subset cannot turn the overall B2 verdict green. No build, merge,
 nightly, release, or product source modification.
+
+## Producer environment drift is not a paired-host mismatch
+
+Run 51989092608/job 160742908813 authenticated both exact packages (stock
+inner SHA-256 6c9e4d32e887deab055ebf1b37a2d65e0dc26596f1bb19dd9c6fb31d78b2e36b),
+but stopped before either executable lane at producer/replay environment
+drift. Authentic evidence ZIP 17927779721 retained the current runner
+environment, package seal and historical incomplete report. No new execution
+or comparison was made. The exact original producer environment is in the
+authenticated stock package, not in that failed replay artifact.
+
+For this unsigned diagnostic only, historical producer image-version and
+package-version/inventory differences are now recorded explicitly in a
+producer environment delta. OS family, hosted runner class, exact runtime
+policy and archive/architecture constraints remain mandatory. Both original
+and new paired host environment inventories are retained. Current host
+architecture is independently checked as x86_64/amd64. The same exact
+current dependency list, image and policy, plus kernel/architecture snapshot,
+must hold before and after every stock and candidate lane. Any intra-pair
+drift fails closed; no comparison is made from such a pair. A diagnostic
+result is never an original-baseline-match claim, signed baseline, or green
+official comparison, even if the original producer environment happened to
+match. The official signed-baseline verifier remains unchanged.

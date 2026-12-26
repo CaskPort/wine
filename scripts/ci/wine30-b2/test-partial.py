@@ -47,6 +47,30 @@ class Cases(unittest.TestCase):
             self.assertEqual(report["observed_by_suite"]["dinput:device8"]["observed_new_failure_signatures"],{"observed additional failure":1})
             b["oracle_sha"]="wrong"
             with self.assertRaises(ValueError):p.compare(a,b)
+    def test_producer_drift_label_and_pair_cannot_drift(self):
+        env=dict(dependencies=["liba:amd64\t1","libb:amd64\t3"],image_os="ubuntu24",
+                 image_version="old",policy=p.bundle.policy_hashes(),runner="github-hosted")
+        current=copy.deepcopy(env)
+        self.assertTrue(p.producer_environment_delta(env,current)["producer_environment_matches"])
+        current.update(dependencies=["liba:amd64\t2","libc:amd64\t4"],image_version="new")
+        delta=p.producer_environment_delta(env,current)
+        self.assertFalse(delta["producer_environment_matches"])
+        self.assertFalse(delta["original_baseline_match_claimed"])
+        self.assertEqual(delta["dependency_changes"],{"liba:amd64":{"producer":"1","paired_host":"2"},
+              "libb:amd64":{"producer":"3","paired_host":None},"libc:amd64":{"producer":None,"paired_host":"4"}})
+        host=dict(machine="x86_64",dpkg_architecture="amd64",kernel="same")
+        pair=dict(environment=current,host=host)
+        p.same_pair_environment(pair,copy.deepcopy(pair))
+        for change in ("policy","dependencies","image_version","runner","image_os","host"):
+            bad=copy.deepcopy(pair)
+            if change=="host":bad["host"]["kernel"]="changed"
+            else:bad["environment"][change]="changed"
+            with self.assertRaises(ValueError):p.same_pair_environment(pair,bad)
+        for key,value in (("policy",{}),("runner","self-hosted"),("image_os","ubuntu26"),
+                          ("dependencies",["liba:amd64\t1","liba:amd64\t2"])):
+            bad=copy.deepcopy(current);bad[key]=value
+            with self.assertRaises(ValueError):p.producer_environment_delta(env,bad)
+
     def test_stock_pins_fail_closed(self):
         source=json.loads((p.HERE/"stock-pins.json").read_text())
         p.pins(source)

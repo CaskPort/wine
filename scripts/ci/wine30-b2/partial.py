@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unsigned B2 diagnostic observation: actual paired stock/candidate, never green."""
-import argparse,collections,datetime,hashlib,json,os,re,shutil,stat,sys,tarfile,zipfile
+import argparse,collections,datetime,hashlib,json,os,re,shutil,stat,subprocess,sys,tarfile,zipfile
 from pathlib import Path,PurePosixPath
 import xml.etree.ElementTree as ET
 import replay,bundle,runtime
@@ -211,19 +211,79 @@ def seal(work):
     replay.seal_candidate(q,candidate)
     (work/"seal.json").write_text(json.dumps(dict(stock=p,stock_inner_sha256=inner,candidate=q,official_baseline=False),indent=2)+"\n")
 
+def package_versions(env):
+    rows=env["dependencies"]
+    req(isinstance(rows,list) and rows==sorted(rows),"invalid dependency inventory order")
+    packages={}
+    for line in rows:
+        req(isinstance(line,str) and line.count("\t")==1,"malformed dependency row")
+        name,version=line.split("\t")
+        req(bool(re.fullmatch(r"[a-zA-Z0-9+.-]+:[a-zA-Z0-9-]+",name)) and bool(version)
+            and name not in packages,"duplicate or malformed dependency identity")
+        packages[name]=version
+    req(bool(packages),"empty dependency inventory")
+    return packages
+
+def producer_environment_delta(producer,replay_env):
+    fields={"dependencies","image_os","image_version","policy","runner"}
+    req(set(producer)==set(replay_env)==fields,"unexpected environment schema")
+    # Only historical producer image VERSION and package version/inventory
+    # drift are annotations. Policy, runner class, OS family are not relaxed.
+    req(producer["policy"]==replay_env["policy"]==bundle.policy_hashes(),
+        "producer/replay policy mismatch")
+    req(producer["runner"]==replay_env["runner"]=="github-hosted" and
+        producer["image_os"]==replay_env["image_os"]=="ubuntu24" and
+        producer["image_version"] and replay_env["image_version"],"producer/replay runner or OS mismatch")
+    a,b=package_versions(producer),package_versions(replay_env)
+    changes={n:{"producer":a.get(n),"paired_host":b.get(n)} for n in sorted(a.keys()|b.keys()) if a.get(n)!=b.get(n)}
+    return dict(producer_environment_matches=producer==replay_env,
+                producer_image_version=producer["image_version"],
+                paired_host_image_version=replay_env["image_version"],dependency_changes=changes,
+                original_baseline_match_claimed=False,official_baseline=False)
+
+def host_architecture():
+    machine=os.uname().machine
+    dpkg=subprocess.check_output(["dpkg","--print-architecture"],timeout=10,text=True).strip()
+    req(machine=="x86_64" and dpkg=="amd64","wrong paired host architecture")
+    return dict(machine=machine,dpkg_architecture=dpkg,kernel=os.uname().release)
+
+def capture_pair_environment(path,host_path):
+    bundle.capture_environment(path)
+    host=host_architecture()
+    host_path.write_text(json.dumps(host,sort_keys=True)+"\n")
+    return dict(environment=json.loads(path.read_text()),host=host)
+
+def same_pair_environment(before,current):
+    req(current==before,"stock/candidate intra-pair environment drift")
+
+
 def run(work,out):
     req((work/"seal.json").is_file() and not any(k in os.environ for k in ("GH_TOKEN","GITHUB_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN")),"sealed credential-free runtime required")
     stock=work/"stock-package/stock";candidate=work/"candidate"
     install,oracle,env,rows,stock_evidence=verify_stock(stock)
     other=candidate/"install";other_rows=json.loads((candidate/"candidate-install-tree.json").read_text())
     req(bundle.tree_manifest(other)==other_rows,"candidate installed tree mismatch")
-    out.mkdir(mode=0o700);bundle.capture_environment(out/"environment.json")
-    req(json.loads((out/"environment.json").read_text())==env,"producer/replay environment drift")
+    out.mkdir(mode=0o700)
+    (out/"producer-environment.json").write_text(json.dumps(env,sort_keys=True,indent=2)+"\n")
+    pair=capture_pair_environment(out/"environment.json",out/"host-architecture.json")
+    delta=producer_environment_delta(env,pair["environment"])
+    (out/"producer-environment-delta.json").write_text(json.dumps(delta,sort_keys=True,indent=2)+"\n")
+    def check_environment(tag):
+        current=capture_pair_environment(out/(tag+"-environment.json"),out/(tag+"-host.json"))
+        same_pair_environment(pair,current)
     for bits in (32,64):
+        check_environment(f"stock-pe{bits}-before")
         a=observed_lane(install,oracle,work/f"stock-pe{bits}",out/f"stock-pe{bits}",bits)
+        check_environment(f"stock-pe{bits}-after")
+        check_environment(f"candidate-pe{bits}-before")
         b=observed_lane(other,oracle,work/f"candidate-pe{bits}",out/f"candidate-pe{bits}",bits)
+        check_environment(f"candidate-pe{bits}-after")
         req(verify_stock(stock)[3:]==(rows,stock_evidence) and bundle.tree_manifest(other)==other_rows,"runtime or oracle evidence drift")
         report=compare(a,b)
+        report["producer_environment_matches"]=delta["producer_environment_matches"]
+        report["original_baseline_match_claimed"]=False
+        report["paired_environment_checks"]="stock and candidate pre/post snapshots identical"
+        report["producer_environment_delta_sha256"]=runtime.sha(out/"producer-environment-delta.json")
         (out/f"comparison-pe{bits}.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
     # Regardless of observed deltas, do not turn an unsigned diagnostic green.
     return 2
