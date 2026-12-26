@@ -1,0 +1,16 @@
+From: FurDra64 <152027224+FurDra64@users.noreply.github.com>
+Subject: [PATCH] server: Initialize the desktop idle close timeout
+
+The Valve desktop-close-timeout extension reads this field before any optional setter. Preserve the upstream one-second default for newly allocated desktops.
+
+diff --git a/server/winstation.c b/server/winstation.c
+--- a/server/winstation.c
++++ b/server/winstation.c
+@@ -277,6 +277,7 @@
+     desktop->taskman_window = NULL;
+     desktop->global_hooks = NULL;
+     desktop->close_timeout = NULL;
++    desktop->close_timeout_val = -TICKS_PER_SEC;
+     desktop->foreground_input = NULL;
+     desktop->foreground_pid = 0;
+     desktop->users = 0;
