@@ -1,4 +1,4 @@
-name: Wine 68 Wayland compositor handoff and exit frame candidate
+name: Wine 68 Wayland native root-focus tracking candidate
 'on':
   push:
     branches: [dot/diag-wine68-wayland-moveresize-handoff]
@@ -30,13 +30,13 @@ jobs:
       - name: Require exact parent, source scope and fixture hashes
         run: |
           set -euo pipefail
-          parent=cffb6c91c68f587f6a3611beaa975eb9fca148d6
+          parent=e8e7f42ea41080b4428c94b4c2e16a1fd26f46b9
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-wayland-moveresize-handoff &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" ]]
           git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-wayland-moveresize-handoff.yml | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-wayland-moveresize-handoff.yml patches/ge-wineland-child-rendering/0097-winewayland-track-simple-native-root-focus.patch scripts/ci/test-wayland-host-focus-tracking.py diagnostics/wine68-wayland-unlock/{tracking-observer.cpp,tracking-native.py,tracking-lane.sh} docs/patches/wayland-host-focus-candidate.md | sort | cmp - "$RUNNER_TEMP/changed"
           [[ "$(git rev-parse HEAD:patches/ge-wineland-child-rendering/0094-winewayland-separate-unlocked-raw-motion.patch)" == 98e51bec46e420fac62456bb05f29808dd69fcbd ]]
           [[ "$(git rev-parse HEAD:patches/ge-wineland-child-rendering/0095-winewayland-reconcile-delegated-left-button.patch)" == 01fa0148cabe832423055f9d80c6f92f3c9a99ac ]]
           [[ "$(git rev-parse HEAD:patches/ge-wineland-child-rendering/0096-winewayland-flush-frame-before-native-leave.patch)" == f2b7f94e8b8b1df3580351e270d2146aa986fbe2 ]]
@@ -49,15 +49,21 @@ jobs:
           [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/focused-lane.sh)" == e9a7fc02cc3a816f637274741d11d32cb61ea65a ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/verify.py)" == 394225780c1afb45a2554bc3ec311f46f4540e3b ]]
           [[ "$(git rev-parse HEAD:docs/patches/ge-wineland-child-rendering-moveresize-leave.md)" == 3f372df2c392187bd9b14dd1d4c6190a9939d161 ]]
+          [[ "$(git rev-parse HEAD:patches/ge-wineland-child-rendering/0097-winewayland-track-simple-native-root-focus.patch)" == 5e7d4e8eb55472ae412f501c2aaccde7fc54964f ]]
+          [[ "$(git rev-parse HEAD:scripts/ci/test-wayland-host-focus-tracking.py)" == d7c64e57e4e2e721efa12a73f35b24e3a90768d5 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/tracking-observer.cpp)" == 4571043946a957b17c16f5b026b34592603e4dad ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/tracking-native.py)" == 1d4fd61c10dd31c2f4a511346b75c9871de17c62 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/tracking-lane.sh)" == acab4429f602d38000fe9fbc40e508383a9683ec ]]
+          [[ "$(git rev-parse HEAD:docs/patches/wayland-host-focus-candidate.md)" == 114145b45b6a4fe51b004a733ddc28432fc3f606 ]]
           python3 -B - <<'PY'
           from pathlib import Path
           import re
           text=Path(".github/workflows/wine68-wayland-moveresize-handoff.yml").read_text()
           expected=re.findall(r"^\s+assert_source_sha\s+\S+\s+(\S+)\s*$",text,re.M)
-          assert len(expected)==10,("source digest inventory",expected)
+          assert len(expected)==24,("source digest inventory",expected)
           for digest in expected:
               assert re.fullmatch(r"[0-9a-f]{64}",digest),("invalid expected source digest",digest)
-          print("10 expected source digests valid")
+          print("24 expected source digests valid")
           PY
           mkdir -m 700 "$RUNNER_TEMP/build-evidence"
       - name: Fixture source controls
@@ -68,6 +74,7 @@ jobs:
           python3 -B test_matrix.py
           python3 -B test-verify.py
           python3 -B focused-matrix.py --self-test
+          python3 -B tracking-native.py --self-test
       - name: Install build dependencies
         shell: bash
         timeout-minutes: 20
@@ -129,11 +136,12 @@ jobs:
           set -euo pipefail
           bash scripts/apply-patches.sh --all --check --backend git-apply | tee "$RUNNER_TEMP/build-evidence/apply-check.log"
           bash scripts/apply-patches.sh --all --backend git-apply | tee "$RUNNER_TEMP/build-evidence/apply.log"
-          grep -F '106 patchsets, 661 files' "$RUNNER_TEMP/build-evidence/apply.log"
+          grep -F '106 patchsets, 662 files' "$RUNNER_TEMP/build-evidence/apply.log"
           dir=patches/ge-wineland-child-rendering
           p94="$dir/0094-winewayland-separate-unlocked-raw-motion.patch"
           p95="$dir/0095-winewayland-reconcile-delegated-left-button.patch"
           p96="$dir/0096-winewayland-flush-frame-before-native-leave.patch"
+          p97="$dir/0097-winewayland-track-simple-native-root-focus.patch"
           src=dlls/winewayland.drv/wayland_pointer.c
           assert_source_sha() {
             local path="$1" expected="$2" actual
@@ -149,6 +157,27 @@ jobs:
             assert_source_sha dlls/win32u/message.c af040eca82c470eeb929e5532b06fbb0a4777c5b7013957f0e835907ed4a55b8
             assert_source_sha patches/series.conf 4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3
           }
+          assert_pre_97() {
+            assert_source_sha server/protocol.def 35e4443cf581fecc9e6ab1af086c81d46b3f6361fe94cea1d3ba58aefd8e7c1a
+            assert_source_sha server/window.c b07da3134b70f3fa7abe1123aa008f0b95e1d629e865aa998a616feb4aff3998
+            assert_source_sha dlls/winewayland.drv/waylanddrv.h ef3df47485e6fca2bd6ef4fc15e0ce978cd9810317e15da19d4366813067060c
+            assert_source_sha dlls/winewayland.drv/wayland_pointer.c f835b2e7eb1deda19f2cc6d8478b79e9b4bda84409467414c6c67857a3b43332
+            assert_source_sha dlls/winewayland.drv/wayland_surface.c 68b00b7fc2a03459bfa62051d5701e7d639e509552b80be8b1e81b01f5a52c45
+            assert_source_sha dlls/win32u/ntuser_private.h 514798fd250356fab6ac2f89dc128555d5525ee782d52dd30150a453c8c7275a
+            assert_source_sha dlls/win32u/input.c 5d2452a5171d42149d6c3cc63fcd16d63a746a216a741092f2cd08ba0381c093
+          }
+          assert_post_97() {
+            assert_source_sha server/protocol.def 94a4f5a40ab00336892ac1b5ab73ecac33679405ff1eaee77ecae4267d0e3a5d
+            assert_source_sha server/window.c f74401e0e7fb676bdb089d822093f70859179573ab434516bd9fc5c1fcc7fbd0
+            assert_source_sha dlls/winewayland.drv/waylanddrv.h 2deec37c9936477d7a4119016f486c4c6f962f131b71adfae62ad0cf5a0bee3a
+            assert_source_sha dlls/winewayland.drv/wayland_pointer.c dfacd2125d0226f0e946254048769a44c5d7966e21d9b40b7c31b8127ab87772
+            assert_source_sha dlls/winewayland.drv/wayland_surface.c 5f071e444a9c0569abdcc68e9170fc603301d794f2c4d2005feac8b18ace517c
+            assert_source_sha dlls/win32u/ntuser_private.h 1e2342591ac3f023219ff8c59852ff779a1504f25adc07683a8559cf7d8c0187
+            assert_source_sha dlls/win32u/input.c 7c28274568830e1869d849bdfa92ee433cb9a124e0cfc8d41d4942e82a74db01
+          }
+          assert_post_97
+          git apply --check -R "$p97"; git apply -R "$p97"
+          assert_pre_97
           assert_final
           python3 scripts/ci/test-wayland-state-unlock.py . | tee "$RUNNER_TEMP/build-evidence/test-unlock.log"
           git apply --check -R "$p96"; git apply -R "$p96"
@@ -169,10 +198,21 @@ jobs:
           python3 scripts/ci/test-wayland-leave-frame.py . |& tee "$RUNNER_TEMP/build-evidence/test-leave-green.log"
           python3 scripts/ci/test-wayland-moveresize-handoff.py . |& tee "$RUNNER_TEMP/build-evidence/test-combined-handoff-green.log"
           assert_final
+          assert_pre_97
+          git apply --check "$p97"; git apply "$p97"
+          assert_post_97
+          python3 scripts/ci/test-wayland-host-focus-tracking.py . |& tee "$RUNNER_TEMP/build-evidence/test-host-focus-green.log"
 
       - name: "Regenerate protocol headers (same as GE prep; autoreconf omitted: breaks top-level Makefile generation)"
         shell: bash
-        run: ./tools/make_requests
+        run: |
+          set -euo pipefail
+          ./tools/make_requests |& tee "$RUNNER_TEMP/build-evidence/protocol.log"
+          grep -Eq '^#define SERVER_PROTOCOL_VERSION 999$' include/wine/server_protocol.h
+          grep -F 'DECL_HANDLER(set_window_host_pointer_focus);' server/request_handlers.h
+          grep -F 'DECL_HANDLER(get_window_host_pointer_focus);' server/request_handlers.h
+          grep -F 'C_ASSERT( sizeof(struct get_window_host_pointer_focus_reply) == 24 );' server/request_handlers.h
+          sha256sum include/wine/server_protocol.h server/request_handlers.h server/request_trace.h > "$RUNNER_TEMP/build-evidence/protocol.sha256"
 
       - name: Restore compiler cache
         uses: actions/cache/restore@v4
@@ -237,7 +277,7 @@ jobs:
   wayland:
     needs: build
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
@@ -258,8 +298,9 @@ jobs:
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$EXPECTED_ARTIFACT_ID" =~ ^[0-9]+$ ]]
           mkdir -m 700 "$RUNNER_TEMP/runtime-evidence"
-          mkdir "$RUNNER_TEMP/runtime-evidence/startup" "$RUNNER_TEMP/runtime-evidence/matrix"
+          mkdir "$RUNNER_TEMP/runtime-evidence/startup" "$RUNNER_TEMP/runtime-evidence/matrix" "$RUNNER_TEMP/runtime-evidence/tracking"
           printf 'NOT_RUN: startup gate not passed\n' > "$RUNNER_TEMP/runtime-evidence/matrix/status.txt"
+          printf 'NOT_RUN: startup gate not passed\n' > "$RUNNER_TEMP/runtime-evidence/tracking/status.txt"
           r="$RUNNER_TEMP/runtime-evidence"
           timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$EXPECTED_ARTIFACT_ID" > "$r/artifact.json"
           timeout 240s gh api "repos/CaskPort/wine/actions/artifacts/$EXPECTED_ARTIFACT_ID/zip" > "$RUNNER_TEMP/candidate.zip"
@@ -309,10 +350,25 @@ jobs:
           set -e
           printf 'EXIT %s\n' "$rc" > "$logs/status.txt"
           exit "$rc"
+      - name: Native tracking owner and host-focus regressions (unchanged old-red fixture)
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' }}
+        timeout-minutes: 7
+        env:
+          ABI: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/runtime-evidence/tracking"
+          printf 'BEGIN: tracking owner/native host-focus regressions (prior 9 actual red)\n' > "$logs/status.txt"
+          set +e
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash diagnostics/wine68-wayland-unlock/tracking-lane.sh "$RUNNER_TEMP/install" "$logs" "$ABI" tracking
+          rc=$?
+          set -e
+          printf 'EXIT %s\n' "$rc" > "$logs/status.txt"
+          exit "$rc"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: wine68-wayland-moveresize-handoff-pe${{ matrix.abi }}-${{ github.sha }}
+          name: wine68-wayland-host-focus-pe${{ matrix.abi }}-${{ github.sha }}
           path: ${{ runner.temp }}/runtime-evidence/
           if-no-files-found: error
           retention-days: 7
