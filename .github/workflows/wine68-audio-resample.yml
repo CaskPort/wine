@@ -23,22 +23,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          parent=1e32350341d72d95cfe0eae9c074a612bc86b9b9
+          parent=7660bf2dfd7c3fb156488f021d679737a7c90a70
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-audio-resample &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == eecc4c276b61a0f46da51d1b03cb61a77989f6c6 ]]
+             "$(git rev-parse "$parent^{tree}")" == 5787c3c3701b6eef7ce0b551b9fc08d71344bfeb ]]
           mkdir -m 700 "$RUNNER_TEMP/results"
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/scope"
-          printf 'A\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/{capture.py,metadata.py,native.c,oracle.py,player.c,seal.py,startup_oracle.py,test-seal.py,quiesce.py,test-quiesce.py} | sort | cmp - "$RUNNER_TEMP/scope"
+          printf 'M\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/metadata.py | sort | cmp - "$RUNNER_TEMP/scope"
           for f in $(cut -f2 "$RUNNER_TEMP/scope"); do
              [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
           done
           cd diagnostics/wine68-audio
           sha256sum --strict -c - <<'FIXTURES'
           3324419a4db7d93901a2ff98192855e889339d80af5bf717c5e12d022b9da7c3  capture.py
-          813de5dd73b01b86f97cb608a4d064c473e5ac11182e9d05ce6350d86566696b  metadata.py
+          b643c24521eb8a9c3c7cef9d4c858755d6e7e7b9d8ca6d341dc053523590b996  metadata.py
           38264c07e817e72731e93e923aae23733a3843405f6ac6c84b1b41b57616935c  native.c
           32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  oracle.py
           1b7ad0c5c73b53e0c5dd97e0d950cd1ce7644047609d15438b939153ac84b4a5  player.c

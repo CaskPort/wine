@@ -78,3 +78,49 @@ decision cases, unknown cleanup stops and retains, clean oracle rejection
 continues) also passed; not Wine runtime evidence. Dot Cloud Pulse real socket creation is denied (EPERM); no
 native playback, PE compile or Wine runtime verification claimed here.
 Hosted libpulse-dev and MinGW compile gate required.
+
+## Actual diagnostic run 51964609942: recorder telemetry blocked playback
+
+[Run 51964609942](https://github.com/CaskPort/wine/actions/runs/51964609942)
+failed before playback in all eight lanes. Exact evidence artifact 17918104742,
+ZIP SHA-256 `adb461e859761b862a1cb81a2d63a6c18b48ef9ccb67f29a9bf7ed4d429ddcae`
+(6352 bytes). The actual runner reported PulseAudio 16.1, pactl 16.1,
+libpulse compiled/linked 16.1.0. Every lane reported exact 48000 Hz S16LE
+stereo front-left/front-right sink and monitor, same 144000-frame signal
+and 163200-frame guarded input. Every lane reached the recorder metadata
+parser then returned `unexpected resample method`, before its recorder
+method receipt or playback witness. Four PE prefix cleanup receipts were
+QUIESCED. No PCM verdict or resampler cause can be inferred. The previous
+metadata parser accepted missing/null but incorrectly rejected an empty
+string. The earlier receipt itself did not record the rejected field, so
+its exact prior value is not established.
+
+PulseAudio v16.1 public source explains the empty-string case:
+- [source-output.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/pulsecore/source-output.c#L451)
+  (blob `2e2b7a274a52cb0eaaec3cb0c05b6e7925e4518c`): an absent resampler
+  leaves the actual method PA_RESAMPLER_INVALID.
+- [protocol-native.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/pulsecore/protocol-native.c#L3471)
+  (blob `672182fbc3eb41ae14e1cd03ed5919efbdfa0599`) passes the actual
+  method through pa_resample_method_to_string.
+- [resampler.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/pulsecore/resampler.c#L811)
+  (blob `b035f67edc009f6211cc15b3c8bfe77279951595`) returns NULL for an
+  invalid method, and lines 773–809 enumerate the recognized method names.
+- [pactl.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/utils/pactl.c#L1481)
+  (blob `2761ebaaff366bd7a45a056fc9f9cc0e2b9de374`) passes that string
+  to the JSON encoder.
+- [json.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/pulsecore/json.c#L900)
+  (blob `e2010e9fca5da96240883dc621fa45ee3ad7c338`) explicitly converts
+  a NULL C string into the empty JSON string.
+
+The correction records missing, null and empty as distinct provenance
+fields but always as **unreported**, never the literal method "copy".
+A named v16.1 enumerated method is recorded verbatim; any other value fails
+closed with its bounded type and token-prefix fingerprint (no raw arbitrary
+string). An unreported method permits the same strict PCM diagnostic
+because sink/monitor/recorder format and route remain unchanged, but it
+cannot establish actual resampling or copy behavior or identify the
+cause. The original strict waveform oracle and cleanup/retention rules
+remain byte-identical, with no crop, tolerance widening, replacement
+data, or weaker route witness. Retry modifies only the workflow parent
+scope/pin, metadata parser and these notes; same sealed candidate and
+same eight lanes, no Wine build.
