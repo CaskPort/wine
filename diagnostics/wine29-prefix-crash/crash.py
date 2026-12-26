@@ -43,8 +43,8 @@ def cleanup(prefix,install,env,report):
         time.sleep(.2)
     raise RuntimeError('cleanup state not independently quiescent')
 
-def run_case(z,pin,case,out,traced=True,pair_mode=False):
-    req(traced or pair_mode,'untraced mode is scoped to the paired diagnostic')
+def run_case(z,pin,case,out,traced=True,pair_mode=False,passive_mode=False):
+    req((traced or pair_mode or passive_mode) and not (passive_mode and (traced or pair_mode)),'invalid untraced diagnostic scope')
     case.mkdir(mode=0o700);out.mkdir(mode=0o700)
     install=case/'install';prefix=case/'prefix';home=case/'home';home.mkdir()
     for n in ('config','data','cache'):(home/n).mkdir()
@@ -57,7 +57,7 @@ def run_case(z,pin,case,out,traced=True,pair_mode=False):
       'WINEDLLOVERRIDES':'winemenubuilder.exe,mscoree,mshtml=d','WINEDEBUG':'-all','LC_ALL':'C','TZ':'UTC'}
     req(not any((case/n).exists() for n in ('client.pid','client.rc','boot.log')),'stale receipt')
     report=dict(arch='WOW64 win64 prefix, not native i386',source_merge=pin[0],source_run=pin[1],archive_sha256=pin[3],observations=[],status='NOT_PROVEN',
-                traced=traced,pair_mode=pair_mode,prefix_path=str(prefix),environment_sha256=hashlib.sha256(json.dumps(env,sort_keys=True).encode()).hexdigest(),
+                traced=traced,pair_mode=pair_mode,passive_mode=passive_mode,prefix_path=str(prefix),environment_sha256=hashlib.sha256(json.dumps(env,sort_keys=True).encode()).hexdigest(),
                 wine_sha256=OLD['sha'](wine),server_sha256=OLD['sha'](server),core_limit=list(resource.getrlimit(resource.RLIMIT_CORE)))
     proc=None;clean=False;start=time.monotonic();last=None
     def save(): (out/'result.json').write_text(json.dumps(report,sort_keys=True)+'\n')
@@ -68,6 +68,7 @@ def run_case(z,pin,case,out,traced=True,pair_mode=False):
         if s!=last:
             req(len(report['observations'])<512,'observation cap')
             report['observations'].append(dict(elapsed=round(time.monotonic()-start,3),wall_epoch=time.time(),**s));last=s;save()
+        return s
     receipt=case/'client.rc';pidfile=case/'client.pid';boot=case/'boot.log'
     resolver=trace.staged_resolver(install,server)
     def boot_receipt(label):
@@ -111,7 +112,21 @@ def run_case(z,pin,case,out,traced=True,pair_mode=False):
             observe();boot_receipt('boot_at_direct_exit')
         # The paired lanes have the exact same observation window and no trace
         # parsing until its boundary. Historical unpaired mode remains unchanged.
-        if pair_mode:
+        if passive_mode:
+            import passive
+            report['direct_wrapper_terminal']=proc.wait(timeout=2)
+            req(report['direct_wrapper_terminal']==report['direct_receipt']['rc']==0,'untraced direct boot failed')
+            def read_crash():
+                with boot.open('rb') as f:raw=f.read(1024*1024+1)
+                req(len(raw)<=1024*1024,'boot log cap')
+                return history.CRASH.encode() in raw
+            report['status']=passive.observe(report,start,receipt_at,observe,lambda:passive.durable_hives(prefix),read_crash,save)
+            boot_receipt('boot_before_cleanup')
+            report['source_sigsegv_message']=report['boot_before_cleanup']['source_sigsegv_message']
+            report['pre_cleanup_hives']=report['boot_before_cleanup_hives']
+            if report['source_sigsegv_message'] and report['status']!='SOURCE_SIGSEGV_MESSAGE_OBSERVED':
+                report['post_sample_status']=report['status'];report['status']='SOURCE_SIGSEGV_MESSAGE_OBSERVED'
+        elif pair_mode:
             deadline=receipt_at+5
             while time.monotonic()<deadline:
                 observe();time.sleep(min(.05,max(0,deadline-time.monotonic())))
