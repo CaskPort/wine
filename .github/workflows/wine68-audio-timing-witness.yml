@@ -1,0 +1,246 @@
+name: Wine68 bounded Pulse timing witness (diagnostic-only build)
+'on':
+  push:
+    branches: [dot/diag-wine68-audio-admission]
+    paths: [.github/workflows/wine68-audio-timing-witness.yml]
+permissions:
+  contents: read
+concurrency:
+  group: wine68-audio-timing-witness
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact sealed producer parent and isolated candidate scope
+        id: scope
+        run: |
+          set -euo pipefail
+          parent=d4f987ec286edb5489f00a15c4e9d25097945667
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-audio-admission &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == 41c3a7274c69b20aa729083124b19017d7b1cf66 &&
+             "$(git rev-parse "$parent:patches")" == 9347759230e735bd6161db346c60737b873829d7 &&
+             "$(git rev-parse HEAD:patches)" == cac28144b94e00e10f30a4202f3db1cb6a1eb1cd ]]
+          mkdir -m 700 "$RUNNER_TEMP/build-evidence" "$RUNNER_TEMP/results"
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/scope"
+          { printf 'M\t%s\n' patches/series.conf docs/verification/winepulse-local-admission.md;
+            printf 'A\t%s\n' \
+              .github/workflows/wine68-audio-timing-witness.yml \
+              patches/winepulse-terminal-witness/definition \
+              patches/winepulse-terminal-witness/0001-winepulse-bounded-existing-timing-witness.patch \
+              scripts/tests/winepulse-admission/verify_timing.py \
+              scripts/tests/winepulse-admission/test_timing.c \
+              scripts/tests/winepulse-admission/timing_receipt.py \
+              scripts/tests/winepulse-admission/test-timing-receipt.py \
+              scripts/tests/winepulse-admission/timing_runtime.py; } | sort | cmp - "$RUNNER_TEMP/scope"
+          for f in $(cut -f2 "$RUNNER_TEMP/scope"); do
+            [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
+          done
+          sha256sum --strict -c - <<'FIXTURES'
+          c6f8614967d37a91179239695e4cbd07b83efbed7ad4d64403fbde5059b9b69a  scripts/tests/winepulse-admission/capture.py
+          949e037847c4632638ee7246509944fa3c411bc6646c71599de1aa2858e146ae  scripts/tests/winepulse-admission/metadata.py
+          32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  scripts/tests/winepulse-admission/oracle.py
+          0b02f8b56da68e262a4e292efaf69a015a2b1d8916034b8fa1de89d984b3d8ca  scripts/tests/winepulse-admission/quiesce.py
+          8ea12df25f212e5a2069d92f2a8fbd7bb2a35ac8317c1e35687635ce05f3f149  scripts/tests/winepulse-admission/rewind_capture.py
+          a805bd9337ec5e4746138f43e4d15675350dee7252075af10a2b54a691838bb9  scripts/tests/winepulse-admission/runtime_gate.py
+          f5a717ca54d32cb85b5c78f03d7e1dd663d39466083e8c005220e78ae744e092  scripts/tests/winepulse-admission/native_resume.py
+          2e01bbb3bd2f3ad0262794a1a3c05df9a4189d47e73eb109d5e8515948af9b2c  scripts/tests/winepulse-admission/native_resume_gate.c
+          60d69407d45886b05b3047a1878b6319adb712799517fdcbfd227402293527f3  scripts/tests/winepulse-admission/wasapi_terminal.c
+          20335c9f739efc2f7237a8f07085df36f37e18174b7f5af5f648a2c8423e476f  scripts/tests/winepulse-admission/wasapi_terminal.py
+          90764740b1cf0898b43b06701367f675826161d833fcaaf92315f3117860d9de  scripts/tests/winepulse-admission/test-wasapi-terminal.py
+          d1ef81c7b0a7fe3b02d28a7dfcab4da4c13a62ec9c5f9570775c258edfb3e6f7  scripts/tests/winepulse-admission/verify.py
+          ff60ffc3d9df13024d07c71553587a90bfec4e6796562965c16eabfe6d782779  scripts/tests/winepulse-admission/verify_timing.py
+          5f5594a762baded86a98ecb45f78f14cb64d704c91f1c13d2e20ddb70ad4de69  scripts/tests/winepulse-admission/test_timing.c
+          57e70e0d2522b5fe9c7cb09864b14cd0d538d52a9adff8202a441168d59ca61f  scripts/tests/winepulse-admission/timing_receipt.py
+          7b3a4730d41bea21783924e4c2f6faedc5c0ee3fa4d7d08e0d5b8393e96f772e  scripts/tests/winepulse-admission/test-timing-receipt.py
+          826f972ff21286a400cb4872248479c81cc95fd66c924481e3759d8e7c89b773  scripts/tests/winepulse-admission/timing_runtime.py
+          FIXTURES
+      - name: Source and independent oracle/model controls
+        id: source
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          bash scripts/lint-series.sh | tee "$RUNNER_TEMP/build-evidence/lint.log"
+          bash scripts/apply-patches.sh --all --check --backend git-apply | tee "$RUNNER_TEMP/build-evidence/apply-check.log"
+          bash scripts/apply-patches.sh --all --backend git-apply | tee "$RUNNER_TEMP/build-evidence/apply.log"
+          grep -F '108 patchsets, 660 files' "$RUNNER_TEMP/build-evidence/apply-check.log"
+          grep -F '108 patchsets, 660 files' "$RUNNER_TEMP/build-evidence/apply.log"
+          python3 -B scripts/tests/winepulse-admission/verify_timing.py . | tee "$RUNNER_TEMP/build-evidence/timing-model.log"
+          grep -Fx EXACT_TIMING_RING_CONTROL_PASS "$RUNNER_TEMP/build-evidence/timing-model.log"
+      - name: Install build dependencies
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Regenerate protocol headers
+        run: ./tools/make_requests
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wow64-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-wow64-master-
+      - name: Configure exact WOW64 candidate
+        run: |
+          set -euo pipefail
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC="ccache gcc" x86_64_CC="ccache x86_64-w64-mingw32-gcc" i386_CC="ccache i686-w64-mingw32-gcc"
+      - name: Sole full Wine build
+        id: build
+        timeout-minutes: 120
+        run: |
+          set -euo pipefail
+          ccache --zero-stats
+          make -j"$(nproc)"
+          test -s dlls/winepulse.drv/winepulse.so
+      - name: Install and seal unverified candidate
+        id: package
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/install-stage"
+          make -j"$(nproc)" install DESTDIR="$RUNNER_TEMP/install-stage"
+          mv "$RUNNER_TEMP/install-stage/usr" "$RUNNER_TEMP/install68"
+          export PATCH_TREE_SHA="$(git rev-parse HEAD:patches)"
+          export SERIES_SHA256="$(sha256sum patches/series.conf | cut -d ' ' -f 1)"
+          bash scripts/ci/package-wow64.sh "$RUNNER_TEMP/install68" "$RUNNER_TEMP/candidate"
+          cp "$RUNNER_TEMP/candidate/"{BUILD-INFO.txt,SHA256SUMS} "$RUNNER_TEMP/build-evidence/"
+          cd "$RUNNER_TEMP/install68"
+          test -s lib/wine/x86_64-unix/winepulse.so
+          sha256sum bin/wine bin/wineserver lib/wine/x86_64-unix/winepulse.so > "$RUNNER_TEMP/build-evidence/installed-audio.sha256"
+      - name: Upload unverified candidate only (not release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-audio-timing-witness-unverified-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Install isolated runtime test dependencies and compile probes
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils xvfb xauth python3-numpy
+          { pulseaudio --version; pactl --version; pkg-config --modversion libpulse; } > "$RUNNER_TEMP/results/pulse-version.log"
+          cd scripts/tests/winepulse-admission
+          /usr/bin/python3 -B oracle.py | tee "$RUNNER_TEMP/results/oracle-controls.log"
+          /usr/bin/python3 -B metadata.py | tee "$RUNNER_TEMP/results/metadata-controls.log"
+          /usr/bin/python3 -B test-wasapi-terminal.py |& tee "$RUNNER_TEMP/results/wasapi-controls.log"
+          /usr/bin/python3 -B test-timing-receipt.py |& tee "$RUNNER_TEMP/results/timing-controls.log"
+          cc -std=c11 -O2 -Wall -Wextra -Werror native_resume_gate.c -o native_resume_gate $(pkg-config --cflags --libs libpulse)
+          for arch in i686 x86_64; do
+            bits=64; [[ "$arch" != i686 ]] || bits=32
+            "$arch-w64-mingw32-gcc" -std=c11 -O2 -Wall -Wextra -Werror wasapi_terminal.c -lole32 -luuid -o "wasapi_terminal$bits.exe"
+            "$arch-w64-mingw32-objdump" -f "wasapi_terminal$bits.exe"
+          done
+      - name: Actual matched direct WASAPI no-trace and bounded trace
+        id: runtime
+        timeout-minutes: 28
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY LD_PRELOAD CASKPORT_PA_TRACE CASKPORT_TIMING_RECEIPT
+          cd "$RUNNER_TEMP/install68"
+          sha256sum -c "$RUNNER_TEMP/build-evidence/installed-audio.sha256"
+          cd "$GITHUB_WORKSPACE/scripts/tests/winepulse-admission"
+          set +e
+          xvfb-run -a /usr/bin/python3 -B timing_runtime.py
+          rc=$?
+          set -e
+          cd "$RUNNER_TEMP/install68"
+          sha256sum -c "$RUNNER_TEMP/build-evidence/installed-audio.sha256" | tee "$RUNNER_TEMP/results/installed-after.log"
+          exit "$rc"
+      - name: Bound evidence inventory
+        id: evidence
+        if: always() && steps.scope.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import stat,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          build=set("lint.log apply-check.log apply.log timing-model.log BUILD-INFO.txt SHA256SUMS installed-audio.sha256".split())
+          names=set("pulse-version.log oracle-controls.log metadata-controls.log wasapi-controls.log timing-controls.log installed-after.log".split())
+          names.update(f"native-{m}-timing-witness.log" for m in ("reference","force-prewarm"))
+          names.update(f"pe{b}-{m}-timing-witness.log" for b in (32,64) for m in ("immediate","monitor-hold","trace-immediate","trace-monitor-hold"))
+          for d,allowed,limit in (("build-evidence",build,262144),("results",names,65536)):
+              p=root/d
+              assert p.is_dir() and not p.is_symlink()
+              files=list(p.iterdir());assert len(files)<=len(allowed)
+              for f in files:
+                  s=f.lstat()
+                  assert f.name in allowed and stat.S_ISREG(s.st_mode) and 0<s.st_size<=limit
+          PY
+      - name: Upload bounded source and actual runtime receipts
+        if: always() && steps.evidence.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-audio-timing-witness-evidence-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/build-evidence/
+            ${{ runner.temp }}/results/
+          if-no-files-found: warn
+          retention-days: 7

@@ -1,0 +1,371 @@
+diff --git a/dlls/winepulse.drv/pulse.c b/dlls/winepulse.drv/pulse.c
+--- a/dlls/winepulse.drv/pulse.c
++++ b/dlls/winepulse.drv/pulse.c
+@@ -32,6 +32,8 @@
+ #include <time.h>
+ #include <math.h>
+ #include <poll.h>
++#include <stdio.h>
++#include <unistd.h>
+ 
+ #include <alsa/asoundlib.h>
+ #include <pulse/pulseaudio.h>
+@@ -81,6 +83,36 @@
+ 
+ static struct list active_periods = LIST_INIT(active_periods);
+ 
++/* CI-only bounded evidence. Never part of a release build. */
++#define TERMINAL_WITNESS_ROWS 64
++enum terminal_witness_event
++{
++    TW_INIT=1, TW_START_PRE, TW_START_POST, TW_STOP_PRE, TW_STOP_POST,
++    TW_RESET_PRE, TW_RESET_POST, TW_RATE_PRE, TW_RATE_POST, TW_TIMING,
++    TW_TIMING_ERROR, TW_CLOCK_FINAL, TW_RELEASE
++};
++struct terminal_witness_row
++{
++    uint64_t seq, generation, request_generation, request_usec, now_usec;
++    uint64_t io_seq, request_io_seq;
++    int64_t clock_written, clock_lastpos, read_index, write_index, since_underrun;
++    uint64_t held, pa_held, period, sink_usec, transport_usec;
++    uint64_t write_ok, write_failed, silence_ok, silence_failed;
++    uint32_t rate, frame_size;
++    int event, status, valid, read_corrupt, write_corrupt, playing;
++    int started, pa_started, rebase, underrun;
++};
++struct terminal_witness
++{
++    uint64_t seq, generation, request_generation, request_usec, begin_usec;
++    uint64_t io_seq, request_io_seq;
++    uint64_t write_ok, write_failed, silence_ok, silence_failed;
++    int64_t last_final;
++    unsigned int index;
++    int pid;
++    struct terminal_witness_row rows[TERMINAL_WITNESS_ROWS];
++};
++
+ struct pulse_stream
+ {
+     EDataFlow dataflow;
+@@ -118,6 +150,7 @@
+     pa_usec_t timeline_start_stream_time, timeline_start_period_time;
+ 
+     INT64 clock_lastpos, clock_written;
++    struct terminal_witness *terminal_witness;
+ 
+     struct list packet_free_head;
+     struct list packet_filled_head;
+@@ -127,6 +160,157 @@
+ 
+ static void pulse_write(struct pulse_stream *stream);
+ 
++/* Copy only existing cached timing data. No new timing request, drain,
++ * playback delay or cursor mutation. Output after stream disconnect. */
++static uint64_t terminal_witness_now(void)
++{
++    struct timespec ts;
++    if (clock_gettime(CLOCK_MONOTONIC, &ts)) return 0;
++    return (uint64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
++}
++
++static void terminal_witness_note(struct pulse_stream *stream, int event, int status,
++        const pa_timing_info *ti)
++{
++    struct terminal_witness *w = stream->terminal_witness;
++    struct terminal_witness_row *r;
++    uint64_t now;
++    if (!w) return;
++    r = &w->rows[w->seq % TERMINAL_WITNESS_ROWS];
++    memset(r, 0, sizeof(*r));
++    r->seq = ++w->seq;
++    r->event = event;
++    r->status = status;
++    r->generation = w->generation;
++    r->request_generation = w->request_generation;
++    r->request_usec = w->request_usec;
++    r->io_seq = w->io_seq;
++    r->request_io_seq = w->request_io_seq;
++    now = terminal_witness_now();
++    r->now_usec = now >= w->begin_usec ? now - w->begin_usec : 0;
++    r->clock_written = stream->clock_written;
++    r->clock_lastpos = stream->clock_lastpos;
++    r->held = stream->held_bytes;
++    r->pa_held = stream->pa_held_bytes;
++    r->period = stream->period_bytes;
++    r->rate = stream->ss.rate;
++    r->frame_size = pa_frame_size(&stream->ss);
++    r->started = stream->started;
++    r->pa_started = stream->pa_started;
++    r->rebase = stream->rebase_write_index;
++    r->underrun = stream->just_underran;
++    r->write_ok = w->write_ok;
++    r->write_failed = w->write_failed;
++    r->silence_ok = w->silence_ok;
++    r->silence_failed = w->silence_failed;
++    if (ti)
++    {
++        r->valid = 1;
++        r->read_corrupt = ti->read_index_corrupt;
++        r->write_corrupt = ti->write_index_corrupt;
++        r->read_index = ti->read_index;
++        r->write_index = ti->write_index;
++        r->since_underrun = ti->since_underrun;
++        r->sink_usec = ti->sink_usec;
++        r->transport_usec = ti->transport_usec;
++        r->playing = ti->playing;
++    }
++}
++static void terminal_witness_init(struct pulse_stream *stream)
++{
++    struct terminal_witness *w;
++    const char *enabled = getenv("CASKPORT_TIMING_RECEIPT");
++    if (!enabled || strcmp(enabled, "1") || stream->dataflow != eRender ||
++            !stream->stream || stream->haptic_alsa_path) return;
++    if (!(w = calloc(1, sizeof(*w)))) return;
++    w->index = pa_stream_get_index(stream->stream);
++    w->pid = getpid();
++    w->begin_usec = terminal_witness_now();
++    w->last_final = -1;
++    stream->terminal_witness = w;
++    terminal_witness_note(stream, TW_INIT, 0, NULL);
++}
++static void terminal_witness_epoch(struct pulse_stream *stream, int event)
++{
++    struct terminal_witness *w = stream->terminal_witness;
++    if (!w) return;
++    ++w->generation;
++    w->last_final = -1;
++    terminal_witness_note(stream, event, 0, NULL);
++}
++static void terminal_witness_request(struct pulse_stream *stream)
++{
++    struct terminal_witness *w = stream->terminal_witness;
++    uint64_t now;
++    if (!w) return;
++    w->request_generation = w->generation;
++    w->request_io_seq = w->io_seq;
++    now = terminal_witness_now();
++    w->request_usec = now >= w->begin_usec ? now - w->begin_usec : 0;
++}
++static void terminal_witness_write(struct pulse_stream *stream, uint32_t bytes, int result, int silence)
++{
++    struct terminal_witness *w = stream->terminal_witness;
++    if (!w) return;
++    ++w->io_seq;
++    if (silence)
++    {
++        if (result) w->silence_failed += bytes;
++        else w->silence_ok += bytes;
++    }
++    else
++    {
++        if (result) w->write_failed += bytes;
++        else w->write_ok += bytes;
++    }
++}
++static void terminal_witness_final(struct pulse_stream *stream)
++{
++    struct terminal_witness *w = stream->terminal_witness;
++    if (!w || !stream->clock_written || stream->held_bytes ||
++            w->last_final == stream->clock_written) return;
++    w->last_final = stream->clock_written;
++    terminal_witness_note(stream, TW_CLOCK_FINAL, 0, NULL);
++}
++static void terminal_witness_dump(struct pulse_stream *stream)
++{
++    struct terminal_witness *w = stream->terminal_witness;
++    uint64_t seq, first;
++    if (!w) return;
++    first = w->seq > TERMINAL_WITNESS_ROWS ? w->seq - TERMINAL_WITNESS_ROWS + 1 : 1;
++    fprintf(stderr, "CASKPORT_TIMING begin pid=%d index=%u first=%llu last=%llu\n",
++            w->pid, w->index, (unsigned long long)first, (unsigned long long)w->seq);
++    for (seq = first; seq <= w->seq; ++seq)
++    {
++        const struct terminal_witness_row *r = &w->rows[(seq-1) % TERMINAL_WITNESS_ROWS];
++        fprintf(stderr, "CASKPORT_TIMING row pid=%d index=%u seq=%llu event=%d status=%d "
++                 "gen=%llu reqgen=%llu requs=%llu nowus=%llu ioseq=%llu reqioseq=%llu written=%lld lastpos=%lld "
++                "held=%llu pending=%llu period=%llu rate=%u frame=%u started=%d pastarted=%d "
++                "rebase=%d underrun=%d valid=%d rc=%d wc=%d read=%lld write=%lld "
++                "sinkus=%llu transportus=%llu playing=%d since=%lld ok=%llu fail=%llu "
++                "silenceok=%llu silencefail=%llu\n",
++                w->pid, w->index, (unsigned long long)r->seq, r->event, r->status,
++                (unsigned long long)r->generation, (unsigned long long)r->request_generation,
++                (unsigned long long)r->request_usec, (unsigned long long)r->now_usec,
++                (unsigned long long)r->io_seq, (unsigned long long)r->request_io_seq,
++                (long long)r->clock_written, (long long)r->clock_lastpos,
++                (unsigned long long)r->held, (unsigned long long)r->pa_held,
++                (unsigned long long)r->period, r->rate, r->frame_size, r->started, r->pa_started,
++                r->rebase, r->underrun, r->valid, r->read_corrupt, r->write_corrupt,
++                (long long)r->read_index, (long long)r->write_index,
++                (unsigned long long)r->sink_usec, (unsigned long long)r->transport_usec,
++                r->playing, (long long)r->since_underrun, (unsigned long long)r->write_ok,
++                (unsigned long long)r->write_failed, (unsigned long long)r->silence_ok,
++                (unsigned long long)r->silence_failed);
++    }
++    fprintf(stderr, "CASKPORT_TIMING end pid=%d index=%u count=%llu\n",
++            w->pid, w->index, (unsigned long long)(w->seq-first+1));
++    fflush(stderr);
++    free(w);
++    stream->terminal_witness = NULL;
++}
++
++
+ typedef struct _ACPacket
+ {
+     struct list entry;
+@@ -2843,6 +3027,7 @@
+         }
+     }
+ 
++    if (SUCCEEDED(hr)) terminal_witness_init(stream);
+     *params->channel_count = stream->ss.channels;
+     *params->stream = (stream_handle)(UINT_PTR)stream;
+ 
+@@ -3007,6 +3192,7 @@
+ 
+     seek = stream->rebase_write_index ? PA_SEEK_RELATIVE_ON_READ : PA_SEEK_RELATIVE;
+     ret = pa_stream_write(stream->stream, buffer, bytes, NULL, 0, seek);
++    terminal_witness_write(stream, bytes, ret, 0);
+     if (!ret && stream->rebase_write_index)
+     {
+         TRACE("Rebased stream %p write index on Pulse read index.\n", stream);
+@@ -3023,6 +3209,7 @@
+     uint64_t gap_delta, max_gap, sane_gap;
+     int64_t gap, write_index;
+ 
++    terminal_witness_note(stream, TW_TIMING, 1, ti);
+     if (!ti || ti->read_index <= ti->write_index) return;
+     if (ti->read_index_corrupt || ti->write_index_corrupt)
+     {
+@@ -3084,7 +3271,8 @@
+ 
+         max_write = min(stream->period_bytes, silence_buf_size);
+         to_write = min((uint64_t)gap, (uint64_t)max_write) / frame_size * frame_size;
+-        pa_stream_write(stream->stream, silence_buf, to_write, NULL, 0, PA_SEEK_RELATIVE);
++        terminal_witness_write(stream, to_write,
++                pa_stream_write(stream->stream, silence_buf, to_write, NULL, 0, PA_SEEK_RELATIVE), 1);
+         ti = pa_stream_get_timing_info(stream->stream);
+         if (ti && ti->write_index <= write_index)
+         {
+@@ -3127,7 +3315,8 @@
+                 silence_buf_size = max(silence_buf_size, to_write);
+                 silence_buf = calloc(1, silence_buf_size);
+             }
+-            pa_stream_write(stream->stream, silence_buf, to_write, NULL, 0, PA_SEEK_RELATIVE);
++            terminal_witness_write(stream, to_write,
++                    pa_stream_write(stream->stream, silence_buf, to_write, NULL, 0, PA_SEEK_RELATIVE), 1);
+         }
+ 
+         stream->just_underran = FALSE;
+@@ -3274,6 +3463,7 @@
+     stream->update_timing_info_pending = FALSE;
+     if (!success)
+     {
++        terminal_witness_note(stream, TW_TIMING_ERROR, 0, NULL);
+         WARN("failed.\n");
+         return;
+     }
+@@ -3296,6 +3486,7 @@
+ 
+     if ((err = pa_stream_get_time(stream->stream, &stream_time)))
+     {
++        terminal_witness_note(stream, TW_TIMING_ERROR, err, NULL);
+         WARN("pa_stream_get_time failed with %d.\n", err);
+         return;
+     }
+@@ -3364,6 +3555,7 @@
+             {
+                 pa_operation_unref(o);
+                 stream->update_timing_info_pending = TRUE;
++                terminal_witness_request(stream);
+             }
+             else if (stream->update_timing_info_pending)
+             {
+@@ -3492,6 +3684,7 @@
+     }
+ 
+     pulse_lock();
++    terminal_witness_epoch(stream, TW_RELEASE);
+     remove_stream_from_period(stream);
+     if (stream->stream)
+     {
+@@ -3508,6 +3701,7 @@
+         snd_pcm_close(stream->haptic_pcm);
+     }
+     pulse_unlock();
++    terminal_witness_dump(stream);
+ 
+     if (stream->tmp_buffer) {
+         size = 0;
+@@ -3555,6 +3749,7 @@
+         return STATUS_SUCCESS;
+     }
+ 
++    terminal_witness_epoch(stream, TW_START_PRE);
+     if (pulse_stream_haptic(stream))
+     {
+         if (stream->haptic_pcm || pulse_haptic_refresh_path(stream))
+@@ -3582,6 +3777,7 @@
+         stream->just_started = TRUE;
+         pulse_add_stream_to_period(stream);
+     }
++    terminal_witness_note(stream, TW_START_POST, params->result, NULL);
+     pulse_unlock();
+     return STATUS_SUCCESS;
+ }
+@@ -3607,6 +3803,7 @@
+         return STATUS_SUCCESS;
+     }
+ 
++    terminal_witness_epoch(stream, TW_STOP_PRE);
+     params->result = S_OK;
+     if (pulse_stream_haptic(stream))
+     {
+@@ -3630,6 +3827,7 @@
+         stream->timeline_start_period_time = 0;
+         stream->timeline_start_stream_time = 0;
+     }
++    terminal_witness_note(stream, TW_STOP_POST, params->result, NULL);
+     pulse_unlock();
+     return STATUS_SUCCESS;
+ }
+@@ -3661,6 +3859,7 @@
+         return STATUS_SUCCESS;
+     }
+ 
++    terminal_witness_epoch(stream, TW_RESET_PRE);
+     if (stream->dataflow == eRender)
+     {
+         /* If there is still data in the render buffer it needs to be removed from the server */
+@@ -3697,6 +3896,7 @@
+         }
+         list_move_tail(&stream->packet_free_head, &stream->packet_filled_head);
+     }
++    terminal_witness_note(stream, TW_RESET_POST, S_OK, NULL);
+     pulse_unlock();
+     params->result = S_OK;
+     return STATUS_SUCCESS;
+@@ -4215,6 +4415,7 @@
+         *params->pos = stream->clock_lastpos;
+     else
+         stream->clock_lastpos = *params->pos;
++    terminal_witness_final(stream);
+     pulse_unlock();
+ 
+     TRACE("%p Position: %u\n", stream, (unsigned)*params->pos);
+@@ -4281,6 +4482,7 @@
+         goto exit;
+     }
+ 
++    terminal_witness_epoch(stream, TW_RATE_PRE);
+     new_ss = stream->ss;
+     new_ss.rate = params->rate;
+ 
+@@ -4305,6 +4507,7 @@
+     stream->ss = new_ss;
+ 
+     silence_buffer(new_ss.format, stream->local_buffer, stream->real_bufsize_bytes);
++    terminal_witness_note(stream, TW_RATE_POST, hr, NULL);
+ 
+ exit:
+     pulse_unlock();

@@ -587,3 +587,58 @@ If direct route prerequisites fail, report unverified. Driver
 timing/physical consumption, error handling and rate changes
 remain distinct pending work. No broad repair, new build,
 product change or weaker oracle; actual outcome pending.
+
+### Direct WASAPI actual result and source-local timing witness (diagnostic only)
+
+Direct replay 51990435510 authenticated receipt ZIP SHA-256
+`11081c6816d7f66996979aebbf3d7b4021a1756c232f3945a70bf5cfeaef6379`:
+native controls exact; PE32 immediate Stop/Reset loses exact last480,
+PE64 last960, after actual all-submitted 144000/clock576000/pad0.
+Both corresponding retained-running-stream arms exact full waveform;
+PE64 monitor at the clock receipt had only143760 frames, followed by
+actual full sequence while the same route was retained. This reproduces
+false completion below WinMM, independent of WOM_DONE delivery.
+It does not yet identify the correct PA timing predicate.
+
+The existing nominal period timer already requests asynchronous timing
+information, and pulse_write_index_catchup already obtains the cached
+structure. The diagnostic-only `winepulse-terminal-witness` patch,
+enabled only by `CASKPORT_TIMING_RECEIPT=1` on this separate branch,
+copies those **existing** cached raw values with a fixed 64-entry
+per-render-stream ring. No additional protocol query, timing
+interpolation, drain, playback wait, write, queue change or cursor
+retirement change. It also records the result of existing writes
+(including separately counted synthetic silence), generation, request I/O sequence (detects any subsequent application or silence write), and
+request generation/time, raw read/write indices, corruption flags,
+sink/transport usec, playing, since_underrun, rate/frame size,
+logical written/held/pending and clock, started/rebase/underrun flags.
+Null/missing/corrupt/stale generation or negative index remains
+unknown. The library cached stream index and local process PID are
+matched against independent actual pactl route/driver map. No raw
+PCM, prefix, private debug log or path is uploaded. Output is only
+at release, after disconnect, and numeric bounded receipts are
+validated for complete sequential ring, identity and final marker.
+
+The public PulseAudio v16.1 def.h documents since_underrun in bytes,
+and that playing alone does not prove device playback. The observed
+raw queue estimate does not include buffered sink data; timing may
+be stale and write-index corrections can include writes after the
+request. Thus no consumption or production predicate is claimed
+from the ring until actual data supports it. Start/Stop/Reset/rate
+attempts advance the witness generation before existing operations,
+so an in-flight previous-generation callback is not interpreted as
+fresh; write failures and sentinel negative since_underrun remain
+explicit. The local helper tests compile the exact extracted
+diagnostic ring after reversible patch check, verify opt-in,
+capture/haptic exclusion, wrapping, counters, generation, request I/O sequence (detects any subsequent application or silence write), and
+request identity, stale/unknown/malformed parser controls.
+This is source diagnostic instrumentation, **not a repair**.
+
+One diagnostic-only hosted build uses exact prior patch tree plus
+one witness patch, with no-trace and trace lanes on the same built
+binary. Native reference/force-prewarm controls are unchanged.
+PE32/PE64 direct immediate and monitor-held routes each run with
+trace disabled, then enabled in fresh isolated prefixes and private
+PA sinks. Runtime oracle remains strict, old red preserved, actual
+no-trace and trace results reported independently. Source model and
+actual runtime are separate. No release/merge.

@@ -1,0 +1,5 @@
+Feature: winepulse-terminal-witness
+Description: Diagnostic-only bounded existing Pulse timing and stream lifecycle receipts; no playback behavior change; not for release.
+Author: FurDra64 <152027224+FurDra64@users.noreply.github.com>
+Upstream-Status: none
+Depends-On: winepulse-local-admission
