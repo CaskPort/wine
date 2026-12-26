@@ -1,0 +1,68 @@
+diff --git a/dlls/win32u/input.c b/dlls/win32u/input.c
+--- a/dlls/win32u/input.c
++++ b/dlls/win32u/input.c
+@@ -703,7 +703,7 @@
+                              mi->dwFlags, mi->mouseData, mi->time );
+ }
+ 
+-static NTSTATUS send_mouse_motion( UINT flags )
++static NTSTATUS send_mouse_motion( void )
+ {
+     struct user_thread_info *info = get_user_thread_info();
+     INPUT input = info->mouse_motion;
+@@ -712,10 +712,11 @@
+     if (!input.mi.dwFlags && !input.mi.mouseData && !info->raw_mouse.count) return STATUS_SUCCESS; /* ignore empty inputs */
+ 
+     TRACE( "Sending %s (%u raw frames)\n", debugstr_mouseinput( &input.mi ), info->raw_mouse.count );
+-    status = server_send_hardware_message( info->mouse_hwnd, flags, &input, (LPARAM)&info->raw_mouse );
++    status = server_send_hardware_message( info->mouse_hwnd, info->mouse_flags, &input, (LPARAM)&info->raw_mouse );
+     memset( &info->mouse_motion, 0, sizeof(info->mouse_motion) );
+     info->raw_mouse.count = 0;
+     info->mouse_hwnd = NULL;
++    info->mouse_flags = 0;
+ 
+     return status;
+ }
+@@ -735,10 +736,13 @@
+     struct user_thread_info *info = get_user_thread_info();
+     BOOL send;
+ 
+-    /* don't accumulate if there's button / wheel / MOUSEEVENTF_MOVE_NOCOALESCE */
+-    send = input.mi.mouseData || (input.mi.dwFlags & ~(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE));
+-    if (send || info->mouse_hwnd != hwnd || is_clipped_motion( input.mi )) send_mouse_motion( flags );
+-    else if (info->raw_mouse.count + raw->count > ARRAY_SIZE(raw->data)) send_mouse_motion( flags );
++    /* Raw-only input must not acquire the flags of a subsequent legacy flush.
++     * Send it separately so each source sample keeps its own coordinates. */
++    send = (flags & SEND_HWMSG_NO_MSG) || input.mi.mouseData ||
++           (input.mi.dwFlags & ~(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE));
++    if (send || info->mouse_hwnd != hwnd || info->mouse_flags != flags || is_clipped_motion( input.mi ))
++        send_mouse_motion();
++    else if (info->raw_mouse.count + raw->count > ARRAY_SIZE(raw->data)) send_mouse_motion();
+ 
+     input.mi.dwFlags &= ~MOUSEEVENTF_MOVE_NOCOALESCE;
+     if (!input.mi.dwFlags) input = info->mouse_motion; /* only MOUSEEVENTF_MOVE_NOCOALESCE or raw */
+@@ -750,11 +754,12 @@
+     }
+ 
+     info->mouse_hwnd = hwnd;
++    info->mouse_flags = flags;
+     info->mouse_motion = input;
+     memcpy( info->raw_mouse.data + info->raw_mouse.count, raw->data, raw->count * sizeof(*raw->data) );
+     info->raw_mouse.count += raw->count;
+ 
+-    if (send) return send_mouse_motion( flags );
++    if (send) return send_mouse_motion();
+ 
+     TRACE( "Keeping %s (%u raw frames)\n", debugstr_mouseinput( &info->mouse_motion.mi ), info->raw_mouse.count );
+     return STATUS_SUCCESS;
+diff --git a/dlls/win32u/ntuser_private.h b/dlls/win32u/ntuser_private.h
+--- a/dlls/win32u/ntuser_private.h
++++ b/dlls/win32u/ntuser_private.h
+@@ -136,6 +136,7 @@
+     struct raw_mouse              raw_mouse;              /* accumulated hardware raw mouse frames */
+     INPUT                         mouse_motion;           /* accumulated hardware mouse motion */
+     HWND                          mouse_hwnd;             /* hardware mouse motion target window */
++    UINT                          mouse_flags;            /* accumulated hardware mouse send flags */
+     struct hardware_msg_data     *rawinput;               /* Current rawinput message data */
+     struct touchinput_thread_data *touchinput;            /* touch input thread local buffer */
+     UINT                          spy_indent;             /* Current spy indent */
