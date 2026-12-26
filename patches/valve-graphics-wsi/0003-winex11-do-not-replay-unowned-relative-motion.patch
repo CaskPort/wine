@@ -1,0 +1,16 @@
+diff --git a/dlls/winex11.drv/mouse.c b/dlls/winex11.drv/mouse.c
+--- a/dlls/winex11.drv/mouse.c
++++ b/dlls/winex11.drv/mouse.c
+@@ -1867,6 +1867,12 @@
+         if (!map_raw_event_coords_to_input( event, &input, TRUE )) return FALSE;
+         if (!(input.mi.dwFlags & MOUSEEVENTF_MOVE)) return FALSE;
+ 
++        /* A focused X11 client can also supply raw relative frames.
++         * Until desktop/client raw ownership is negotiated, do not replay
++         * the desktop's overlapping relative sample as cursor movement or
++         * a second WM_INPUT. Keep the existing absolute route unchanged. */
++        if (!(input.mi.dwFlags & MOUSEEVENTF_ABSOLUTE)) return TRUE;
++
+         NtUserSendHardwareInput( 0, SEND_HWMSG_NO_MSG, &input, 0 );
+         return TRUE;
+     }
