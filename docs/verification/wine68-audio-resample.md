@@ -217,3 +217,87 @@ controls and extended bounded latency metadata controls. New native C
 requires actual hosted libpulse-dev compilation/run; local Dot sandbox
 has no headers and denies native Pulse sockets. No actual cold/hold/prime
 result is claimed yet.
+
+## Actual 24-lane cold/prime discriminator: run 51966914608
+
+[Run 51966914608](https://github.com/CaskPort/wine/actions/runs/51966914608)
+remains red, seven strict passes of 24. Evidence artifact 17919262880,
+ZIP 26043 bytes SHA-256
+`6ec8a917664d8b0ceb1a09f38d56665d394ccc928c8a9cccc4d51673ce7c243c`.
+The measured rows used the same 48000 Hz stereo S16LE format and actual
+fixed/native variable/Wine route. The following table is from the actual
+receipts (bad frames; leading quiet/trailing quiet frames; active pre/post
+spill frames). A nonzero value may still differ in amplitude; the
+original oracle determines strict pass/fail.
+
+| Path/mode | Trivial configured, bad; lead/tail; pre/post | Auto configured, bad; lead/tail; pre/post |
+|---|---:|---:|
+| Native pacat close | 360; 360/0; 0/0 | 360; 360/0; 0/0 |
+| Native pacat prime | 0; 0/0; 0/0 | 0; 0/0; 0/0 |
+| Native fixed close | 720; 720/0; 0/0 | 720; 720/0; 0/0 |
+| Native fixed prime | 0; 0/0; 0/0 | 0; 0/0; 0/0 |
+| Native variable close | 720; 720/0; 0/0 | 728; 720/8; 0/0 |
+| Native variable prime | 0; 0/0; 0/0 | 12; 0/8; 4/0 |
+| PE32 close | 240; 240/0; 0/0 | 83; 75/8; 0/0 |
+| PE32 hold | 240; 240/0; 0/0 | 100; 92/8; 0/9 |
+| PE32 prime | 0; 0/0; 0/0 | 12; 0/8; 4/9 |
+| PE64 close | 240; 240/0; 0/0 | 70; 62/8; 0/0 |
+| PE64 hold | 231; 231/0; 0/0 | 248; 240/8; 0/0 |
+| PE64 prime | 0; 0/0; 0/0 | 54; 0/50; 4/0 |
+
+Native fixed and pacat both reported unreported method;
+native variable and Wine actual auto method was speex-float-1 and actual
+trivial method was trivial. All five trivial prime paths passed; all
+cold/hold trivial failures were leading-only, with zero tail loss and
+zero spill, including both Wine ABIs. This means the measured
+historical cold leading loss is reproducible on native clients, and
+there was **no measured Wine-specific residual tail in the trivial
+test environment once the guarded resampling confounder was removed**.
+This does not establish correctness on every backend. PE32 auto hold
+and prime have nine post-active frames (peak 10942); PE64 auto prime
+has 50 trailing quiet frames instead of native variable's eight. The
+auto unguarded tail/spill differences are not resolved by the guarded
+result and cannot be claimed fixed. Historical #65 remains red. No
+justified product patch yet.
+
+## Optional native-only null-sink rewind discriminator
+
+The next narrow A/B does not use or download Wine. PulseAudio 16.1
+[module-null-sink.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/modules/module-null-sink.c)
+(blob `714a81a6397324e30cf98a573c1876a0453620d4`) documents the
+`norewinds` switch (line 57), selects zero maximum rewind with that
+switch (125–128, 407–419), and implements rewind/render timing
+(195–253). [sink.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/pulsecore/sink.c#L1097)
+(blob `0f0dc56fc2c3b3e039bd7a0be0ffc4a9a9ec34f5`) passes a sink
+rewind into its monitor source. [source-output.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/pulsecore/source-output.c#L864)
+(blob `2e2b7a274a52cb0eaaec3cb0c05b6e7925e4518c`) handles the
+monitor output delay queue and rewind. That is a specific source-backed
+test of this virtual sink's rewind behavior, not an arbitrary latency
+parameter search or proposal to change production audio.
+
+Five isolated native-only lanes, always trivial configured and fixed-rate
+playback: exact prior pacat cold default vs norewinds=true; exact prior
+native fixed direct-drain cold default vs norewinds=true; native fixed
+prime norewinds=true positive control. Each verifies the one actual
+module-null-sink's argument from pactl, same original virtual sink/monitor,
+same original waveform bytes, same log level and pre-roll/capture/post-roll,
+exact native PID/route, all actual same PCM format, original strict
+oracle, and prior bounded latency/timing receipt. An unreported method
+remains unreported, not inferred copy. Only exact private child handles
+are terminated; ambiguous cleanup retains the private lane and stops.
+No Wine process, archive download, PE build, production configuration,
+physical audio, microphone or raw PCM upload.
+
+If disabled-rewind cold is intact while same-run default reproduces
+cold loss and the no-rewind prime control remains intact, the cold
+artifact depends on this virtual null sink's rewind setting under these
+test conditions; it does not prove the precise event sequence or justify
+disabling rewinds globally. If the matched default fails to reproduce,
+or no-rewind positive fails, no causal conclusion follows. If both
+cold lanes remain red, the switch alone does not explain cold loss.
+No additional guarded or 24-lane replay. PipeWire/Pulse bridge may be
+useful on the target system later; its isolated hosted routing has not
+been verified, and no substitute is represented here as a PipeWire
+runtime result. Local socket restrictions still prevent actual Pulse
+execution. Only native probe compilation and actual hosted five-lane
+results remain pending.
