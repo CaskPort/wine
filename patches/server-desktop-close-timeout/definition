@@ -1,0 +1,5 @@
+Feature: server-desktop-close-timeout
+Description: Preserve the default idle desktop close delay unless explicitly overridden.
+Author: FurDra64 <152027224+FurDra64@users.noreply.github.com>
+Upstream-Status: none
+Depends-On: valve-runtime-server
