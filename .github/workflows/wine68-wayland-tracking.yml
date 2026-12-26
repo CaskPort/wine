@@ -1,0 +1,92 @@
+name: Wine 68 sealed Wayland tracking ownership discriminator
+on:
+  push:
+    branches: [dot/diag-wine68-wayland-tracking]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  wayland:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [32,64]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact prior sealed artifact and manifest
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_ARTIFACT_ID: "17796040551"
+          EXPECTED_ARTIFACT_DIGEST: "91bebc2929bed960b259043a63a52ecff05c05ee18fa1624876e584e31188ec9"
+          EXPECTED_INNER: "e5bd488ef3bd1cce93eeadbe176ef8d29aa95844186419db8f995b81ae29f70f"
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-wayland-tracking && "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == e8e7f42ea41080b4428c94b4c2e16a1fd26f46b9 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/seat.py)" == 93f00a0b7de30be1fa0758436fd8645b7521d05a ]]
+          git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-wayland-tracking.yml diagnostics/wine68-wayland-unlock/{tracking-observer.cpp,tracking-native.py,tracking-lane.sh,tracking-verify.py} docs/patches/wayland-tracking-witness.md | sort | cmp - "$RUNNER_TEMP/changed"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/tracking-observer.cpp)" == 4571043946a957b17c16f5b026b34592603e4dad ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/tracking-native.py)" == 1d4fd61c10dd31c2f4a511346b75c9871de17c62 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/tracking-lane.sh)" == acab4429f602d38000fe9fbc40e508383a9683ec ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/tracking-verify.py)" == 99378ed1534c03478dd3cf1b056bed4c14cbfce5 ]]
+          mkdir -m 700 "$RUNNER_TEMP/runtime-evidence"
+          mkdir "$RUNNER_TEMP/runtime-evidence/matrix"
+          python3 -B diagnostics/wine68-wayland-unlock/tracking-native.py --self-test | tee "$RUNNER_TEMP/runtime-evidence/wire-self-test.txt"
+          printf 'NOT_RUN: startup gate not passed\n' > "$RUNNER_TEMP/runtime-evidence/matrix/status.txt"
+          r="$RUNNER_TEMP/runtime-evidence"
+          timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$EXPECTED_ARTIFACT_ID" > "$r/artifact.json"
+          timeout 240s gh api "repos/CaskPort/wine/actions/artifacts/$EXPECTED_ARTIFACT_ID/zip" > "$RUNNER_TEMP/candidate.zip"
+          export EXPECTED_PATCH_TREE=dd5267a4c607540d8df4409f2e1166dd112ad852
+          [[ "$(stat -c %s "$RUNNER_TEMP/candidate.zip")" == "521242837" ]]
+          # Reuse the immutable original verifier with explicit producer context, after consumer context was separately verified.
+          env GITHUB_SHA=b470cb34d7c5744806fa45d908fc591936c27ac9 GITHUB_RUN_ID=51640846991 GITHUB_REF=refs/heads/dot/diag-wine68-wayland-frame-split python3 -I diagnostics/wine68-wayland-unlock/tracking-verify.py "$r/artifact.json" "$RUNNER_TEMP/candidate.zip" "$RUNNER_TEMP/package" "$r/archive-seal.json"
+          rm "$RUNNER_TEMP/candidate.zip"
+          cp "$RUNNER_TEMP/package/"{BUILD-INFO.txt,SHA256SUMS} "$r/"
+      - name: Install only exact headless compositor and probes
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 g++-mingw-w64-x86-64 g++-mingw-w64-i686 sway wtype zstd libfreetype6 libwayland-client0 libwayland-cursor0 libxkbcommon0 libxkbregistry0 libgnutls30t64 libvulkan1 libasound2t64 libpulse0 libfontconfig1 libdbus-1-3 libgl1
+          sway --version | tee "$RUNNER_TEMP/runtime-evidence/sway-version.txt"
+          grep -qx "sway version 1.11" "$RUNNER_TEMP/runtime-evidence/sway-version.txt"
+      - name: Unpack authenticated build
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/install"
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/install.tar" "$RUNNER_TEMP/package/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/install.tar" "$RUNNER_TEMP/install" <<'PY'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],"r:") as t:t.extractall(sys.argv[2],filter="data")
+          PY
+          rm "$RUNNER_TEMP/install.tar"
+          [[ -x "$RUNNER_TEMP/install/bin/wine" && -x "$RUNNER_TEMP/install/bin/wineserver" ]]
+          sha256sum "$RUNNER_TEMP/install/lib/wine/x86_64-unix/winewayland.so" > "$RUNNER_TEMP/runtime-evidence/winewayland.sha256"
+          grep -q "^ddc69825e25ee5055e46c795e4ee1b5234f1f2bd076b41263664890aa35ad439 " "$RUNNER_TEMP/runtime-evidence/winewayland.sha256"
+      - name: Native host-focus and tracking owner discriminators
+        timeout-minutes: 7
+        env:
+          ABI: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          logs="$RUNNER_TEMP/runtime-evidence/matrix"
+          printf 'BEGIN: tracking owner/native host-focus discriminators\n' > "$logs/status.txt"
+          set +e
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted bash diagnostics/wine68-wayland-unlock/tracking-lane.sh "$RUNNER_TEMP/install" "$logs" "$ABI" tracking
+          rc=$?
+          set -e
+          printf 'EXIT %s\n' "$rc" > "$logs/status.txt"
+          exit "$rc"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine68-wayland-tracking-pe${{ matrix.abi }}-${{ github.sha }}
+          path: ${{ runner.temp }}/runtime-evidence/
+          if-no-files-found: error
+          retention-days: 7
