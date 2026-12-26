@@ -12,8 +12,8 @@ import zipfile
 SERIES="4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3"
 ARCHIVE="wine-wow64.tar.zst"
 REPO="CaskPort/wine"
-REF="refs/heads/dot/diag-wine68-wayland-frame-split"
-WORKFLOW=f"{REPO}/.github/workflows/wine68-wayland-frame-split.yml@{REF}"
+REF="refs/heads/dot/diag-wine68-wayland-moveresize-handoff"
+WORKFLOW=f"{REPO}/.github/workflows/wine68-wayland-moveresize-handoff.yml@{REF}"
 
 def sha(path):
     with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()

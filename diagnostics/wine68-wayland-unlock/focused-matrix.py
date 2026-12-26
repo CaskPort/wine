@@ -110,6 +110,40 @@ def geometry(before, during, after, resize):
     check(all(r == during for r in after), ("continued after release", during, after))
 
 
+def raw_leave_sample(rows,wire,stamp):
+    us=stamp*1000
+    pattern=(r"zwp_relative_pointer_v1[#@]\d+\.relative_motion\("+
+             str(us>>32)+r", "+str(us&0xffffffff)+r", -210\.0+, 0\.0+, -210\.0+, 0\.0+\)")
+    matches=list(re.finditer(pattern,wire))
+    # The exit packet must be followed by a native leave and frame, not
+    # paired with an absolute motion. Raw-only exit does not invent global coordinates.
+    sequence=[]
+    if len(matches)==1:
+        sequence=re.findall(r"wl_pointer[#@]\d+\.(leave|frame|motion|enter)\(",wire[matches[0].end():])[:2]
+    raw=[e for e in rows if e.name=="raw"]
+    moves=[e for e in rows if e.name=="move"]
+    data={"stamp":stamp,"native_sequence":sequence,"relative_wire_count":len(matches),
+          "raw":[e._asdict() for e in raw],"legacy_move_count":len(moves)}
+    data["status"]="PASS" if (sequence==["leave","frame"] and len(raw)==1 and
+        (raw[0].x,raw[0].y,raw[0].mask,raw[0].value)==(-210,0,0,0) and not moves
+        and not any(e.name=="raw_error" for e in rows)) else "FAIL"
+    return data
+
+def handoff_sample(resize,held_before,held_after,before_tick,before_left,after_rows,final_rows,after_tick):
+    transitions=[e.value&3 for e in after_rows+final_rows if e.name=="raw" and e.value&3]
+    result={"resize":resize,"held_before_physical_release":held_before,
+            "held_after_physical_release":held_after,
+            "before_tick":before_tick._asdict() if before_tick else None,
+            "raw_left_before_physical_release":before_left,
+            "raw_left_through_followup":transitions,
+            "after_tick":after_tick._asdict() if after_tick else None}
+    result["status"]="PASS" if (held_before and not held_after and before_tick and
+        not (before_tick.keys&1) and before_left==[1,2] and transitions==[1,2] and
+        after_tick and not after_tick.keys and not after_tick.capture
+        and not any(e.name=="raw_error" for e in after_rows+final_rows)) else "FAIL"
+    return result
+
+
 class Matrix:
     def __init__(self, work, logs, bits):
         self.logs = logs
@@ -227,8 +261,9 @@ class Matrix:
 
     def move(self, x, y, pause=.1):
         a, b, _, _ = rect()
-        self.p.move(a+self.dx+x, b+self.dy+y)
+        stamp=self.p.move(a+self.dx+x, b+self.dy+y)
         sleep(pause)
+        return stamp
 
     def button(self, key, down, pause=.065):
         self.p.button(key, down)
@@ -316,7 +351,13 @@ class Matrix:
 
     def leave(self):
         self.move(165, 65)
-        self.move(-45, 65, .3)
+        self.mark()
+        stamp=self.move(-45,65,.3)
+        rows=self.rows()
+        wire=(self.logs/"wine.log").read_text()
+        data=raw_leave_sample(rows,wire,stamp)
+        (self.logs/"leave-raw.json").write_text(json.dumps(data,indent=2)+"\n")
+        check(data["status"]=="PASS",("raw-only native exit frame",data))
         check(self.event("exit"), "no WM_MOUSELEAVE")
         self.mark()
         self.move(94, 85)
@@ -347,7 +388,16 @@ class Matrix:
             sleep(.15)
         sleep(.25)
         during = rect()
+        # Diagnostic distinction: host virtual seat still holds L here, but
+        # compositor took input ownership via native xdg move/resize + leave.
+        # The logical cancellation is not the later physical release.
+        held_before="L" in self.p.held
+        before_rows=self.rows()
+        before_tick=self.event("tick")
+        before_left=[e.value&3 for e in before_rows if e.name=="raw" and e.value&3]
         self.button("L", False, .25)
+        held_after="L" in self.p.held
+        after_rows=self.rows()
         nc = self.event("nc")
         after = [rect()]
         self.mark()
@@ -356,9 +406,14 @@ class Matrix:
             sleep(.23)
             after.append(rect())
         print("geometry", before, during, after, nc)
+        final_rows=self.rows()
+        result=handoff_sample(resize,held_before,held_after,before_tick,before_left,after_rows,final_rows,self.event("tick"))
+        with (self.logs/"moveresize-handoff.jsonl").open("a") as f:
+            f.write(json.dumps(result)+"\n")
         check(nc and nc.value == hit and nc.keys == 1, ("nc down", nc))
         geometry(before, during, after, resize)
-        idle(self.rows())
+        idle(final_rows)
+        check(result["status"]=="PASS",("logical handoff/physical release",result))
 
     def run(self):
         cases = [(k+"-"+kind, self.click, (k, kind)) for k in "LRMXY"
@@ -412,6 +467,29 @@ class Matrix:
         (self.logs/"close.txt").write_text("OBSERVER_COMPOSITOR_CLOSE_PASS\n")
 
 
+def test_handoff_witnesses():
+    def event(name,x=0,y=0,mask=0,value=0,keys=0,capture=0):
+        return Event(name,1,keys,mask,x,y,value,capture)
+    wire=("zwp_relative_pointer_v1#25.relative_motion(0, 106697000, -210.00000000, 0.00000000, -210.00000000, 0.00000000)\n"
+          "wl_pointer#24.leave(51, wl_surface#3)\nwl_pointer#24.frame()")
+    r=event("raw",x=-210)
+    for rows,w,expect in [([r],wire,"PASS"),([],wire,"FAIL"),([r,r],wire,"FAIL"),
+                          ([r,event("move")],wire,"FAIL"),
+                          ([r],wire.replace("leave(","motion("),"FAIL"),
+                          ([event("raw",x=-211)],wire,"FAIL")]:
+        check(raw_leave_sample(rows,w,106697)["status"]==expect,("exit witness",expect,rows,w))
+    tick=event("tick")
+    down,up=event("raw",value=1),event("raw",value=2)
+    good=dict(resize=False,held_before=True,held_after=False,before_tick=tick,
+              before_left=[1,2],after_rows=[down,up],final_rows=[tick],after_tick=tick)
+    check(handoff_sample(**good)["status"]=="PASS","handoff positive")
+    for bad in [dict(before_left=[1]),dict(final_rows=[up,tick]),dict(held_before=False),
+                dict(held_after=True),dict(before_tick=tick._replace(keys=1)),
+                dict(after_tick=tick._replace(keys=1)),dict(final_rows=[event("raw_error"),tick])]:
+        check(handoff_sample(**(good|bad))["status"]=="FAIL",("handoff negative",bad))
+    print("NATIVE_HANDOFF_WITNESS_SELF_TEST 14/14 PASS")
+
+
 def test_keyboard_wire():
     for line in ("[1947248.940] wl_keyboard#31.enter(15, wl_surface#3, array[0])",
                  "[1930026.680] wl_keyboard#37.enter(15, wl_surface#3, array[0])",
@@ -423,6 +501,7 @@ def test_keyboard_wire():
                  "wl_keyboard#31xenter(15, wl_surface#3, array[0])"):
         check(not KEYBOARD_ENTER.search(line),("invalid native keyboard enter accepted",line))
     print("KEYBOARD_WIRE_SELF_TEST 7/7 PASS")
+    test_handoff_witnesses()
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
