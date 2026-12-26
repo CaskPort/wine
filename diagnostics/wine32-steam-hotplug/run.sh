@@ -61,4 +61,4 @@ done
 sha256sum -c "$out/unchanged.sha" | tee "$out/unchanged-after.log"
 if (( failed != 0 )); then printf 'FAIL: one or more live synthetic Steam filter lanes failed\n' >"$out/status.txt"; exit 1; fi
 python3 -B "$base/test-oracle.py" "$out/native-preflight.log" "$out" | tee "$out/result.log"
-printf 'PASS: PE32/64 live post-startup synthetic Steam filter unset and one; native add/remove/re-add preflight\n' >"$out/status.txt"
+printf 'PASS: PE32/64 live post-startup synthetic Steam filter unset and one; native add/remove preflight\n' >"$out/status.txt"

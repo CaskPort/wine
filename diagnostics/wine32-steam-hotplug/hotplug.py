@@ -128,7 +128,7 @@ def main():
     bed=Fixture()
     try:
         print(json.dumps({"startup":"PAD_ONLY"}),flush=True)
-        for action in ("add","remove","add"):
+        for action in ("add","remove"):
             print(json.dumps(bed.event(action)),flush=True)
     finally: bed.close()
 

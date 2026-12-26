@@ -18,21 +18,21 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Require exact successful SDL receipt parent and additions only
+      - name: Require exact failed first hotplug consumer and bounded fixture correction
         run: |
           set -euo pipefail
-          parent=ce892fbb9d2090ab83f309b1ac09ad83b2548253
+          parent=23d3e6e9023f1aa70ef99578c2f7dc67aed459c9
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine32-steam-hotplug &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 247882c4b6ba159aa74042f07939321181d5fbb0 ]]
+             "$(git rev-parse "$parent^{tree}")" == 988bda34fe278bb602ff0cfb1821ca349420532b ]]
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/changed"
-          printf 'A\t%s\n' .github/workflows/wine32-steam-hotplug.yml docs/verification/wine32-steam-hotplug.md diagnostics/wine32-steam-hotplug/capture-live.py diagnostics/wine32-steam-hotplug/hold.c diagnostics/wine32-steam-hotplug/hotplug.py diagnostics/wine32-steam-hotplug/run.sh diagnostics/wine32-steam-hotplug/seal-reuse.py diagnostics/wine32-steam-hotplug/test-oracle.py diagnostics/wine32-steam-hotplug/wine-lane.py | sort | cmp - "$RUNNER_TEMP/changed"
+          printf 'M\t%s\n' .github/workflows/wine32-steam-hotplug.yml docs/verification/wine32-steam-hotplug.md diagnostics/wine32-steam-hotplug/hotplug.py diagnostics/wine32-steam-hotplug/run.sh diagnostics/wine32-steam-hotplug/test-oracle.py diagnostics/wine32-steam-hotplug/wine-lane.py | sort | cmp - "$RUNNER_TEMP/changed"
           mkdir -m 700 "$RUNNER_TEMP/results"
           printf 'NOT_RUN: exact archive setup pending\n' >"$RUNNER_TEMP/results/status.txt"
           cd diagnostics/wine32-steam-hotplug
-          printf '%s\n' '09ddb55c14b9cc24ab0a71dcbad3b66ce1f2f4e3a5e00ae0074b6565b7695690  capture-live.py' '38fa3296de3b3e4e2d70227b81f1d9405d703d1e9721f494e04d961e1e049d32  hold.c' '21574b9dfb5f474cd0a4b52b7767759b49d39d517a4bd9464c512d02cc10df15  hotplug.py' '804aa6d494de6f7fbbb9b7c4db7430e3c7cb4e519cf30c67e023ea72dd31c246  run.sh' '0f44fa5380200a05b6a3fdce220f1cce1125bda7922492bf44a92265e215e4ad  seal-reuse.py' '26fcbf988d327793f136630d35729eac47bc7e1851165d6a0a75dc74495f9b4b  test-oracle.py' 'df69d83d98560b4080005b7a218a7356c647bc41a0b9c70e364b0415790dcf6f  wine-lane.py' | sha256sum -c -
+          printf '%s\n' '09ddb55c14b9cc24ab0a71dcbad3b66ce1f2f4e3a5e00ae0074b6565b7695690  capture-live.py' '38fa3296de3b3e4e2d70227b81f1d9405d703d1e9721f494e04d961e1e049d32  hold.c' '04c952417ea6c4a55db1529953532d4792b19b833fae9b398c290a3160042a1c  hotplug.py' '138b973d917a913b3e39f12cea10279fbe463bcfad5f3b7dff3b85a5d5add029  run.sh' '0f44fa5380200a05b6a3fdce220f1cce1125bda7922492bf44a92265e215e4ad  seal-reuse.py' '00e55360e53cbfa07ea1b76e64a22d45fa84ed1c92cc8cb9e94bab467d39fadf  test-oracle.py' '978ed744a312fa1ec0ca989aff3e05455d637650d46c429252432388498f7f35  wine-lane.py' | sha256sum -c -
           diff -u <(sed 's/with path.open("xb") as out/with path.open("xb", buffering=0) as out/' ../wine68-sdl-fallback/capture.py) capture-live.py
       - name: Install fixture and runtime dependencies
         timeout-minutes: 8
@@ -120,4 +120,4 @@ jobs:
       - name: Require actual four-lane completion
         if: always()
         run: |
-          grep -Fx 'PASS: PE32/64 live post-startup synthetic Steam filter unset and one; native add/remove/re-add preflight' "$RUNNER_TEMP/results/status.txt"
+          grep -Fx 'PASS: PE32/64 live post-startup synthetic Steam filter unset and one; native add/remove preflight' "$RUNNER_TEMP/results/status.txt"

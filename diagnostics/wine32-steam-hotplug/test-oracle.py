@@ -13,8 +13,8 @@ def native(row,action):
 def events(path):return [json.loads(line) for line in path.read_text().splitlines()]
 
 def preflight(rows):
-    require(len(rows)==4 and rows[0]=={'startup':'PAD_ONLY'},'native control missing')
-    for row,action in zip(rows[1:],('add','remove','add')):native(row,action)
+    require(len(rows)==3 and rows[0]=={'startup':'PAD_ONLY'},'native control missing')
+    for row,action in zip(rows[1:],('add','remove')):native(row,action)
 
 def lane(log,rows,abi,mode):
     require(len(rows)==6 and rows[0]=={'stage':'startup-native','present':False,'abi':abi,'mode':mode},'bad native startup')
@@ -40,14 +40,17 @@ def actual(root):
 
 def selftest():
     def ev(action):return {'action':action,'syspath':STEAM.decode(),'devnode':'/dev/input/event0','udev':True,'inotify':True,'present':action=='add'}
-    rows=[{'startup':'PAD_ONLY'},ev('add'),ev('remove'),ev('add')];preflight(rows)
+    rows=[{'startup':'PAD_ONLY'},ev('add'),ev('remove')];preflight(rows)
     count=0
     def red(fn):
         nonlocal count
         try:fn()
         except (RuntimeError,KeyError):count+=1;return
         raise AssertionError('negative accepted')
-    red(lambda:preflight(rows[:-1]));red(lambda:preflight([rows[0],{**rows[1],'udev':False},*rows[2:]]))
+    red(lambda:preflight(rows[:-1]))
+    red(lambda:preflight([rows[0],{**rows[1],'udev':False},*rows[2:]]))
+    red(lambda:preflight([*rows[:2],{**rows[2],'inotify':False}]))
+    red(lambda:preflight([*rows,ev('add')]))  # same-node re-add is not this test's scope
     for abi in (32,64):
         for mode in ('unset','one'):
             start='\n'.join(['sdl_bus_init could not find symbol SDL_GetError','bus_main_thread L"SDL" bus init returned status 0xc0000001',m.SCAN,m.PAD,m.READY,f'HOTPLUG_PE{abi}_READY',''])

@@ -86,7 +86,7 @@ def main():
         else:
             note({'stage':'wine-remove-not-asserted'})
         # Avoid conflating asynchronous PnP removal/re-enumeration with filter
-        # parity: same-node re-add is tested by independent native preflight.
+        # parity: same-node re-add is not tested by this libumockdev fixture.
         stop.touch(exist_ok=False)
         deadline=time.monotonic()+8
         exitfile=log.with_suffix('.log.exit')
