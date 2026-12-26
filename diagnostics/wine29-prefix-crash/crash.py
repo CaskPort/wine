@@ -43,7 +43,8 @@ def cleanup(prefix,install,env,report):
         time.sleep(.2)
     raise RuntimeError('cleanup state not independently quiescent')
 
-def run_case(z,pin,case,out):
+def run_case(z,pin,case,out,traced=True,pair_mode=False):
+    req(traced or pair_mode,'untraced mode is scoped to the paired diagnostic')
     case.mkdir(mode=0o700);out.mkdir(mode=0o700)
     install=case/'install';prefix=case/'prefix';home=case/'home';home.mkdir()
     for n in ('config','data','cache'):(home/n).mkdir()
@@ -55,7 +56,9 @@ def run_case(z,pin,case,out):
       'WINEPREFIX':str(prefix),'WINEARCH':'win64','WINELOADER':str(wine),'WINESERVER':str(server),
       'WINEDLLOVERRIDES':'winemenubuilder.exe,mscoree,mshtml=d','WINEDEBUG':'-all','LC_ALL':'C','TZ':'UTC'}
     req(not any((case/n).exists() for n in ('client.pid','client.rc','boot.log')),'stale receipt')
-    report=dict(arch='WOW64 win64 prefix, not native i386',source_merge=pin[0],source_run=pin[1],observations=[],status='NOT_PROVEN')
+    report=dict(arch='WOW64 win64 prefix, not native i386',source_merge=pin[0],source_run=pin[1],archive_sha256=pin[3],observations=[],status='NOT_PROVEN',
+                traced=traced,pair_mode=pair_mode,prefix_path=str(prefix),environment_sha256=hashlib.sha256(json.dumps(env,sort_keys=True).encode()).hexdigest(),
+                wine_sha256=OLD['sha'](wine),server_sha256=OLD['sha'](server),core_limit=list(resource.getrlimit(resource.RLIMIT_CORE)))
     proc=None;clean=False;start=time.monotonic();last=None
     def save(): (out/'result.json').write_text(json.dumps(report,sort_keys=True)+'\n')
     def observe():
@@ -88,48 +91,77 @@ def run_case(z,pin,case,out):
         # The wrapper's wait gives direct-client exit independently of strace,
         # which may keep running while the traced Wine daemon survives.
         shell='"$1" wineboot.exe --init & child=$!; printf "%s\\n" "$child" > "$2"; wait "$child"; rc=$?; printf "%s\\n" "$rc" > "$3.tmp"; mv -- "$3.tmp" "$3"; exit "$rc"'
+        report['boot_wrapper_sha256']=hashlib.sha256(shell.encode()).hexdigest()
         observe()
         with boot.open('xb') as f:
-            proc=sp.Popen(['strace','-ff','-ttt','-s','256','-e','trace=%process,kill,tgkill,tkill','-e','signal=SIGSEGV,SIGABRT,SIGTERM,SIGINT,SIGKILL',
-                '-o',str(case/'trace'),'/bin/bash','-c',shell,'boot-wrapper',str(wine),str(pidfile),str(receipt)],env=env,stdin=sp.DEVNULL,stdout=f,stderr=sp.STDOUT)
+            tracer=['strace','-ff','-ttt','-s','256','-e','trace=%process,kill,tgkill,tkill','-e','signal=SIGSEGV,SIGABRT,SIGTERM,SIGINT,SIGKILL',
+                '-o',str(case/'trace')]
+            wrapper=['/bin/bash','-c',shell,'boot-wrapper',str(wine),str(pidfile),str(receipt)]
+            proc=sp.Popen((tracer if traced else [])+wrapper,env=env,stdin=sp.DEVNULL,stdout=f,stderr=sp.STDOUT)
+            report['launcher_pid']=proc.pid
             deadline=start+180
             while not receipt.exists():
                 observe()
-                req(proc.poll() is None,'tracer exited before client receipt')
+                req(proc.poll() is None or receipt.exists(),'launcher exited before client receipt')
                 req(time.monotonic()<deadline,'direct boot deadline')
                 req(boot.stat().st_size<=1024*1024 and sum(p.stat().st_size for p in case.glob('trace.*'))<=trace.CAP,'live capture bound')
                 time.sleep(.05)
-            report['direct_receipt']={'pid':int(pidfile.read_text()),'rc':int(receipt.read_text())};observe();boot_receipt('boot_at_direct_exit')
-        # No additional Wine client; inspect the first boot window only.
-        # A short bound permits trace terminal publication, not timer comparison.
-        deadline=time.monotonic()+5
-        while True:
-            observe();events=parse_trace()
-            try:
+            receipt_at=time.monotonic()
+            report['direct_receipt']={'pid':int(pidfile.read_text()),'rc':int(receipt.read_text())};report['direct_elapsed_seconds']=round(receipt_at-start,3)
+            observe();boot_receipt('boot_at_direct_exit')
+        # The paired lanes have the exact same observation window and no trace
+        # parsing until its boundary. Historical unpaired mode remains unchanged.
+        if pair_mode:
+            deadline=receipt_at+5
+            while time.monotonic()<deadline:
+                observe();time.sleep(min(.05,max(0,deadline-time.monotonic())))
+            observe();report['post_direct_elapsed_seconds']=round(time.monotonic()-receipt_at,3)
+            boot_receipt('boot_before_cleanup')
+            report['source_sigsegv_message']=report['boot_before_cleanup']['source_sigsegv_message']
+            report['pre_cleanup_hives']=report['boot_before_cleanup_hives']
+            if traced:
+                events=parse_trace()
                 parsed=trace.classify(events,{str(server),str(server.resolve())},report['direct_receipt']['pid'],report['direct_receipt']['rc'],resolver)
-                if parsed['faults'] or time.monotonic()>=deadline:break
-            except RuntimeError as e:
-                report['trace_verdict_failure']=str(e);save()
-                if time.monotonic()>=deadline:raise
-            time.sleep(.05)
-        report.pop('trace_verdict_failure',None)
-        report['trace']=parsed
-        boot_receipt('boot_before_cleanup')
-        report['source_sigsegv_message']=report['boot_before_cleanup']['source_sigsegv_message']
-        report['pre_cleanup_hives']=report['boot_before_cleanup_hives']
-        # Require an independently held lock and staged PID/starttime for at
-        # least one kernel-faulting daemon, not merely its executable name.
-        matches=trace.owner_matches(parsed,report['observations'])
-        report['independent_fault_owner_matches']=matches
-        report['status']='SERVER_FAULT_PID_AND_LOCK_PROVEN' if matches and report['source_sigsegv_message'] and parsed['status']=='SERVER_FAULT_WITH_TERMINAL_SIGNAL' else 'SERVER_FAULT_NOT_FULLY_PROVEN'
+                report['trace']=parsed
+                matches=trace.owner_matches(parsed,report['observations'])
+                report['independent_fault_owner_matches']=matches
+                report['status']='SERVER_FAULT_PID_AND_LOCK_PROVEN' if matches and report['source_sigsegv_message'] and parsed['status']=='SERVER_FAULT_WITH_TERMINAL_SIGNAL' else 'SERVER_FAULT_NOT_FULLY_PROVEN'
+            else:
+                report['direct_wrapper_terminal']=proc.wait(timeout=2)
+                req(report['direct_wrapper_terminal']==report['direct_receipt']['rc'],'untraced direct wrapper receipt mismatch')
+                report['status']='UNTRACED_BOOT_OBSERVATION_COMPLETE'
+        else:
+            # No additional Wine client; inspect the first boot window only.
+            # A short bound permits trace terminal publication, not timer comparison.
+            deadline=time.monotonic()+5
+            while True:
+                observe();events=parse_trace()
+                try:
+                    parsed=trace.classify(events,{str(server),str(server.resolve())},report['direct_receipt']['pid'],report['direct_receipt']['rc'],resolver)
+                    if parsed['faults'] or time.monotonic()>=deadline:break
+                except RuntimeError as e:
+                    report['trace_verdict_failure']=str(e);save()
+                    if time.monotonic()>=deadline:raise
+                time.sleep(.05)
+            report.pop('trace_verdict_failure',None)
+            report['trace']=parsed
+            boot_receipt('boot_before_cleanup')
+            report['source_sigsegv_message']=report['boot_before_cleanup']['source_sigsegv_message']
+            report['pre_cleanup_hives']=report['boot_before_cleanup_hives']
+            # Require an independently held lock and staged PID/starttime for at
+            # least one kernel-faulting daemon, not merely its executable name.
+            matches=trace.owner_matches(parsed,report['observations'])
+            report['independent_fault_owner_matches']=matches
+            report['status']='SERVER_FAULT_PID_AND_LOCK_PROVEN' if matches and report['source_sigsegv_message'] and parsed['status']=='SERVER_FAULT_WITH_TERMINAL_SIGNAL' else 'SERVER_FAULT_NOT_FULLY_PROVEN'
     except Exception as e:
         report['failure']=str(e)
         # v1 lost these witnesses when the predicate rejected a trace. Capture
         # before cleanup on every path; do not let the receipt repair the verdict.
         try:boot_receipt('boot_before_cleanup')
         except Exception as receipt_error:report['boot_receipt_failure']=str(receipt_error)
-        try:parse_trace()
-        except Exception as receipt_error:report['trace_receipt_failure']=str(receipt_error)
+        if traced:
+            try:parse_trace()
+            except Exception as receipt_error:report['trace_receipt_failure']=str(receipt_error)
         save()
     finally:
         # Forced teardown is separate from the pre-cleanup crash witness.

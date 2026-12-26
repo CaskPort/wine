@@ -80,6 +80,12 @@ def proc_identity(proc):
     fields=raw[end+2:].split()
     return fields[0],fields[19]
 
+def proc_tracer_pid(proc):
+    lines=(proc/'status').read_text().splitlines()
+    tracer=[int(l.split(':',1)[1].strip()) for l in lines if l.startswith('TracerPid:')]
+    req(len(tracer)==1 and tracer[0]>=0,'missing tracer identity')
+    return tracer[0]
+
 def process_witness(prefix,install,uid):
     target=b'WINEPREFIX='+os.fsencode(prefix)
     active=[];unknown=[]
@@ -106,14 +112,17 @@ def process_witness(prefix,install,uid):
                 unknown.append(dict(pid=int(proc.name),reason='Wine-like environment unreadable'))
                 continue
             if target not in raw.split(b'\0'):continue
+            role='server' if exe.name.startswith('wineserver') else 'client'
+            tracer_pid=None
+            if role=='server' and staged:
+                tracer_pid=proc_tracer_pid(proc)
             state2,start2=proc_identity(proc)
             if state2=='Z':continue
             if start2!=start:
                 unknown.append(dict(pid=int(proc.name),reason='PID reused during observation'))
                 continue
             active.append(dict(pid=int(proc.name),start=start,
-                               role='server' if exe.name.startswith('wineserver') else 'client',
-                               staged=staged))
+                               role=role,staged=staged,tracer_pid=tracer_pid))
         except (FileNotFoundError,ProcessLookupError,NotADirectoryError):
             continue
         except (OSError,ValueError,IndexError):
