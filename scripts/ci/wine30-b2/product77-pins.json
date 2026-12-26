@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "repository": "CaskPort/wine",
+  "repository_id": 1389904798,
+  "pr": 77,
+  "head": "e68c2e92e578c27aaa168d58a0693e8e2fa18b2b",
+  "head_branch": "dot/fix-wayland-state-unlock",
+  "base": "6412bf8f4074ee229683e0c9d69ae3b42361cbda",
+  "base_branch": "sync/20261212-9375e13e1e0",
+  "merge": "c148c268b0dcbeedd952e5f405ad349898d76fda",
+  "merge_tree": "2d256ad13a06caa20f0b13046eb2289c9225e742",
+  "patch_tree": "07a83b81eb168e04f0afe002089d9dcb20f2b1c5",
+  "series_sha256": "4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3",
+  "run_id": 51962479718,
+  "job_id": 160658667695,
+  "workflow_id": 400219039,
+  "run_attempt": 1,
+  "inner_sha256": "e667113e16ff393e4962ce83fdc09afab4b5614d1c64b6326ca6abc60816b87c",
+  "artifacts": {
+    "candidate": {
+      "id": 17921585565,
+      "name": "wow64-candidate-c148c268b0dcbeedd952e5f405ad349898d76fda-1",
+      "bytes": 521116990,
+      "sha256": "b2b7cea25136c7557d44e38b9b085c1f40e446c14d49aea5c5f0d82a162326e7",
+      "expires_at": "2027-01-02T15:56:13Z"
+    },
+    "boot": {
+      "id": 17921083025,
+      "name": "wow64-boot-log-c148c268b0dcbeedd952e5f405ad349898d76fda-1",
+      "bytes": 866,
+      "sha256": "f443e59472956cd999c3854992e8274e275fac915478227cbaba2989d0a4206d",
+      "expires_at": "2027-01-02T15:56:45Z"
+    }
+  }
+}
