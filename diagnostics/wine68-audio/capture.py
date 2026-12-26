@@ -195,7 +195,11 @@ def capture(bits, mode, method, root, work, trace, rewind=None, terminal=False):
                 require(interposer.is_file(),"diagnostic interposer unavailable")
                 raw_trace=work/"terminal.pa"
                 raw_trace.touch(mode=0o600,exist_ok=False)
-                app_env=dict(env,LD_PRELOAD=str(interposer),CASKPORT_PA_TRACE=str(raw_trace))
+                health=work/"terminal.pa.healthy"
+                with os.fdopen(os.open(health,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"wb") as marker:
+                    marker.write(b"healthy\n")
+                app_env=dict(env,LD_PRELOAD=str(interposer),CASKPORT_PA_TRACE=str(raw_trace),
+                             CASKPORT_PA_TRACE_HEALTH=str(health))
                 if bits: app_env["WINEDEBUG"]="-all,+timestamp,+pid,+tid,+pulse,+winmm,+mmdevapi"
             app=sp.Popen(cmd,cwd=work,env=app_env,stdout=sp.PIPE,stderr=logs,text=True)
             witnessed=False

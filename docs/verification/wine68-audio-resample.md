@@ -463,3 +463,32 @@ Explicit paused/reset behavior, short buffers, queued/continuous
 buffers, two ABIs and genuine end-to-end playback would require
 separate regression tests before a product change. No product patch
 or new Wine build in this step.
+
+### Terminal trace compile failure and retry guard
+
+[Run 51970832916](https://github.com/CaskPort/wine/actions/runs/51970832916),
+job 160685122625, failed compiling the diagnostic interposer with fortified
+headers: terminal_trace.c:67:11 ignoring the return value of write
+(`-Werror=unused-result`). No playback/runtime verdict was produced.
+The retry preserves all five exact lanes, original oracle, archive and
+route witnesses. Explicitly check the append return and close status.
+Any short append, write/open/close error or overflow invalidates a
+pre-created private health witness (unlink, with truncation fallback)
+and sets a sticky process flag; subsequent receipts stop rather than
+reporting a normal completion. The parser requires the exact health
+witness and a complete final newline in addition to all existing
+route/terminal checks. A failed trace cannot suppress the PCM oracle
+and the original PA call result is untouched. Health and raw trace
+remain confined to private lane storage; neither is uploaded.
+
+Local strict compile used official PulseAudio v16.1 headers and
+`-O2 -D_FORTIFY_SOURCE=2 -Wall -Wextra -Werror` linked to installed
+libpulse.so.0. Real no-server disconnect with diagnostic interposer
+and injected short-write and EIO cases all preserved the actual
+libpulse return code -15. Normal append produced 58 bytes and retained
+health; forced short append produced 29 bytes and invalidated health;
+forced EIO produced zero bytes and invalidated health. This proves
+the error-handling path, not actual sound playback. The independent
+parser accepts an exact health marker and rejects missing, empty,
+symlinked and truncated witnesses. Actual hosted five-lane result
+remains pending on retry.

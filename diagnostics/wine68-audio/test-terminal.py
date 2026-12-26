@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 import capture
 from terminal_capture import TRIALS
-from terminal_trace import pa_summary,wine_summary
+from terminal_trace import pa_summary,wine_summary,terminal_summary
 
 PID,INDEX=12,9
 def row(event,arg=0,t=1000,read=800,write=1000,age=100,valid=1,pid=PID,index=INDEX,result=0):
@@ -32,12 +32,26 @@ class Controls(unittest.TestCase):
                 self.assertIn("cached_pending_bytes=unknown",pa_summary(bad,PID,INDEX,0 if native else 32)[2])
     def test_reject_bad_route_or_malformed_calls(self):
         s=fixture()
-        for data,pid,index in ((s,99,8),(s,PID,10),(s+"OVERFLOW 12\n",PID,INDEX),
+        for data,pid,index in ((s,99,8),(s,PID,10),(s+"OVERFLOW 12\n",PID,INDEX),(s.rstrip("\n"),PID,INDEX),
                                (s.replace("disconnect 0","disconnect 1"),PID,INDEX),
                                (s.replace("write 1920 0","write 1920 -1",1),PID,INDEX),
                                (s.replace("cork 1","cork 0"),PID,INDEX),
                                (s.replace(row("disconnect",0,1100),""),PID,INDEX)):
             with self.assertRaises(ValueError): pa_summary(data,pid,index,32)
+    def test_missing_or_invalid_health_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"terminal.pa";p.write_text(fixture(True))
+            marker=p.with_name(p.name+".healthy")
+            with self.assertRaises(ValueError): terminal_summary(p,None,PID,INDEX,0,144000)
+            marker.write_bytes(b"healthy\n")
+            self.assertIn("pa_route_stream_match=true",terminal_summary(p,None,PID,INDEX,0,144000)[0])
+            marker.write_bytes(b"")
+            with self.assertRaises(ValueError): terminal_summary(p,None,PID,INDEX,0,144000)
+            marker.unlink()
+            foreign=Path(d)/"other";foreign.write_bytes(b"healthy\n")
+            marker.symlink_to(foreign)
+            with self.assertRaises(ValueError): terminal_summary(p,None,PID,INDEX,0,144000)
+
     def test_wine_clock_and_terminal_order(self):
         lines=("123:trace:pulse:pulse_get_position 0x123 Position: 570240\n"
                "124:trace:pulse:pulse_get_position 0x123 Position: 576000\n"

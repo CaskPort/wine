@@ -14,6 +14,7 @@
 
 #define MAX_ROWS 4096
 static atomic_uint rows;
+static atomic_bool receipt_failed;
 struct observation {
     uint32_t index;
     uint64_t monotonic_us;
@@ -45,27 +46,52 @@ static struct observation observe(pa_stream *s)
     return o;
 }
 
+/* A pre-created private health witness is invalidated on any failed
+ * append. Do not alter the intercepted Pulse operation's return value.
+ * A sticky process flag also prevents any later partial trace from
+ * pretending to have reached a normal terminal disconnect. */
+static void mark_receipt_failed(void)
+{
+    const char *health=getenv("CASKPORT_PA_TRACE_HEALTH");
+    atomic_store_explicit(&receipt_failed,1,memory_order_relaxed);
+    if (health && *health && unlink(health)<0)
+    {
+        /* A failed metadata unlink can still permit truncation; either
+         * missing or empty health witness is rejected by the parser. */
+        int fd=open(health,O_WRONLY|O_TRUNC|O_CLOEXEC|O_NOFOLLOW);
+        if (fd>=0) close(fd);
+    }
+}
+
 static void receipt(const char *event,int64_t arg,int result,struct observation o)
 {
     const char *path=getenv("CASKPORT_PA_TRACE");
     char line[384];
     unsigned n;
-    int fd,len;
+    int fd,len,closed;
+    ssize_t written;
     if (!path || !*path) return;
+    if (atomic_load_explicit(&receipt_failed,memory_order_relaxed))
+    {
+        mark_receipt_failed();
+        return;
+    }
     n=atomic_fetch_add_explicit(&rows,1,memory_order_relaxed);
-    if (n>MAX_ROWS) return;
+    if (n>MAX_ROWS) { mark_receipt_failed(); return; }
     if (n==MAX_ROWS) len=snprintf(line,sizeof line,"OVERFLOW %ld\n",(long)getpid());
     else len=snprintf(line,sizeof line,"%ld %" PRIu32 " %" PRIu64 " %s %" PRId64 " %d %d %d %" PRId64
                       " %" PRId64 " %" PRIu64 " %" PRIu64 " %" PRId64 "\n",
                       (long)getpid(),o.index,o.monotonic_us,event,arg,result,o.valid,o.playing,
                       o.read_index,o.write_index,o.sink_us,o.transport_us,o.age_us);
-    if (len<=0 || len>=(int)sizeof line) return;
+    if (len<=0 || len>=(int)sizeof line) { mark_receipt_failed(); return; }
     fd=open(path,O_WRONLY|O_APPEND|O_CLOEXEC|O_NOFOLLOW);
-    if (fd<0) return;
+    if (fd<0) { mark_receipt_failed(); return; }
     /* One append preserves row boundaries; a short write is a malformed
      * receipt and rejected by the independent parser. */
-    (void)write(fd,line,(size_t)len);
-    close(fd);
+    written=write(fd,line,(size_t)len);
+    closed=close(fd);
+    if (written!=(ssize_t)len || closed!=0 || n==MAX_ROWS)
+        mark_receipt_failed();
 }
 
 static void *real_symbol(const char *name)

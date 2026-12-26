@@ -10,7 +10,7 @@ ROW=re.compile(r"([1-9][0-9]{0,9}) ([0-9]{1,10}) ([0-9]{1,18}) ("+"|".join(EVENT
                r") (-?[0-9]{1,18}) (-?[0-9]{1,10}) ([01]) ([01]) (-?[0-9]{1,19}) (-?[0-9]{1,19}) ([0-9]{1,18}) ([0-9]{1,18}) (-?[0-9]{1,19})")
 
 def parse(raw,pid,index):
-    require(0<len(raw)<=2_000_000,"private PA trace missing/oversize")
+    require(0<len(raw)<=2_000_000 and raw.endswith("\n"),"private PA trace missing/oversize/truncated")
     selected=[]
     for line in raw.splitlines():
         m=ROW.fullmatch(line)
@@ -85,6 +85,9 @@ def wine_summary(path,frames):
 
 def terminal_summary(raw_path,debug_path,pid,index,bits,frames):
     p=Path(raw_path)
+    health=p.with_name(p.name+".healthy")
+    require(health.is_file() and not health.is_symlink() and health.stat().st_size==8 and
+            health.read_bytes()==b"healthy\n","private PA trace append health unproven")
     require(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=2_000_000,
             "private PA trace missing/oversize")
     out=pa_summary(p.read_text(),pid,index,bits)
