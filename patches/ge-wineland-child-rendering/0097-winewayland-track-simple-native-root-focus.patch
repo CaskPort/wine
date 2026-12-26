@@ -1,0 +1,579 @@
+Subject: [PATCH] winewayland: Track host focus generations for simple native roots
+
+Bounded prototype after the actual tracking discriminator 51959144400.
+Keep root-level host pointer state in the server rather than a priority
+message or fake desktop position. Explicit unsupported fallback for native
+subsurface roots, exact surface token, owner/desktop/full handle checks.
+Existing capture and unknown roots retain coordinate tracking. No claim
+of independent native child surface or cross-process runtime equivalence.
+---
+diff --git a/server/protocol.def b/server/protocol.def
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -4630,3 +4630,31 @@
+ @REPLY
+     unsigned int   status;              /* enum hwnd_dmabuf_status */
+ @END
++
++
++/* Native pointer focus on a root window. Unsupported is sticky for the HWND
++ * lifetime when its native subsurfaces make root focus ambiguous. */
++enum host_pointer_focus_state
++{
++    HOST_POINTER_UNKNOWN,
++    HOST_POINTER_INSIDE,
++    HOST_POINTER_OUTSIDE,
++    HOST_POINTER_UNSUPPORTED,
++    HOST_POINTER_REGISTER,
++    HOST_POINTER_UNREGISTER,
++    HOST_POINTER_NATIVE_ROLE
++};
++
++@REQ(set_window_host_pointer_focus)
++    user_handle_t  root;
++    unsigned int   surface;      /* owner driver's native surface generation */
++    unsigned int   state;
++@END
++
++@REQ(get_window_host_pointer_focus)
++    user_handle_t  handle;
++@REPLY
++    user_handle_t  root;         /* actual Win32 toplevel, full handle */
++    unsigned int   state;
++    unsigned __int64 leave_generation;
++@END
+diff --git a/server/window.c b/server/window.c
+--- a/server/window.c
++++ b/server/window.c
+@@ -93,6 +93,10 @@
+     window_shm_t    *shared;          /* window in session shared memory */
+     struct object   *dmabuf_channel_producer; /* producer end of the frame socket */
+     struct object   *dmabuf_channel_consumer; /* consumer end of the frame socket */
++    bool             host_pointer_native_subtree; /* sticky role in this subtree */
++    unsigned int     host_pointer_surface; /* native root surface generation */
++    unsigned int     host_pointer_focus;   /* enum host_pointer_focus_state */
++    unsigned __int64 host_pointer_leave_generation;
+     struct object   *gdi_overlay_channel_producer; /* GDI overlay producer socket */
+     struct object   *gdi_overlay_channel_consumer; /* GDI overlay consumer socket */
+     unsigned int     dmabuf_pending_count;    /* swapchain creation in progress */
+@@ -517,6 +521,36 @@
+     else detach_thread_input( thread->queue, parent->queue, win->desktop );
+ }
+ 
++/* A process may publish a native role for its own full HWND only. The
++ * server derives the actual structural root, including foreign parents.
++ * The subtree bit is monotonic: a later reparent cannot hide a retained
++ * native child, and an independent popup owner is not its parent. */
++static void note_native_host_role( struct window *win )
++{
++    struct window *ptr = win;
++
++    while (!is_toplevel( ptr ))
++    {
++        ptr->host_pointer_native_subtree = true;
++        ptr = ptr->parent;
++    }
++    ptr->host_pointer_native_subtree = true;
++    if (ptr != win && ptr->parent)
++    {
++        ptr->host_pointer_focus = HOST_POINTER_UNSUPPORTED;
++        ptr->host_pointer_surface = 0;
++    }
++}
++
++static void host_pointer_reparent( struct window *win )
++{
++    if (!win->host_pointer_native_subtree) return;
++    /* Its old native role may survive in the new structural hierarchy. */
++    win->host_pointer_focus = HOST_POINTER_UNSUPPORTED;
++    win->host_pointer_surface = 0;
++    note_native_host_role( win );
++}
++
+ /* change the parent of a window (or unlink the window if the new parent is NULL) */
+ static int set_parent_window( struct window *win, struct window *parent )
+ {
+@@ -534,9 +568,12 @@
+ 
+     if (parent)
+     {
++        bool parent_changed = win->parent != parent;
++
+         attach_parent_thread( win, false );
+         if (win->parent) release_object( win->parent );
+         win->parent = (struct window *)grab_object( parent );
++        if (parent_changed) host_pointer_reparent( win );
+         attach_parent_thread( win, true );
+         link_window( win, WINPTR_TOP );
+ 
+@@ -793,6 +830,10 @@
+     win->shared         = NULL;
+     win->dmabuf_channel_producer = NULL;
+     win->dmabuf_channel_consumer = NULL;
++    win->host_pointer_native_subtree = false;
++    win->host_pointer_surface = 0;
++    win->host_pointer_focus = HOST_POINTER_UNKNOWN;
++    win->host_pointer_leave_generation = 0;
+     win->gdi_overlay_channel_producer = NULL;
+     win->gdi_overlay_channel_consumer = NULL;
+     win->dmabuf_pending_count = 0;
+@@ -2793,6 +2834,95 @@
+     reply->full_owner = win->owner = owner ? owner->handle : 0;
+ }
+ 
++
++/* All updates come from the native root's owner; monotonic unsupported
++ * prevents false root leaves across independent subsurface transitions. */
++static void set_host_pointer_state( struct window *win, unsigned int surface, unsigned int state )
++{
++    if (win->host_pointer_focus == HOST_POINTER_UNSUPPORTED) return;
++    if (state == HOST_POINTER_UNSUPPORTED)
++    {
++        win->host_pointer_focus = state;
++        win->host_pointer_surface = 0;
++        return;
++    }
++    if (!surface) return;
++    if (state == HOST_POINTER_REGISTER)
++    {
++        win->host_pointer_focus = HOST_POINTER_UNKNOWN;
++        win->host_pointer_surface = surface;
++        return;
++    }
++    if (win->host_pointer_surface != surface) return;
++    if (state == HOST_POINTER_UNREGISTER)
++    {
++        /* The same wl_surface may outlive its xdg role. Do not re-enable it. */
++        win->host_pointer_focus = HOST_POINTER_UNSUPPORTED;
++        win->host_pointer_surface = 0;
++        return;
++    }
++    if (state != HOST_POINTER_INSIDE && state != HOST_POINTER_OUTSIDE && state != HOST_POINTER_UNKNOWN) return;
++    if (state == HOST_POINTER_OUTSIDE && win->host_pointer_focus == HOST_POINTER_INSIDE)
++        ++win->host_pointer_leave_generation;
++    win->host_pointer_focus = state;
++}
++
++DECL_HANDLER(set_window_host_pointer_focus)
++{
++    struct window *win;
++
++    if (!(win = get_window( req->root ))) return;
++    if (win->handle != req->root || !win->parent || is_orphan_window( win ) ||
++        !win->thread || win->thread->process != current->process)
++    {
++        set_error( STATUS_ACCESS_DENIED );
++        return;
++    }
++    if (req->state == HOST_POINTER_REGISTER || req->state == HOST_POINTER_NATIVE_ROLE)
++    {
++        if (!req->surface)
++        {
++            set_error( STATUS_INVALID_PARAMETER );
++            return;
++        }
++        note_native_host_role( win );
++        if (!is_toplevel( win ) || req->state == HOST_POINTER_NATIVE_ROLE) return;
++    }
++    if (!is_toplevel( win ))
++    {
++        set_error( STATUS_ACCESS_DENIED );
++        return;
++    }
++    if (req->state != HOST_POINTER_REGISTER && req->state != HOST_POINTER_UNREGISTER &&
++        req->state != HOST_POINTER_INSIDE && req->state != HOST_POINTER_OUTSIDE &&
++        req->state != HOST_POINTER_UNSUPPORTED && req->state != HOST_POINTER_UNKNOWN)
++    {
++        set_error( STATUS_INVALID_PARAMETER );
++        return;
++    }
++    set_host_pointer_state( win, req->surface, req->state );
++}
++
++DECL_HANDLER(get_window_host_pointer_focus)
++{
++    struct window *win;
++    struct desktop *desktop;
++
++    if (!(win = get_window( req->handle )) || win->handle != req->handle || is_orphan_window( win )) return;
++    if (!(desktop = get_thread_desktop( current, 0 ))) return;
++    if (win->desktop != desktop)
++    {
++        release_object( desktop );
++        set_error( STATUS_ACCESS_DENIED );
++        return;
++    }
++    release_object( desktop );
++    while (!is_toplevel( win )) win = win->parent;
++    if (!win->parent) return;
++    reply->root = win->handle;
++    reply->state = win->host_pointer_focus;
++    reply->leave_generation = win->host_pointer_leave_generation;
++}
+ 
+ /* get information from a window handle */
+ DECL_HANDLER(get_window_info)
+diff --git a/dlls/winewayland.drv/waylanddrv.h b/dlls/winewayland.drv/waylanddrv.h
+--- a/dlls/winewayland.drv/waylanddrv.h
++++ b/dlls/winewayland.drv/waylanddrv.h
+@@ -184,6 +184,8 @@
+     uint32_t moveresize_serial;
+     HWND moveresize_hwnd;
+     HWND moveresize_left_up_hwnd;
++    HWND host_focus_hwnd;
++    unsigned int host_focus_surface;
+     uint32_t popup_serial;
+     HWND popup_serial_hwnd;
+     UINT64 popup_serial_time;
+@@ -740,6 +742,7 @@
+ 
+ void wayland_pointer_init(struct wl_pointer *wl_pointer);
+ void wayland_pointer_deinit(void);
++void wayland_pointer_set_host_focus(HWND hwnd, unsigned int surface, unsigned int state);
+ BOOL wayland_pointer_prepare_moveresize(HWND hwnd, uint32_t serial);
+ void wayland_pointer_clear_constraint(void);
+ 
+diff --git a/dlls/winewayland.drv/wayland_pointer.c b/dlls/winewayland.drv/wayland_pointer.c
+--- a/dlls/winewayland.drv/wayland_pointer.c
++++ b/dlls/winewayland.drv/wayland_pointer.c
+@@ -190,6 +190,49 @@
+     pointer_handle_motion_internal(sx, sy);
+ }
+ 
++void wayland_pointer_set_host_focus(HWND hwnd, unsigned int surface, unsigned int state)
++{
++    SERVER_START_REQ( set_window_host_pointer_focus )
++    {
++        req->root = wine_server_user_handle(hwnd);
++        req->surface = surface;
++        req->state = state;
++        wine_server_call(req);
++    }
++    SERVER_END_REQ;
++}
++
++/* Match the exact live native surface, not just its recycled HWND. The
++ * server independently verifies the full root handle and owner process. */
++static void pointer_set_root_focus(HWND hwnd, struct wl_surface *wl_surface, unsigned int state)
++{
++    struct wayland_win_data *data;
++    unsigned int token = 0;
++
++    if (!hwnd || !(data = wayland_win_data_get(hwnd))) return;
++    if (data->wayland_surface && wayland_surface_is_toplevel(data->wayland_surface) &&
++        data->wayland_surface->wl_surface == wl_surface)
++        token = data->wayland_surface->serial;
++    if (token)
++    {
++        struct wayland_pointer *pointer = &process_wayland.pointer;
++        pthread_mutex_lock(&pointer->mutex);
++        if (state == HOST_POINTER_INSIDE && pointer->focused_hwnd == hwnd)
++        {
++            pointer->host_focus_hwnd = hwnd;
++            pointer->host_focus_surface = token;
++        }
++        else if (pointer->host_focus_hwnd == hwnd && pointer->host_focus_surface == token)
++        {
++            pointer->host_focus_hwnd = NULL;
++            pointer->host_focus_surface = 0;
++        }
++        pthread_mutex_unlock(&pointer->mutex);
++        wayland_pointer_set_host_focus(hwnd, token, state);
++    }
++    wayland_win_data_release(data);
++}
++
+ static void wayland_set_cursor(HWND hwnd, HCURSOR hcursor, BOOL use_hcursor);
+ static void pointer_handle_frame(void *data, struct wl_pointer *wl_pointer);
+ 
+@@ -214,6 +257,7 @@
+     pointer->enter_serial = serial;
+     pthread_mutex_unlock(&pointer->mutex);
+ 
++    pointer_set_root_focus(hwnd, wl_surface, HOST_POINTER_INSIDE);
+     wayland_pointer_reset_frame();
+ 
+     /* The cursor is undefined at every enter, so we set it again with
+@@ -303,8 +347,11 @@
+      * the old surface still owns focus, rather than losing its raw sample.
+      * Use the existing frame split: unlocked relative-only motion is raw,
+      * and an actual absolute coordinate is never applied twice. */
+-    if (hwnd == wayland_pointer_get_focused_hwnd() && pointer->frame.flags)
+-        pointer_handle_frame(NULL, wl_pointer);
++    if (hwnd == wayland_pointer_get_focused_hwnd())
++    {
++        pointer_set_root_focus(hwnd, wl_surface, HOST_POINTER_OUTSIDE);
++        if (pointer->frame.flags) pointer_handle_frame(NULL, wl_pointer);
++    }
+ 
+     pthread_mutex_lock(&pointer->mutex);
+     if (pointer->focused_hwnd != hwnd)
+@@ -714,6 +761,8 @@
+ void wayland_pointer_deinit(void)
+ {
+     struct wayland_pointer *pointer = &process_wayland.pointer;
++    unsigned int token;
++    HWND hwnd;
+ 
+     pthread_mutex_lock(&pointer->mutex);
+     if (pointer->zwp_confined_pointer_v1)
+@@ -736,6 +785,10 @@
+         wp_cursor_shape_device_v1_destroy(pointer->wp_cursor_shape_device_v1);
+         pointer->wp_cursor_shape_device_v1 = NULL;
+     }
++    hwnd = pointer->host_focus_hwnd;
++    token = pointer->host_focus_surface;
++    pointer->host_focus_hwnd = NULL;
++    pointer->host_focus_surface = 0;
+     wl_pointer_release(pointer->wl_pointer);
+     pointer->wl_pointer = NULL;
+     pointer->focused_hwnd = NULL;
+@@ -745,6 +798,10 @@
+     pointer->moveresize_hwnd = pointer->moveresize_left_up_hwnd = NULL;
+     pointer->enter_serial = 0;
+     pthread_mutex_unlock(&pointer->mutex);
++
++    /* Capability removal is not an explicit native leave. Forget the
++     * sample without taking a window-data lock under the seat lock. */
++    if (hwnd && token) wayland_pointer_set_host_focus(hwnd, token, HOST_POINTER_UNKNOWN);
+ }
+ 
+ /***********************************************************************
+diff --git a/dlls/winewayland.drv/wayland_surface.c b/dlls/winewayland.drv/wayland_surface.c
+--- a/dlls/winewayland.drv/wayland_surface.c
++++ b/dlls/winewayland.drv/wayland_surface.c
+@@ -1455,6 +1455,11 @@
+         process_wayland.pointer.focused_hwnd = NULL;
+         process_wayland.pointer.enter_serial = 0;
+     }
++    if (process_wayland.pointer.host_focus_hwnd == surface->hwnd)
++    {
++        process_wayland.pointer.host_focus_hwnd = NULL;
++        process_wayland.pointer.host_focus_surface = 0;
++    }
+     if (process_wayland.pointer.left_button_hwnd == surface->hwnd)
+     {
+         process_wayland.pointer.left_button_hwnd = NULL;
+@@ -1747,6 +1752,7 @@
+     surface->xdg_toplevel = xdg_surface_get_toplevel(surface->xdg_surface);
+     if (!surface->xdg_toplevel) goto err;
+     xdg_toplevel_add_listener(surface->xdg_toplevel, &xdg_toplevel_listener, surface->hwnd);
++    wayland_pointer_set_host_focus(surface->hwnd, surface->serial, HOST_POINTER_REGISTER);
+ 
+     if (process_name)
+         xdg_toplevel_set_app_id(surface->xdg_toplevel, process_name);
+@@ -1794,6 +1800,10 @@
+                                      struct wayland_surface *parent)
+ {
+     assert(!surface->role || surface->role == WAYLAND_SURFACE_ROLE_SUBSURFACE);
++    /* Native independent subsurfaces may receive input. Leave and enter
++     * can span different Wayland frames even across the same root. This
++     * root cannot safely use the conservative root-only tracking path. */
++    wayland_pointer_set_host_focus(NtUserGetAncestor(parent->hwnd, GA_ROOT), 0, HOST_POINTER_UNSUPPORTED);
+     if (surface->wl_subsurface && surface->toplevel_hwnd == parent->hwnd)
+     {
+         if (surface->parent_serial == parent->serial) return;
+@@ -1811,6 +1821,7 @@
+         wl_subcompositor_get_subsurface(process_wayland.wl_subcompositor,
+                                         surface->wl_surface, parent->wl_surface);
+     if (!surface->wl_subsurface) goto err;
++    wayland_pointer_set_host_focus(surface->hwnd, surface->serial, HOST_POINTER_NATIVE_ROLE);
+ 
+     wayland_surface_init_fractional_scale(surface, parent->window.scale);
+     wayland_surface_sync_alpha(surface);
+@@ -1982,6 +1993,7 @@
+                                                xdg_positioner);
+     xdg_positioner_destroy(xdg_positioner);
+     if (!surface->xdg_popup) goto err;
++    wayland_pointer_set_host_focus(surface->hwnd, surface->serial, HOST_POINTER_NATIVE_ROLE);
+     xdg_popup_add_listener(surface->xdg_popup, &xdg_popup_listener, surface->hwnd);
+ 
+     if (wayland_is_popup_menu_class(surface->hwnd))
+@@ -2122,6 +2134,7 @@
+                                                      ZWLR_LAYER_SHELL_V1_LAYER_TOP,
+                                               menu ? "wine-menu" : "wine-notification");
+     if (!surface->zwlr_layer_surface_v1) goto err;
++    wayland_pointer_set_host_focus(surface->hwnd, surface->serial, HOST_POINTER_NATIVE_ROLE);
+ 
+     /* Exclusive layer focus prevents other applications from receiving keys,
+      * even after a click outside the menu. Older layer-shell versions cannot
+@@ -2160,6 +2173,10 @@
+ {
+     TRACE("surface=%p\n", surface);
+ 
++    /* Clearing an xdg role may retain the same wl_surface and serial.
++     * Disable this HWND's host authority until the HWND is destroyed. */
++    if (surface->role == WAYLAND_SURFACE_ROLE_TOPLEVEL)
++        wayland_pointer_set_host_focus(surface->hwnd, surface->serial, HOST_POINTER_UNREGISTER);
+     /* Keep input state across role churn; it follows wl_surface enter/leave. */
+     wayland_surface_clear_child_surfaces(surface);
+     surface->transparent_carrier_attached = FALSE;
+diff --git a/dlls/win32u/ntuser_private.h b/dlls/win32u/ntuser_private.h
+--- a/dlls/win32u/ntuser_private.h
++++ b/dlls/win32u/ntuser_private.h
+@@ -101,6 +101,9 @@
+     HWND last_mouse_message_hwnd;
+     int last_mouse_message_hittest;
+     POINT last_mouse_message_pos;
++    HWND host_focus_root;
++    UINT64 host_leave_generation;
++    BOOL host_focus_known;
+ };
+ 
+ /* internal per-thread data */
+diff --git a/dlls/win32u/input.c b/dlls/win32u/input.c
+--- a/dlls/win32u/input.c
++++ b/dlls/win32u/input.c
+@@ -1875,6 +1875,70 @@
+     }
+ }
+ 
++struct host_pointer_focus
++{
++    HWND root;
++    unsigned int state;
++    UINT64 generation;
++};
++
++static struct host_pointer_focus query_host_pointer_focus( HWND hwnd )
++{
++    struct host_pointer_focus host = {0};
++
++    if (!hwnd) return host;
++    SERVER_START_REQ( get_window_host_pointer_focus )
++    {
++        req->handle = wine_server_user_handle( hwnd );
++        if (!wine_server_call( req ))
++        {
++            host.root = wine_server_ptr_handle( reply->root );
++            host.state = reply->state;
++            host.generation = reply->leave_generation;
++        }
++    }
++    SERVER_END_REQ;
++    return host;
++}
++
++static BOOL host_tracking_lost( const struct mouse_tracking_info *tracking,
++                                const struct host_pointer_focus *host, BOOL capture )
++{
++    if (capture || !host->root ||
++        (host->state != HOST_POINTER_INSIDE && host->state != HOST_POINTER_OUTSIDE))
++        return FALSE;
++    return host->state == HOST_POINTER_OUTSIDE ||
++           (tracking->host_focus_known && tracking->host_focus_root == host->root &&
++            tracking->host_leave_generation != host->generation);
++}
++
++static void stop_mouse_tracking( struct mouse_tracking_info *tracking )
++{
++    NtUserKillSystemTimer( tracking->info.hwndTrack, SYSTEM_TIMER_TRACK_MOUSE );
++    tracking->info.hwndTrack = 0;
++    tracking->info.dwFlags = 0;
++    tracking->info.dwHoverTime = 0;
++    tracking->host_focus_root = NULL;
++    tracking->host_focus_known = FALSE;
++    tracking->host_leave_generation = 0;
++}
++
++/* A host leave can occur and re-enter between timer ticks, while a child's
++ * owning thread is blocked, or before it arms tracking. Read shared server
++ * state on the owner thread rather than sending a priority leave message. */
++static BOOL expire_host_mouse_tracking( struct mouse_tracking_info *tracking )
++{
++    struct host_pointer_focus host;
++
++    if (!tracking->info.hwndTrack || !(tracking->info.dwFlags & (TME_HOVER | TME_LEAVE))) return FALSE;
++    host = query_host_pointer_focus( tracking->info.hwndTrack );
++    if (!host_tracking_lost( tracking, &host, !!get_capture() )) return FALSE;
++    if (tracking->info.dwFlags & TME_LEAVE) check_mouse_leave( NULL, HTNOWHERE, tracking );
++    tracking->last_mouse_message_hwnd = NULL;
++    stop_mouse_tracking( tracking );
++    return TRUE;
++}
++
+ static HWND get_mouse_window( HWND hwnd, INT *hittest, POINT *ret_pos, struct mouse_tracking_info *tracking )
+ {
+     POINT pos;
+@@ -1904,6 +1968,7 @@
+ 
+     TRACE( "hwnd %p\n", hwnd );
+ 
++    if (expire_host_mouse_tracking( tracking )) return;
+     hwnd = get_mouse_window( hwnd, &hittest, &pos, tracking );
+ 
+     NtUserSystemParametersInfo( SPI_GETMOUSEHOVERWIDTH, 0, &hover_width, 0 );
+@@ -1952,10 +2017,7 @@
+     /* stop the timer if the tracking list is empty */
+     if (!(tracking->info.dwFlags & (TME_HOVER | TME_LEAVE)))
+     {
+-        NtUserKillSystemTimer( tracking->info.hwndTrack, SYSTEM_TIMER_TRACK_MOUSE );
+-        tracking->info.hwndTrack = 0;
+-        tracking->info.dwFlags = 0;
+-        tracking->info.dwHoverTime = 0;
++        stop_mouse_tracking( tracking );
+     }
+ }
+ 
+@@ -1965,6 +2027,7 @@
+ BOOL WINAPI NtUserTrackMouseEvent( TRACKMOUSEEVENT *info )
+ {
+     struct mouse_tracking_info *tracking = get_mouse_tracking_info();
++    struct host_pointer_focus host = {0};
+     DWORD hover_time;
+     int hittest;
+     HWND hwnd;
+@@ -2001,7 +2064,19 @@
+     if (hover_time == HOVER_DEFAULT || hover_time == 0)
+         NtUserSystemParametersInfo( SPI_GETMOUSEHOVERTIME, 0, &hover_time, 0 );
+ 
+-    hwnd = get_mouse_window( info->hwndTrack, &hittest, &pos, tracking );
++    if (!(info->dwFlags & TME_CANCEL))
++    {
++        expire_host_mouse_tracking( tracking );
++        /* Preserve the established Windows capture/coordinate path. */
++        if (!get_capture()) host = query_host_pointer_focus( info->hwndTrack );
++    }
++    if (host.root && host.state == HOST_POINTER_OUTSIDE)
++    {
++        hwnd = NULL;
++        hittest = HTNOWHERE;
++        pos.x = pos.y = 0;
++    }
++    else hwnd = get_mouse_window( info->hwndTrack, &hittest, &pos, tracking );
+     TRACE( "point %s hwnd %p hittest %d\n", wine_dbgstr_point(&pos), hwnd, hittest );
+ 
+     if (info->dwFlags & ~(TME_CANCEL | TME_HOVER | TME_LEAVE | TME_NONCLIENT))
+@@ -2016,10 +2091,7 @@
+             /* if we aren't tracking on hover or leave remove this entry */
+             if (!(tracking->info.dwFlags & (TME_HOVER | TME_LEAVE)))
+             {
+-                NtUserKillSystemTimer( tracking->info.hwndTrack, SYSTEM_TIMER_TRACK_MOUSE );
+-                tracking->info.hwndTrack = 0;
+-                tracking->info.dwFlags = 0;
+-                tracking->info.dwHoverTime = 0;
++                stop_mouse_tracking( tracking );
+             }
+         }
+     }
+@@ -2042,16 +2114,16 @@
+         if ((tracking->info.dwFlags & TME_LEAVE) && tracking->info.hwndTrack != NULL)
+             check_mouse_leave( hwnd, hittest, tracking );
+ 
+-        NtUserKillSystemTimer( tracking->info.hwndTrack, SYSTEM_TIMER_TRACK_MOUSE );
+-        tracking->info.hwndTrack = 0;
+-        tracking->info.dwFlags = 0;
+-        tracking->info.dwHoverTime = 0;
++        stop_mouse_tracking( tracking );
+ 
+         if (info->hwndTrack == hwnd)
+         {
+             /* Adding new mouse event to the tracking list */
+             tracking->info = *info;
+             tracking->info.dwHoverTime = hover_time;
++            tracking->host_focus_root = host.root;
++            tracking->host_focus_known = host.state == HOST_POINTER_INSIDE;
++            tracking->host_leave_generation = host.generation;
+ 
+             /* Initialize HoverInfo variables even if not hover tracking */
+             tracking->pos = pos;
