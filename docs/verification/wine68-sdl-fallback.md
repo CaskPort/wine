@@ -61,3 +61,34 @@ kill errors and timeouts) and ten mock worker paths. The new mock
 `-k` return-1 case succeeds only after independent absence evidence;
 the return-2 and wait-error cases remain stopped. These are harness
 controls, not actual SDL or Wine runtime success.
+
+## Actual hosted replay — verified SDL route
+
+The exact diagnostic commit `9d7f9f4199551c1c9c210964048c2a95090c3b24`
+passed the [hosted run 51962907224](https://github.com/CaskPort/wine/actions/runs/51962907224),
+job 160660021986. The evidence ZIP 17918121181 was downloaded and rehashed
+(SHA-256 `ac722bcb6fa1e5cf76167e02dadf756e3c745dbae19abef4fa19642add60e904`,
+38,833 bytes). The original candidate artifact 17789856294, installer hashes,
+startup witnesses, oracle, and fixture remained unchanged. All four lanes used
+independent synthetic prefixes and exited zero, with complete bounded captures.
+
+| PE ABI | SDL mode | Direct evdev | Steam virtual branch | Ordinary controller deferred | Result |
+|---|---|---|---|---|---|
+| 32 | system SDL succeeds | no | not reached | not reached | PASS |
+| 32 | forced missing SDL_GetError / STATUS_UNSUCCESSFUL | yes | reached | yes | PASS |
+| 64 | system SDL succeeds | no | not reached | not reached | PASS |
+| 64 | forced missing SDL_GetError / STATUS_UNSUCCESSFUL | yes | reached | yes | PASS |
+
+The raw Wine logs contain the actual SDL main-loop start/success in both normal
+lanes and the actual evdev Steam-virtual-controller and ordinary-controller
+routing witnesses in both failure lanes. The native loader controls match the
+intended real SDL and private incomplete DSO respectively. The system SDL and
+installed Wine binaries were unchanged. Every runtime cleanup independently
+proved the same private lock free and no retained process before prefix deletion;
+`-k` returned 1 and `-w` returned 0 with two post-state observations. This confirms
+why the new cleanup gate can continue without treating a bare return code as proof.
+
+This is a successful archive-only runtime check of the restored routing described
+above, not a new product build, actual physical controller test, Steam client
+session, or hotplug regression test. The original failed setup receipts remain
+historical failures; no earlier result has been reclassified as a pass.
