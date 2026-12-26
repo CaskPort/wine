@@ -1,0 +1,33 @@
+Subject: [PATCH] server: Drop an unregistered named-pipe close helper.
+
+The directory operations have no close callback. Remove the dead
+declaration and definition to avoid -Werror=unused-function without
+changing enumeration ownership, cursors, or object destruction.
+
+diff --git a/server/named_pipe.c b/server/named_pipe.c
+--- a/server/named_pipe.c
++++ b/server/named_pipe.c
+@@ -288,7 +288,6 @@
+                                                   unsigned int attr, struct object *root );
+ static struct object *named_pipe_dir_open_file( struct object *obj, unsigned int access,
+                                                 unsigned int sharing, unsigned int options );
+-static int named_pipe_dir_close_handle( struct object *obj, struct process *process, obj_handle_t handle );
+ static void named_pipe_dir_destroy( struct object *obj );
+ 
+ static const struct object_ops named_pipe_dir_ops =
+@@ -674,15 +673,6 @@
+ 
+     allow_fd_caching( dir->fd );
+     return grab_object( obj );
+-}
+-
+-static int named_pipe_dir_close_handle( struct object *obj, struct process *process, obj_handle_t handle )
+-{
+-    struct named_pipe_device_file *file = (struct named_pipe_device_file *)obj;
+-    assert( obj->ops == &named_pipe_dir_ops );
+-
+-    release_enum( file );
+-    return 1;
+ }
+ 
+ static void named_pipe_dir_destroy( struct object *obj )

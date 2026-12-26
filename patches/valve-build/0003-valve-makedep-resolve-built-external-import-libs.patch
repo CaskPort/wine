@@ -1,0 +1,54 @@
+--- a/tools/makedep.c
++++ b/tools/makedep.c
+@@ -2501,6 +2501,36 @@
+     IMPORT_TYPE_DEFAULT,
+ };
+ 
++/* External modules are configured after Wine itself is built. Their
++ * SUBDIRS excludes the Wine library producers, so resolve actual archives
++ * from the same object-tree locations used by winegcc --wine-objdir. */
++static const char *find_external_library( const struct makefile *make, const char *name,
++                                          const char *ext, unsigned int arch, unsigned int link_arch )
++{
++    const char *path;
++    struct stat st;
++    struct strarray paths = get_expanded_arch_var_array( make, "LDFLAGS", link_arch );
++    const char *dirs[] = { "dlls", "libs" };
++
++    if (!root_obj_dir) return NULL;
++    for (unsigned int i = 0; i < ARRAY_SIZE(dirs); i++)
++    {
++        path = root_obj_dir_path( strmake( "%s/%s/%slib%s%s", dirs[i], name, arch_dirs[arch], name, ext ));
++        if (!stat( path, &st ) && S_ISREG( st.st_mode )) return path;
++    }
++    /* Proton also supplies installed Wine import-library directories with
++     * -L. Check these explicitly rather than silently emitting an unresolved
++     * -l switch; the library must already exist for the selected arch. */
++    STRARRAY_FOR_EACH( dir, &paths )
++    {
++        if (strncmp( dir, "-L", 2 ) || !dir[2]) continue;
++        path = strmake( "%s/lib%s%s", dir + 2, name, ext );
++        if (!stat( path, &st ) && S_ISREG( st.st_mode )) return path;
++    }
++    return NULL;
++}
++
++
+ /*******************************************************************
+  *         add_import_libs
+  */
+@@ -2542,6 +2572,14 @@
+             lib = obj_dir_path( submake, strmake( "%slib%s.a", arch_dirs[arch], basename ));
+             goto found;
+         }
++        if (root_obj_dir && !submake && name[0] != '-')
++        {
++            const char *ext = (type == IMPORT_TYPE_DELAYED && !delay_load_flags[arch]) ? ".delay.a" : ".a";
++            /* Do not lose the module identity required to emit a PE delay flag. */
++            if (type == IMPORT_TYPE_DELAYED && delay_load_flags[arch])
++                fatal_error( "external delay import %s requires a module producer\n", basename );
++            if ((lib = find_external_library( make, basename, ext, arch, link_arch ))) goto found;
++        }
+         if (name[0] == '-')  /* pass the original -l option to the linker */
+         {
+             strarray_add( &ret, name );

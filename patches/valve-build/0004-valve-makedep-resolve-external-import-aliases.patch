@@ -1,0 +1,58 @@
+--- a/tools/makedep.c
++++ b/tools/makedep.c
+@@ -22,6 +22,7 @@
+ 
+ #include <assert.h>
+ #include <ctype.h>
++#include <dirent.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <stdio.h>
+@@ -2507,7 +2508,7 @@
+ static const char *find_external_library( const struct makefile *make, const char *name,
+                                           const char *ext, unsigned int arch, unsigned int link_arch )
+ {
+-    const char *path;
++    const char *path, *alias = NULL;
+     struct stat st;
+     struct strarray paths = get_expanded_arch_var_array( make, "LDFLAGS", link_arch );
+     const char *dirs[] = { "dlls", "libs" };
+@@ -2518,6 +2519,38 @@
+         path = root_obj_dir_path( strmake( "%s/%s/%slib%s%s", dirs[i], name, arch_dirs[arch], name, ext ));
+         if (!stat( path, &st ) && S_ISREG( st.st_mode )) return path;
+     }
++    /* Some import libraries have a producer directory different from their
++     * name (IMPORTLIB in the producer's Makefile.in). Find the unique built
++     * archive for this architecture in the Wine object tree. */
++    for (unsigned int i = 0; i < ARRAY_SIZE(dirs); i++)
++    {
++        DIR *dir = opendir( root_obj_dir_path( dirs[i] ));
++        struct dirent *entry;
++
++        if (!dir)
++        {
++            if (errno == ENOENT) continue;
++            fatal_error( "cannot inspect external library directory %s\n", dirs[i] );
++        }
++        for (;;)
++        {
++            errno = 0;
++            if (!(entry = readdir( dir )))
++            {
++                if (errno) fatal_error( "cannot read external library directory %s\n", dirs[i] );
++                break;
++            }
++            if (entry->d_name[0] == '.') continue;
++            path = root_obj_dir_path( strmake( "%s/%s/%slib%s%s", dirs[i], entry->d_name,
++                                               arch_dirs[arch], name, ext ));
++            if (stat( path, &st ) || !S_ISREG( st.st_mode )) continue;
++            if (alias) fatal_error( "ambiguous external library %s: %s and %s\n", name, alias, path );
++            alias = path;
++        }
++        closedir( dir );
++    }
++    if (alias) return alias;
++
+     /* Proton also supplies installed Wine import-library directories with
+      * -L. Check these explicitly rather than silently emitting an unresolved
+      * -l switch; the library must already exist for the selected arch. */

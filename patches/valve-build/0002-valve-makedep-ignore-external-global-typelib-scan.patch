@@ -1,0 +1,12 @@
+--- a/tools/makedep.c
++++ b/tools/makedep.c
+@@ -1757,6 +1757,9 @@
+             add_include( make, parent, dep->name, dep->line, INCL_NORMAL );
+             break;
+         case INCL_IMPORTLIB:
++            /* The external module build reads the Wine include catalog only
++             * for headers. Its typelib producers are outside its SUBDIRS. */
++            if (root_obj_dir && make == include_makefile) break;
+             add_include( make, parent, dep->name, dep->line, INCL_IMPORTLIB );
+             break;
+         case INCL_SYSTEM:

@@ -1,0 +1,20 @@
+diff --git a/dlls/winex11.drv/mouse.c b/dlls/winex11.drv/mouse.c
+--- a/dlls/winex11.drv/mouse.c
++++ b/dlls/winex11.drv/mouse.c
+@@ -335,6 +335,7 @@
+     XIEventMask mask;
+     unsigned char mask_bits[XIMaskLen(XI_LASTEVENT)];
+ 
++    (void)thread_data; /* Keep the accessor but do not enable raw-button dispatch. */
+     if (!xinput2_available) return;
+ 
+     if (window == DefaultRootWindow( display ))
+@@ -1879,7 +1880,7 @@
+ /***********************************************************************
+  *           X11DRV_RawButtonEvent
+  */
+-static BOOL X11DRV_RawButtonEvent( XGenericEventCookie *cookie )
++static BOOL __attribute__((unused)) X11DRV_RawButtonEvent( XGenericEventCookie *cookie )
+ {
+     XIRawEvent *event = cookie->data;
+     struct x11drv_thread_data *thread_data = x11drv_thread_data();
