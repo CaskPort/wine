@@ -315,3 +315,74 @@ separate archive-only PE force replay of the same sealed candidate;
 do not claim Wine fixed. If direct force fails to reproduce no causal
 conclusion; if all force arms fail or readiness unproven, no PE force
 promotion. Actual result pending.
+
+## Actual native resume controls: 51984908251
+
+[Run 51984908251](https://github.com/CaskPort/wine/actions/runs/51984908251)
+artifact 17925234745 ZIP 4171 bytes SHA-256
+`5b34043a522e975ec9fd0dd6567916837a20bf8ebacb678dd95be5f4ef157405`.
+All four exact native controls ran; no Wine, candidate build or archive
+was involved. Two strict passes and two red:
+
+| Native lane | Exact actual result |
+|---|---|
+| Reference direct drain | 144000 / 144000, no gap |
+| Force direct resume | 143280 / 144000, lost leading indices 0–719 |
+| Force post-drain hold | same leading indices 0–719 missing even after 106560 bytes independent progress |
+| Force cork/resume/prewarm/uncork | 144000 / 144000 exact, no gap, no extra frames |
+
+Each force lane proved writable zero after native PA submission 6720
+bytes with 569280 remaining. Prewarm verified actual corked stream,
+sink/source resumed and 106560 new all-zero monitor bytes before
+uncork, then complete input/drain/disconnect. Both red force controls
+have the same exact suffix, not tail. This supports the specific
+cork/resume/prewarm host-control sequence under measured native
+conditions; the post-drain hold did not repair a leading loss. It
+does not prove the precise internal PA timing mechanism or justify
+changing Wine's Stop/Pause or global server configuration.
+
+## Next focused sealed candidate PE forced observation
+
+Use candidate artifact 17925757801 and previous build/runtime receipt
+17925214079 from run 51976545055, verified metadata, exact outer/inner
+SHA, source commit/tree, build/package steps success, previous runtime
+failure and prior both-ABI successful actual playback receipts, same
+installed Wine/wineserver/winepulse hashes before and after.
+The previous PE force rows were not run. No new Wine build or source
+change; compile diagnostic players only.
+
+Six lanes: same-run native reference and native force-prewarm exact
+positive prerequisites; PE32/64 original plain force and explicit
+WinMM Pause/prewarm/Restart force. Plain force replay uses the same
+exact original PE force probe and suspended 3s+0.5s observation;
+it is retained as a separate diagnostic even though native direct
+force has a known leading loss. A failed plain PCM row is red but
+does not attribute native confounding to Wine.
+
+For the new PE arm, after actual queue and suspended observation,
+use actual waveOutPause; existing source WINMM_Pause invokes
+IAudioClient_Stop → pulse_stop corks and clears started/PA timing
+state (not drain). WINMM waveOutRestart sets stopped, calls
+WOD_PushData and WINMM_BeginPlaying → pulse_start; it is not a
+transport-only cork operation. Verify actual same Wine PA stream
+index, PID-backed installed winepulse route, corked state and no
+early WHDR_DONE, resume sink, independently re-witness resumed
+zero monitor data (>=96000 bytes) while stream remains corked,
+then Restart with unchanged logical paused position and still
+pending header. Inspect actual uncorked route and strict completion,
+ordered exact original PCM, missing segment classification, no
+mid-payload gap. If already done before Pause, skip Pause and
+record failure while running available actual PCM; no invented
+success. The actual waveOutGetPosition is logical submitted frames,
+not an admission/consumption measurement.
+
+Even if successful, the PE Pause/prewarm arm changes WinMM state
+and is **not equivalent to pure PA backpressure** or proof of
+the candidate admission invariant in host runtime. A plain force
+result cannot be isolated from the known native leading artifact;
+source model remains the bounded direct admission proof. If native
+prewarm prerequisite fails, the corresponding PE prewarm rows are
+explicitly skipped (not successful); if native reference fails,
+all PE rows are skipped. Actual close/tail/reset/rate red from
+51976545055 remains independent and unresolved. No global drain,
+resampler switch, fixed product sleep, heavy trace, or rebuild.
