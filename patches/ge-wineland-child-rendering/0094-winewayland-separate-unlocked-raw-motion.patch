@@ -1,0 +1,84 @@
+Subject: [PATCH] winewayland: Separate unlocked raw motion from absolute cursor motion
+
+Relative-pointer and wl_pointer.motion can report the same motion in one
+frame. Do not add the raw relative delta to that absolute legacy position.
+Keep the raw relative report and flush motion before wheel dispatch.
+
+Observed in Wine 68 Wayland diagnostic 51630307158, both PE32 and PE64.
+Retarget follow-up to ge-wine-wayland/0241 and /0089: the old relative-mode
+guard was removed but Wine's accumulated motion still adds relative deltas.
+---
+diff --git a/dlls/winewayland.drv/wayland_pointer.c b/dlls/winewayland.drv/wayland_pointer.c
+--- a/dlls/winewayland.drv/wayland_pointer.c
++++ b/dlls/winewayland.drv/wayland_pointer.c
+@@ -335,20 +335,17 @@
+     TRACE("hwnd %p\n", hwnd);
+ 
+     input.type = INPUT_MOUSE;
+-    input.mi.dwFlags = MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE;
+-
+-    if (frame->flags & WAYLAND_POINTER_FRAME_ABSOLUTE)
+-    {
+-        input.mi.dx = frame->x;
+-        input.mi.dy = frame->y;
+-        NtUserSendHardwareInput(hwnd, SEND_HWMSG_RAWINPUT, &input, 0);
+-    }
+-
+-    input.mi.dwFlags &= ~MOUSEEVENTF_ABSOLUTE;
+-
++
++    /* Relative and absolute protocols can describe the same unlocked motion.
++     * Deliver its raw relative samples without applying the delta a second time
++     * to the Windows cursor. Only a locked pointer needs relative legacy motion. */
+     if (frame->flags & WAYLAND_POINTER_FRAME_RELATIVE)
+     {
++        BOOL legacy = pointer->zwp_locked_pointer_v1 && !(frame->flags & WAYLAND_POINTER_FRAME_ABSOLUTE);
+         struct raw_mouse raw;
++        UINT flags = SEND_HWMSG_RAWINPUT;
++
++        input.mi.dwFlags = MOUSEEVENTF_MOVE;
+         input.mi.dx = round(frame->dx);
+         input.mi.dy = round(frame->dy);
+         frame->dx -= input.mi.dx;
+@@ -358,9 +355,29 @@
+         raw.data[0].y = round(frame->dy_raw);
+         frame->dx_raw -= raw.data[0].x;
+         frame->dy_raw -= raw.data[0].y;
++        if (!legacy)
++        {
++            frame->dx = frame->dy = 0.0;
++            input.mi.dx = input.mi.dy = 0;
++            /* Flush the raw-only sample before queuing the absolute position. */
++            input.mi.dwFlags |= MOUSEEVENTF_MOVE_NOCOALESCE;
++            flags |= SEND_HWMSG_NO_MSG;
++        }
+         if (input.mi.dx != 0 || input.mi.dy != 0 || raw.data[0].x != 0 || raw.data[0].y != 0)
+-            NtUserSendHardwareInput(hwnd, SEND_HWMSG_RAWINPUT, &input, (LPARAM)&raw);
+-    }
++            NtUserSendHardwareInput(hwnd, flags, &input, (LPARAM)&raw);
++    }
++
++    if (frame->flags & WAYLAND_POINTER_FRAME_ABSOLUTE)
++    {
++        input.mi.dwFlags = MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE;
++        input.mi.dx = frame->x;
++        input.mi.dy = frame->y;
++        NtUserSendHardwareInput(hwnd, SEND_HWMSG_RAWINPUT, &input, 0);
++    }
++
++    /* Flush motion with its raw-input contract before a wheel event can flush
++     * it with different server flags. */
++    NtUserSendHardwareInput(NULL, SEND_HWMSG_RAWINPUT, &flush, 0);
+ 
+     input.mi.dwFlags = MOUSEEVENTF_WHEEL;
+     input.mi.dx = input.mi.dy = 0;
+@@ -406,8 +423,6 @@
+     frame->flags = 0;
+     frame->scroll = frame->horz_scroll = 0;
+ 
+-    /* Wine still accumulates motion in win32u; deliver it at the end of this frame. */
+-    NtUserSendHardwareInput(NULL, SEND_HWMSG_RAWINPUT, &flush, 0);
+ }
+ 
+ static void pointer_handle_axis_source(void *data, struct wl_pointer *wl_pointer,
+
