@@ -1,0 +1,376 @@
+name: Wine 68 X11 Stage2a listener ownership diagnostic candidate
+'on':
+  push:
+    branches: [dot/diag-wine68-x11-owner-stage2a]
+    paths: [.github/workflows/wine68-x11-owner-stage2a.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine68-x11-owner-stage2a
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      artifact-id: ${{ steps.candidate.outputs.artifact-id }}
+      artifact-digest: ${{ steps.candidate.outputs.artifact-digest }}
+      inner: ${{ steps.package.outputs.inner }}
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact parent, inseparable patches and fixture scope
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-x11-owner-stage2a &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == e05d52cb3c55cd7a6b20730d08969ffd71664c3b &&
+             "$(git rev-parse HEAD^1^{tree})" == 66f06a43d8962f3bc7de387ea10a4f61b1961252 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal-historical.sh)" == 1c9912531fe130882d89ded8cf6a335e6211eb9b ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == 854242f96fa772b0b9c99a0c6ee798f578c91182 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/focus_gate.py)" == 921127306d3e48f29e943376635666f9eaa41ff4 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_focus_gate.py)" == a3df44e359de89f06c5f5e5b943104b0fc6f8a6a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-observer.c)" == bebce44bf8e2bfc0c8f1ee7606f7cef4c5887203 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-run.py)" == f628f814234a5448ca9c3c351cf5666317742cb0 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-oracle.py)" == cb09c081362474a92bc4d538925f2ae0d76835f6 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-lane.sh)" == 0f6d2222c6a772ca7ed2ad3dc871a0c070bf986d ]]
+          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-background-fanout-witness.md)" == 793de66aae06d496feb5ce8fb41b52c55010a318 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-quiesce.py)" == 1a618c6488e64a7defc0cb1b167caa246e502050 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-fanout-quiesce.py)" == 09d2a0145ef2a1f35bca181404ddf644f799b7db ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/relative-motion.c)" == ca79d0676506ae6e6290a76cbda5375b53ff8d06 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion-observer.c)" == 38fc24e7be0e09f3c5ac642d5c283d0c324ba15d ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion-run.py)" == 324a1d617483651e7c9a16bf62c660036eddd171 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion-oracle.py)" == f7049fe092450868ca0ae7617db0aeba2f0e1013 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion-lane.sh)" == 84ee8d2fa2e09ce056afa2626a925fcdfbc644a0 ]]
+          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-external-raw-motion.md)" == 7a4d6917bdf29ced08c1bf560bf2e77848322757 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion-wire-run.py)" == 1da71872a58325ea574eb4be959919b118bed339 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion-wire-lane.sh)" == 22a3e1dd9152290c86efcf66ff6ab3af6eab17ca ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion_wire.py)" == 8a8d7cec3ac828c9a1d2b2e2061cd02a3c4238ef ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-accumulator-flags.py)" == 7e6b10597f7807d65b1eb63370bdda27dcbd551f ]]
+          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-raw-wire-trace.md)" == 80372bd74a2c62a7ba706eadc6fd6cbd91c79278 ]]
+          [[ "$(git rev-parse HEAD:patches/series.conf)" == 280b302437cabc9e96be3c4cfbdf160f32e7f489 ]]
+          [[ "$(git rev-parse HEAD:patches/valve-graphics-wsi/0002-restore-x11-input-and-drain-events.patch)" == 57af837712cb38f7de1350a673853ce6d05b17c8 ]]
+          [[ "$(git rev-parse HEAD:scripts/ci/package-wow64.sh)" == 8fc609c6423e31f32ae3b2576d5e41e5033dd381 ]]
+          [[ "$(git rev-parse HEAD:patches/valve-graphics-wsi/0003-winex11-do-not-replay-unowned-relative-motion.patch)" == 93c946e9b02e4d224262c18d0cc1c3824384dacc ]]
+          [[ "$(git rev-parse HEAD:patches/valve-graphics-wsi/0004-win32u-preserve-mouse-send-flags.patch)" == a8a70b7560676a0b77e50bd89dce6f73c7984163 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-relative-motion-stage1.py)" == 964c1659813d1c49f9c4ae18be1bc4da3abb44bd ]]
+          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-relative-motion-stage1.md)" == 0ff8deda2a29fcfebfd2636c8e771bd499a576cb ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage1_motion.py)" == 7cf4c5a16fc15b18997c1c12ffcbd4c0c4db0c3a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage1-run.py)" == 19613c4f893e9300709e1ef3f2094912b965a10d ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage1-lane.sh)" == 994bf06231b406df736fd78ca685d0a44a125b12 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage1_verify.py)" == 87a5fa4c402dba511cf5ce6afe115e3409d6dde9 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-stage1-verify.py)" == b412daa6295eee66d49f4995921339196b8c284c ]]
+          [[ "$(git rev-parse HEAD:patches/x11-raw-motion-owner/definition)" == 7b17ea77f98e75087ecf2ee376827b8f158e8148 ]]
+          [[ "$(git rev-parse HEAD:patches/x11-raw-motion-owner/0001-server-track-x11-raw-motion-owner-and-peer-leases.patch)" == 5979826d690e43d70bcfebdc580088cc69a0ed85 ]]
+          [[ "$(git rev-parse HEAD:patches/x11-raw-motion-owner/0002-winex11-check-root-listener-and-owner-fence.patch)" == b7bb97a51de43032827ab3d14ebb7750a94aabce ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-stage2a-server.py)" == b88209b2e256f4ece2e1fcc556cc8eb35b5641e3 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-stage2a-driver.py)" == 30c4223bde0bde55c5ea23537529bd747169fc3a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2a_owner.py)" == 31df63c6e33245b261898b95ff9889ec59db7884 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2a-run.py)" == adccae76d74b33761bdd50763be4b8d178f2b020 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2a-lane.sh)" == 532bb6d36b361c2ab7122a8850e6fbe84e7f8f66 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2a-quiesce.py)" == beaaf5dae0dfc234cd8e357a8b58c79ea1dad96a ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-stage2a-quiesce.py)" == 481431cb9c30683356e82c0bd1f886c624a2ecad ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2a_verify.py)" == 3618ba629471c2e115070328f38cc07f8da5dbd0 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-stage2a-verify.py)" == 432a4de10f3f4e3052a1623a16cd7b750d80cdce ]]
+          [[ "$(git rev-parse HEAD:docs/patches/x11-raw-motion-owner-stage2a.md)" == 9c67bd6d6c29894c085036dae4e20d1fc204aafb ]]
+          git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
+          printf '%s\n' patches/x11-raw-motion-owner/definition patches/x11-raw-motion-owner/0001-server-track-x11-raw-motion-owner-and-peer-leases.patch patches/x11-raw-motion-owner/0002-winex11-check-root-listener-and-owner-fence.patch patches/series.conf diagnostics/wine68-xorg-mouse/test-stage2a-server.py diagnostics/wine68-xorg-mouse/test-stage2a-driver.py diagnostics/wine68-xorg-mouse/stage2a_owner.py diagnostics/wine68-xorg-mouse/stage2a-run.py diagnostics/wine68-xorg-mouse/stage2a-lane.sh diagnostics/wine68-xorg-mouse/stage2a-quiesce.py diagnostics/wine68-xorg-mouse/test-stage2a-quiesce.py diagnostics/wine68-xorg-mouse/stage2a_verify.py diagnostics/wine68-xorg-mouse/test-stage2a-verify.py docs/patches/x11-raw-motion-owner-stage2a.md .github/workflows/wine68-x11-owner-stage2a.yml | sort | cmp - "$RUNNER_TEMP/changed"
+          mkdir -m 700 "$RUNNER_TEMP/build-evidence"
+          printf '%s\n' 'NOT_RUN: Wayland runtime baseline/0094/0097 is separate; no unrelated repair added. Source-level Wayland raw+legacy control is mandatory.' > "$RUNNER_TEMP/build-evidence/wayland-native-sentinel-status.txt"
+          cd diagnostics/wine68-xorg-mouse
+          python3 -B stage1_motion.py | tee "$RUNNER_TEMP/build-evidence/test-stage1-oracle.log"
+          python3 -B stage2a_owner.py | tee "$RUNNER_TEMP/build-evidence/test-stage2a-oracle.log"
+          python3 -B test-stage2a-verify.py | tee "$RUNNER_TEMP/build-evidence/test-artifact-seal.log"
+          python3 -B stage2a-run.py --import-check | tee "$RUNNER_TEMP/build-evidence/test-entrypoint.log"
+      - name: Install build dependencies
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Strict cumulative source apply and dependency boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/apply-patches.sh --all --check --backend git-apply | tee "$RUNNER_TEMP/build-evidence/apply-check.log"
+          bash scripts/apply-patches.sh --all --backend git-apply | tee "$RUNNER_TEMP/build-evidence/apply.log"
+          grep -F '107 patchsets, 654 files' "$RUNNER_TEMP/build-evidence/apply.log"
+          dir=patches/x11-raw-motion-owner
+          server="$dir/0001-server-track-x11-raw-motion-owner-and-peer-leases.patch"
+          driver="$dir/0002-winex11-check-root-listener-and-owner-fence.patch"
+          git apply --check -R "$driver"; git apply -R "$driver"
+          git apply --check -R "$server"; git apply -R "$server"
+          python3 -B diagnostics/wine68-xorg-mouse/test-relative-motion-stage1.py . fixed | tee "$RUNNER_TEMP/build-evidence/test-stage1-boundary.log"
+          grep -Fx 'X11_STAGE1_CONTROL_CONTRACT fixed 18' "$RUNNER_TEMP/build-evidence/test-stage1-boundary.log"
+          git apply --check "$server"; git apply "$server"
+          git apply --check "$driver"; git apply "$driver"
+          [[ "$(sha256sum patches/series.conf | cut -d' ' -f1)" == ecf4315cc71d75c505d55beb979bb6177b5e68f4d86e6f25bf5b7c39dbcace0f ]]
+      - name: Generate actual protocol and run extracted implementation contracts
+        run: |
+          set -euo pipefail
+          ./tools/make_requests
+          grep -Fx '#define SERVER_PROTOCOL_VERSION 999' include/wine/server_protocol.h
+          python3 -B diagnostics/wine68-xorg-mouse/test-stage2a-server.py . | tee "$RUNNER_TEMP/build-evidence/test-stage2a-server.log"
+          python3 -B diagnostics/wine68-xorg-mouse/test-stage2a-driver.py . | tee "$RUNNER_TEMP/build-evidence/test-stage2a-driver.log"
+          grep -Fx 'X11_STAGE2A_SERVER_ACTUAL 40 controls' "$RUNNER_TEMP/build-evidence/test-stage2a-server.log"
+          grep -Fx 'X11_STAGE2A_DRIVER_ACTUAL 14 controls' "$RUNNER_TEMP/build-evidence/test-stage2a-driver.log"
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wow64-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-wow64-${{ github.head_ref || github.ref_name }}-
+            ccache-wow64-master-
+
+      - name: Configure (WOW64)
+        shell: bash
+        run: |
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC="ccache gcc" \
+            x86_64_CC="ccache x86_64-w64-mingw32-gcc" \
+            i386_CC="ccache i686-w64-mingw32-gcc"
+
+      - name: Build
+        shell: bash
+        run: |
+          ccache --zero-stats
+          make -j"$(nproc)"
+          test -s dlls/winewayland.drv/winewayland.so
+          test -s dlls/winex11.drv/winex11.so
+          test -s dlls/win32u/win32u.so
+
+      - name: Package WOW64 candidate (M1a, not a release)
+        id: package
+        shell: bash
+        env:
+          STAGE: ${{ runner.temp }}/wow64-install
+          OUTPUT: ${{ runner.temp }}/wow64-candidate
+        run: |
+          set -euo pipefail
+          mkdir -p "$STAGE"
+          make -j"$(nproc)" install DESTDIR="$STAGE"
+          export PATCH_TREE_SHA="$(git rev-parse HEAD:patches)"
+          export SERIES_SHA256="$(sha256sum patches/series.conf | cut -d ' ' -f 1)"
+          bash scripts/ci/package-wow64.sh "$STAGE/usr" "$OUTPUT"
+          inner=$(cut -d' ' -f1 "$OUTPUT/SHA256SUMS")
+          [[ "$inner" =~ ^[0-9a-f]{64}$ ]]
+          echo "inner=$inner" >> "$GITHUB_OUTPUT"
+          cp "$OUTPUT/"{BUILD-INFO.txt,SHA256SUMS} "$RUNNER_TEMP/build-evidence/"
+          sha256sum "$STAGE/usr/lib/wine/x86_64-unix/"{winewayland.so,winex11.so,win32u.so} > "$RUNNER_TEMP/build-evidence/installed.sha256"
+
+      - name: Upload sole unverified candidate
+        id: candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-x11-owner-stage2a-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wow64-candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-x11-owner-stage2a-build-${{ github.sha }}
+          path: ${{ runner.temp }}/build-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  x11:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Install isolated Xorg and observer dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            xserver-xorg-core xserver-xorg-video-dummy fvwm libx11-dev libxi-dev libxtst-dev xauth x11-utils x11-xserver-utils xdotool xinput zstd jq \
+            libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 \
+            libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0
+      - name: Verify exact same-run candidate archive and manifest
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+          EXPECTED_ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact-digest }}
+          EXPECTED_INNER: ${{ needs.build.outputs.inner }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$EXPECTED_ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          mkdir -m 700 "$RUNNER_TEMP/results"
+          r="$RUNNER_TEMP/results"
+          timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$EXPECTED_ARTIFACT_ID" > "$r/artifact.json"
+          timeout 240s gh api "repos/CaskPort/wine/actions/artifacts/$EXPECTED_ARTIFACT_ID/zip" > "$RUNNER_TEMP/candidate.zip"
+          export EXPECTED_PATCH_TREE="$(git rev-parse HEAD:patches)"
+          python3 -I diagnostics/wine68-xorg-mouse/stage2a_verify.py "$r/artifact.json" "$RUNNER_TEMP/candidate.zip" "$RUNNER_TEMP/package" "$r/archive-seal.json"
+          cp "$RUNNER_TEMP/package/"{BUILD-INFO.txt,SHA256SUMS} "$r/"
+          rm "$RUNNER_TEMP/candidate.zip"
+          mkdir "$RUNNER_TEMP/install68"
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/install.tar" "$RUNNER_TEMP/package/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/install.tar" "$RUNNER_TEMP/install68" <<'PY'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],"r:") as t:t.extractall(sys.argv[2],filter="data")
+          PY
+          rm "$RUNNER_TEMP/install.tar"
+          [[ -x "$RUNNER_TEMP/install68/bin/wine" && -x "$RUNNER_TEMP/install68/bin/wineserver" ]]
+      - name: Compile only harmless PE observers and test independent gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -d "$RUNNER_TEMP/results" ]]
+          cd diagnostics/wine68-xorg-mouse
+          PYTHONDONTWRITEBYTECODE=1 python3 stage2a-run.py --import-check | tee "$RUNNER_TEMP/results/selftest-entrypoint.txt"
+          grep -Fx STAGE2A_ENTRYPOINT_IMPORT_PASS "$RUNNER_TEMP/results/selftest-entrypoint.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 fanout-oracle.py | tee "$RUNNER_TEMP/results/selftest-host.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 stage2a_owner.py | tee "$RUNNER_TEMP/results/selftest-stage2a.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 motion_wire.py | tee "$RUNNER_TEMP/results/selftest-wire.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 motion-oracle.py | tee "$RUNNER_TEMP/results/selftest.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test_focus_gate.py | tee "$RUNNER_TEMP/results/selftest-focus.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test-stage2a-quiesce.py |& tee "$RUNNER_TEMP/results/selftest-quiesce.txt"
+          gcc -std=c11 -Wall -Wextra -Werror native-away.c -o "$RUNNER_TEMP/native-away" -lX11
+          gcc -std=c11 -Wall -Wextra -Werror relative-motion.c -o "$RUNNER_TEMP/relative-motion" -lXtst -lXi -lX11
+          sha256sum "$RUNNER_TEMP/native-away" "$RUNNER_TEMP/relative-motion" > "$RUNNER_TEMP/results/native-away-sha256.txt"
+          for abi in 32 64; do
+            cc=i686-w64-mingw32-gcc; [[ "$abi" == 32 ]] || cc=x86_64-w64-mingw32-gcc
+            "$cc" -std=c11 -Wall -Wextra -Werror -static motion-observer.c -o "$RUNNER_TEMP/observer-$abi.exe" -luser32
+            file "$RUNNER_TEMP/observer-$abi.exe" | tee -a "$RUNNER_TEMP/results/pe.txt"
+          done
+          grep -Eq 'observer-32.exe:.*PE32 executable' "$RUNNER_TEMP/results/pe.txt"
+          grep -Eq 'observer-64.exe:.*PE32\+ executable' "$RUNNER_TEMP/results/pe.txt"
+          sha256sum "$RUNNER_TEMP"/observer-*.exe > "$RUNNER_TEMP/results/observer-sha256.txt"
+      - name: Actual stage 1 root/client transport containment, PE32 and PE64
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd diagnostics/wine68-xorg-mouse
+          out="$RUNNER_TEMP/results"
+          root="$RUNNER_TEMP/install68"
+          [[ -s "$out/archive-seal.json" ]]
+          failed=0; contained=0
+          for abi in 32 64; do
+            lane="$RUNNER_TEMP/xorg-$abi-fanout"
+            set +e
+            env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+              RUNNER_TEMP="$RUNNER_TEMP" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REPOSITORY_ID="$GITHUB_REPOSITORY_ID" \
+              GITHUB_REF_NAME="$GITHUB_REF_NAME" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+              timeout --kill-after=12s 350s bash stage2a-lane.sh "$root" "$RUNNER_TEMP/observer-$abi.exe" "$lane" "$abi" stage2a >"$out/$abi-motion-result.txt" 2>&1
+            rc=$?
+            set -e
+            mkdir "$out/$abi-motion"
+            for f in Xorg.log Xorg.console.log fvwm.log; do
+              if [[ -f "$lane/$f" && ! -L "$lane/$f" ]]; then cp "$lane/$f" "$out/$abi-motion/"; fi
+            done
+            for f in sink.log default.log receiver.log stage2a-owner-state.log WINE_A-owner-lifecycle.log NATIVE-owner-lifecycle.log WINE_B-owner-lifecycle.log WINE_A-sink-wire.log WINE_A-default-wire.log WINE_A-receiver-wire.log NATIVE-sink-wire.log NATIVE-default-wire.log NATIVE-receiver-wire.log WINE_B-sink-wire.log WINE_B-default-wire.log WINE_B-receiver-wire.log WINE_A-motion.log NATIVE-motion.log WINE_B-motion.log native-motion-send.log bootstrap.log bootstrap-cleanup.log cleanup.log away.log native-preflight.log native-preflight-witness.txt focus-witness.log pointer-witness.log host-witness.log xdpyinfo.txt xinput-list.txt xtest-id.txt; do
+              if [[ -f "$lane/probe/$f" && ! -L "$lane/probe/$f" ]]; then cp "$lane/probe/$f" "$out/$abi-motion/"; fi
+            done
+            printf '%s motion %s\n' "$abi" "$rc" | tee -a "$out/verdicts.txt"
+            # No subsequent Wine lane on unknown cleanup; leave the exact private prefix untouched.
+            if [[ -e "$lane/probe/unknown-server-state" || -L "$lane/probe/unknown-server-state" ||
+                  -e "$lane/probe/pfx" || -L "$lane/probe/pfx" || "$rc" == 124 || "$rc" == 137 || "$rc" == 143 ]] ||
+               grep -q 'PRIVATE_SERVER_UNKNOWN' "$out/$abi-motion-result.txt" ||
+               grep -q '"status": "UNKNOWN"' "$out/$abi-motion/"{bootstrap-cleanup.log,cleanup.log} 2>/dev/null; then
+              printf '%s PRIVATE_SERVER_UNKNOWN_STOP\n' "$abi" | tee -a "$out/verdicts.txt"
+              if [[ "$abi" == 32 ]]; then printf '64 motion NOT_RUN_PRIVATE_STATE_UNKNOWN\n' | tee -a "$out/verdicts.txt"; fi
+              failed=$((failed+1)); break
+            fi
+            if [[ "$rc" != 1 ]] || ! grep -Fxq FRESH_PREFIX_REMOVED_AFTER_WAIT "$out/$abi-motion/cleanup.log" ||
+               ! grep -q '"status": "PRIVATE_SERVER_QUIESCED"' "$out/$abi-motion/cleanup.log"; then
+              failed=$((failed+1)); continue
+            fi
+            if ! grep -Fxq NATIVE_MANAGED_PREFLIGHT_PASS "$out/$abi-motion/native-preflight-witness.txt" ||
+               ! grep -Fxq "STAGE2A_DIAGNOSTIC_NOT_RAW_DELIVERY $abi" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE2A_OWNER_ADMISSION_DIAGNOSTIC_PASS $abi NATIVE" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE2A_PEER_OWNERSHIP_PASS $abi WINE_A" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE2A_PEER_OWNERSHIP_PASS $abi WINE_B" "$out/$abi-motion-result.txt" ||
+               ! grep -Fxq "STAGE1_CONTAINMENT_PASS $abi" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE1_FOREGROUND_PASS $abi WINE_A" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE1_FOREGROUND_PASS $abi WINE_B" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "HOST_PHASE_WITNESSED $abi NATIVE NATIVE_DESKTOP_HOST " "$out/$abi-motion-result.txt" ||
+               [[ "$(wc -l < "$out/$abi-motion/host-witness.log")" != 18 ]] ||
+               ! grep -Fq "NATIVE_RAW_UNSUPPORTED $abi NATIVE" "$out/$abi-motion-result.txt"; then
+              failed=$((failed+1))
+            else
+              contained=$((contained+1))
+            fi
+          done
+          if [[ "$failed" == 0 && "$contained" == 2 ]]; then
+            printf '%s\n' 'STAGE2A_BOTH_ABI_DIAGNOSTIC_OWNER_PROVEN_NATIVE_RAW_PRODUCT_RED' | tee -a "$out/verdicts.txt"
+          else
+            printf '%s\n' 'STAGE2A_RUNTIME_NOT_PROVEN' | tee -a "$out/verdicts.txt"
+          fi
+          exit 1
+      - name: Upload synthetic evidence (not user data)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-x11-owner-stage2a-runtime-${{ github.sha }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: warn
+          retention-days: 7

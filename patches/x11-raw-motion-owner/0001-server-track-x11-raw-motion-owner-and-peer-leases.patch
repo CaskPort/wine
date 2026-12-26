@@ -1,0 +1,386 @@
+diff --git a/server/user.h b/server/user.h
+--- a/server/user.h
++++ b/server/user.h
+@@ -59,6 +59,15 @@
+     union hw_input       input;            /* the input to repeat */
+     user_handle_t        win;              /* target window for input event */
+     struct timeout_user *timeout;          /* timeout for repeat */
++};
++
++/* Diagnostic-only X11 raw mouse ownership. No raw dispatch from these fields. */
++struct x11_raw_owner
++{
++    user_handle_t hwnd;
++    unsigned __int64 generation, epoch, nonce_hi, nonce_lo;
++    unsigned int root, proof, master, fence;
++    bool registered, armed;
+ };
+ 
+ struct desktop
+@@ -87,6 +96,7 @@
+     unsigned int         clip_flags;       /* last cursor clip flags */
+     user_handle_t        cursor_win;       /* window that contains the cursor */
+     desktop_shm_t       *shared;           /* desktop session shared memory */
++    struct x11_raw_owner x11_raw_owner;    /* X11 owner proof (not a raw delivery route) */
+ };
+ 
+ /* user handles functions */
+@@ -136,6 +146,10 @@
+                             user_handle_t handle );
+ extern void free_hotkeys( struct desktop *desktop, user_handle_t window );
+ extern void free_pointers( struct desktop *desktop );
++extern void x11_raw_motion_thread_gone( struct thread *thread );
++extern void x11_raw_motion_desktop_changed(void);
++extern void x11_raw_motion_window_gone( struct desktop *desktop, user_handle_t hwnd );
++extern bool is_x11_raw_owner_window( struct desktop *desktop, user_handle_t hwnd, struct thread *thread );
+ extern void set_rawinput_process( struct process *process, int enable );
+ 
+ /* region functions */
+diff --git a/server/thread.h b/server/thread.h
+--- a/server/thread.h
++++ b/server/thread.h
+@@ -104,6 +104,7 @@
+     obj_handle_t           desktop;       /* desktop handle */
+     client_ptr_t           layout;        /* keyboard layout handle */
+     int                    desktop_users; /* number of objects using the thread desktop */
++    unsigned __int64       x11_raw_peer_lease; /* root XI2 subscription reservation */
+     timeout_t              creation_time; /* Thread creation time */
+     timeout_t              exit_time;     /* Thread exit time */
+     struct token          *token;         /* security token associated with this thread */
+diff --git a/server/thread.c b/server/thread.c
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -373,6 +373,7 @@
+     thread->bypass_proc_suspend = 0;
+     thread->is_system       = 0;
+     thread->desktop_users   = 0;
++    thread->x11_raw_peer_lease = 0;
+     thread->token           = NULL;
+     thread->desc            = NULL;
+     thread->desc_len        = 0;
+@@ -578,6 +579,7 @@
+     if (thread->wait_fd) release_object( thread->wait_fd );
+     cleanup_clipboard_thread(thread);
+     destroy_thread_windows( thread );
++    x11_raw_motion_thread_gone( thread );
+     free_msg_queue( thread );
+     release_thread_desktop( thread, 1 );
+     for (i = 0; i < MAX_INFLIGHT_FDS; i++)
+diff --git a/server/winstation.c b/server/winstation.c
+--- a/server/winstation.c
++++ b/server/winstation.c
+@@ -232,6 +232,7 @@
+             set_rawinput_process( thread->process, 1 );
+     }
+ 
++    x11_raw_motion_desktop_changed();
+     return 1;
+ }
+ 
+@@ -282,6 +283,7 @@
+     desktop->users = 0;
+     desktop->clip_flags = 0;
+     desktop->cursor_win = 0;
++    memset( &desktop->x11_raw_owner, 0, sizeof(desktop->x11_raw_owner) );
+     desktop->alt_pressed = 0;
+     memset( &desktop->key_repeat, 0, sizeof(desktop->key_repeat) );
+     list_init( &desktop->threads );
+diff --git a/server/window.c b/server/window.c
+--- a/server/window.c
++++ b/server/window.c
+@@ -698,6 +698,7 @@
+     }
+     assert( thread->desktop_users > 0 );
+     thread->desktop_users--;
++    if (win == win->desktop->top_window) x11_raw_motion_window_gone( win->desktop, win->handle );
+     release_class( win->class );
+     win->class = NULL;
+ 
+@@ -713,6 +714,13 @@
+     struct window *win = desktop->top_window;
+     if (!win || !win->thread) return NULL;
+     return win->thread->process;
++}
++
++/* Authenticate the full desktop HWND and its actual owner thread. */
++bool is_x11_raw_owner_window( struct desktop *desktop, user_handle_t hwnd, struct thread *thread )
++{
++    return desktop->top_window && hwnd && desktop->top_window->handle == hwnd &&
++           desktop->top_window->thread == thread;
+ }
+ 
+ /* get the top window size of a given desktop */
+diff --git a/server/protocol.def b/server/protocol.def
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -4630,3 +4630,54 @@
+ @REPLY
+     unsigned int   status;              /* enum hwnd_dmabuf_status */
+ @END
++
++/* Reserve the authenticated thread's XI2 root raw subscription before XSelectEvents.
++ * This gate never suppresses the existing client/core raw route. */
++@REQ(x11_raw_motion_peer)
++    unsigned int   reserve;            /* nonzero begin; zero checked release */
++    unsigned __int64 lease;            /* exact previous reservation on release */
++@REPLY
++    unsigned __int64 lease;
++    unsigned int   accepted;
++@END
++
++/* Publish an authenticated owner connection proof. No delivery is performed. */
++@REQ(x11_raw_motion_owner_publish)
++    user_handle_t  hwnd;               /* exact full desktop HWND */
++    unsigned __int64 nonce_hi;
++    unsigned __int64 nonce_lo;
++    unsigned int   root;
++    unsigned int   proof;
++    unsigned int   master;
++    unsigned int   xi_major;
++    unsigned int   xi_minor;
++    unsigned int   relative_xy;        /* checked relative axes 0/1 and root mask */
++@REPLY
++    unsigned __int64 generation;
++    unsigned __int64 epoch;
++    unsigned int   accepted;
++    unsigned int   armed;
++@END
++
++/* Diagnostic-only generation-scoped query, arm, test and revoke. */
++@REQ(x11_raw_motion_owner)
++    user_handle_t  hwnd;               /* exact full desktop HWND */
++    unsigned __int64 generation;      /* server binds to published proof */
++    unsigned __int64 epoch;
++    unsigned int   operation;
++    unsigned int   master;
++    unsigned int   fence;
++    unsigned int   serial;
++    unsigned int   processed;
++    int            dx;
++    int            dy;
++@REPLY
++    unsigned __int64 generation;
++    unsigned __int64 epoch;
++    unsigned int   accepted;
++    unsigned int   armed;
++@END
++#define X11_RAW_OWNER_QUERY    1
++#define X11_RAW_OWNER_ARM      2
++#define X11_RAW_OWNER_TEST     3
++#define X11_RAW_OWNER_REVOKE   4
+diff --git a/server/queue.c b/server/queue.c
+--- a/server/queue.c
++++ b/server/queue.c
+@@ -3357,6 +3357,212 @@
+     release_object( thread );
+ }
+ 
++/* Root raw subscriptions are global: the existing peer route may use hwnd=0,
++ * which sends to the visible input desktop rather than its thread desktop.
++ * Keep all peer/core delivery unchanged. Only diagnostic owner admission is gated.
++ * All fields are used by the single request dispatcher; leases are embedded in
++ * the server thread, so entering the fallback route cannot fail on allocation. */
++static unsigned int x11_raw_peer_count;
++static unsigned __int64 x11_raw_epoch = 1, x11_raw_lease, x11_raw_generation;
++static bool x11_raw_poisoned;
++
++static void x11_raw_wake_owner(void)
++{
++    struct winstation *winstation = get_visible_winstation();
++    struct desktop *desktop;
++
++    if (x11_raw_peer_count || x11_raw_poisoned || !winstation) return;
++    if (!(desktop = winstation->input_desktop) || !desktop->x11_raw_owner.registered) return;
++    /* A normal wakeup only; ownership is re-queried through the authenticated
++     * request, never inferred from the posted message. */
++    post_desktop_message( desktop, WM_NULL, 0, 0 );
++}
++
++static void x11_raw_invalidate(void)
++{
++    if (x11_raw_epoch == ~(unsigned __int64)0) x11_raw_poisoned = true;
++    else ++x11_raw_epoch;
++    x11_raw_wake_owner();
++}
++
++void x11_raw_motion_desktop_changed(void)
++{
++    x11_raw_invalidate();
++}
++
++void x11_raw_motion_thread_gone( struct thread *thread )
++{
++    if (!thread->x11_raw_peer_lease) return;
++    assert( x11_raw_peer_count );
++    thread->x11_raw_peer_lease = 0;
++    --x11_raw_peer_count;
++    x11_raw_invalidate();
++}
++
++void x11_raw_motion_window_gone( struct desktop *desktop, user_handle_t hwnd )
++{
++    struct x11_raw_owner *owner = &desktop->x11_raw_owner;
++
++    if (owner->hwnd != hwnd) return;
++    owner->registered = owner->armed = false;
++}
++
++static bool x11_raw_reserve_peer( struct thread *thread, unsigned __int64 *lease )
++{
++    if (thread->x11_raw_peer_lease)
++    {
++        *lease = thread->x11_raw_peer_lease;
++        return true;
++    }
++    if (x11_raw_peer_count == UINT_MAX || x11_raw_lease == ~(unsigned __int64)0)
++    {
++        x11_raw_poisoned = true;  /* external owner cannot proceed */
++        return false;
++    }
++    *lease = thread->x11_raw_peer_lease = ++x11_raw_lease;
++    ++x11_raw_peer_count;
++    x11_raw_invalidate();
++    return true;
++}
++
++static bool x11_raw_release_peer( struct thread *thread, unsigned __int64 lease )
++{
++    if (!lease || thread->x11_raw_peer_lease != lease) return false;
++    x11_raw_motion_thread_gone( thread );
++    return true;
++}
++
++DECL_HANDLER(x11_raw_motion_peer)
++{
++    if (req->reserve == 1)
++        reply->accepted = x11_raw_reserve_peer( current, &reply->lease );
++    else if (!req->reserve)
++        reply->accepted = x11_raw_release_peer( current, req->lease );
++}
++
++/* Diagnostic admission only: no cursor/input/hook state is touched. The driver
++ * checks the native roundtrip and passes the expanded connection serial.
++ * Refuse a serial span too wide to distinguish stale wraparound cookies. */
++static bool x11_raw_serial_valid( unsigned int fence, unsigned int serial, unsigned int processed )
++{
++    unsigned int span = processed - fence, offset = serial - fence;
++    return span <= 0x100000 && offset <= span;
++}
++
++static bool x11_raw_owner_ready( struct desktop *desktop )
++{
++    struct winstation *winstation = get_visible_winstation();
++
++    return !x11_raw_poisoned && !x11_raw_peer_count && winstation == desktop->winstation &&
++           winstation->input_desktop == desktop;
++}
++
++static bool x11_raw_owner_identity( const struct x11_raw_owner *owner,
++                                    const struct x11_raw_motion_owner_request *req )
++{
++    return owner->registered && owner->hwnd == req->hwnd && owner->generation == req->generation &&
++           owner->master == req->master;
++}
++
++static bool x11_raw_owner_publish( struct desktop *desktop, struct thread *thread,
++                                   const struct x11_raw_motion_owner_publish_request *req )
++{
++    struct x11_raw_owner *owner = &desktop->x11_raw_owner;
++
++    owner->registered = owner->armed = false;
++    if (thread->x11_raw_peer_lease || x11_raw_poisoned ||
++        req->xi_major != 2 || req->xi_minor < 1 || req->relative_xy != 1 ||
++        !req->root || !req->proof || req->root == req->proof || !req->master ||
++        !(req->nonce_hi || req->nonce_lo)) return false;
++    if (x11_raw_generation == ~(unsigned __int64)0)
++    {
++        x11_raw_poisoned = true;
++        return false;
++    }
++    owner->hwnd = req->hwnd;
++    owner->generation = ++x11_raw_generation;
++    owner->root = req->root;
++    owner->proof = req->proof;
++    owner->master = req->master;
++    owner->nonce_hi = req->nonce_hi;
++    owner->nonce_lo = req->nonce_lo;
++    owner->registered = true;
++    return true;
++}
++
++static bool x11_raw_owner_arm( struct desktop *desktop, const struct x11_raw_motion_owner_request *req )
++{
++    struct x11_raw_owner *owner = &desktop->x11_raw_owner;
++
++    if (!x11_raw_owner_ready( desktop ) || req->epoch != x11_raw_epoch ||
++        !x11_raw_serial_valid( req->fence, req->fence, req->processed )) return false;
++    owner->epoch = req->epoch;
++    owner->fence = req->fence;
++    owner->armed = true;
++    return true;
++}
++
++static bool x11_raw_owner_test( struct desktop *desktop, const struct x11_raw_motion_owner_request *req )
++{
++    const struct x11_raw_owner *owner = &desktop->x11_raw_owner;
++
++    return x11_raw_owner_ready( desktop ) && owner->armed &&
++           owner->epoch == x11_raw_epoch && req->epoch == x11_raw_epoch &&
++           (req->dx || req->dy) &&
++           x11_raw_serial_valid( owner->fence, req->serial, req->processed );
++}
++
++DECL_HANDLER(x11_raw_motion_owner_publish)
++{
++    struct desktop *desktop = get_thread_desktop( current, 0 );
++    struct x11_raw_owner *owner;
++
++    if (!desktop) return;
++    owner = &desktop->x11_raw_owner;
++    if (is_x11_raw_owner_window( desktop, req->hwnd, current ) &&
++        x11_raw_owner_publish( desktop, current, req ))
++    {
++        reply->accepted = 1;
++        reply->generation = owner->generation;
++        reply->epoch = x11_raw_epoch;
++    }
++    release_object( desktop );
++}
++
++DECL_HANDLER(x11_raw_motion_owner)
++{
++    struct desktop *desktop = get_thread_desktop( current, 0 );
++    struct x11_raw_owner *owner;
++
++    if (!desktop) return;
++    owner = &desktop->x11_raw_owner;
++    if (!is_x11_raw_owner_window( desktop, req->hwnd, current ) ||
++        !x11_raw_owner_identity( owner, req )) goto done;
++    switch (req->operation)
++    {
++    case X11_RAW_OWNER_QUERY:
++        reply->accepted = x11_raw_owner_ready( desktop );
++        break;
++    case X11_RAW_OWNER_ARM:
++        reply->accepted = x11_raw_owner_arm( desktop, req );
++        break;
++    case X11_RAW_OWNER_TEST:
++        reply->accepted = x11_raw_owner_test( desktop, req );
++        break;
++    case X11_RAW_OWNER_REVOKE:
++        owner->registered = owner->armed = false;
++        reply->accepted = 1;
++        break;
++    default:
++        goto done;
++    }
++    reply->generation = owner->generation;
++    reply->epoch = x11_raw_epoch;
++    reply->armed = owner->armed && owner->epoch == x11_raw_epoch && x11_raw_owner_ready( desktop );
++done:
++    release_object( desktop );
++}
++
+ /* send a hardware message to a thread queue */
+ DECL_HANDLER(send_hardware_message)
+ {

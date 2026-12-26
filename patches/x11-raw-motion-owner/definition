@@ -1,0 +1,5 @@
+Feature: x11-raw-motion-owner
+Description: Diagnostic X11 relative motion owner capability, peer root subscription leases and serial fence admission (no raw delivery).
+Author: CaskPort contributors
+Upstream-Status: none
+Depends-On: valve-graphics-wsi, ge-wineland-child-rendering
