@@ -1,0 +1,15 @@
+diff --git a/dlls/winepulse.drv/pulse.c b/dlls/winepulse.drv/pulse.c
+--- a/dlls/winepulse.drv/pulse.c
++++ b/dlls/winepulse.drv/pulse.c
+@@ -3379,8 +3379,9 @@
+ 
+                 if (!pulse_stream_haptic(stream))
+                 {
+-                    /* regardless of what PA does, advance one period */
+-                    adv_bytes = min(stream->period_bytes, stream->held_bytes);
++                    /* Do not logically retire data that still waits in the local PA queue. */
++                    adv_bytes = min(stream->period_bytes,
++                            stream->held_bytes - min(stream->held_bytes, stream->pa_held_bytes));
+                     stream->lcl_offs_bytes += adv_bytes;
+                     stream->lcl_offs_bytes %= stream->real_bufsize_bytes;
+                     stream->held_bytes -= adv_bytes;
