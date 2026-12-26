@@ -1,0 +1,184 @@
+name: Wine 78 exact product archived Weston touch acceptance (no rebuild)
+'on':
+  push:
+    branches: [dot/diag-wine78-touch-product]
+    paths: [.github/workflows/wine78-touch-product.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine78-touch-product
+  cancel-in-progress: false
+jobs:
+  touch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact clean product parent and unchanged genuine fixture source
+        run: |
+          set -euo pipefail
+          parent=28353592a47489addd5ce6479820f09f0c1ed20f
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine78-touch-product &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == ebcb0a18f83e0ee8f49ccd24699a21cd7e118a3f &&
+             "$(git rev-parse HEAD:patches)" == d8dededd580b3a3eb36112e98316bda56d31f269 ]]
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/changed"
+          printf 'A\t%s\n' .github/workflows/wine78-touch-product.yml diagnostics/wine68-wayland-touch/{build-fixtures.sh,lane.sh,observer.c,oracle.py,registry.py,run.py,test_oracle.py,test_source.py,touch-module.c} diagnostics/wine78-touch-product/{seal.py,test-seal.py,producer-pins.json} | sort | cmp - "$RUNNER_TEMP/changed"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-touch/build-fixtures.sh)" == 39eac075359be94c649bcd3d420112adf561b686 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-touch/lane.sh)" == bb98efd667f990fdd9308c9c3d0abb8c8307a0bf ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-touch/observer.c)" == 8f554dce1a0b0cc3daa39a4d506dd4c0051861d2 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-touch/oracle.py)" == 7bcecf2e44494581f1e0f9b0da77c0b66b2fd86b ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-touch/registry.py)" == 5ac7ee76942aaac8760c8d1dfa28e96da7564491 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-touch/run.py)" == f0899a86648730f22f4b07bd5dcfe94a7e100b56 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-touch/test_oracle.py)" == 95d818ae4ca6d5d28a65d6f3cb6d265b9daacc61 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-touch/test_source.py)" == 71c6af1b9f24ed426e261622c4aefc20576dc1ee ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-touch/touch-module.c)" == 90c1915090d033a74de911b5e764fed6eab9b43e ]]
+          [[ "$(git rev-parse HEAD:patches/series.conf)" == 60ce620a5342452399eb2d910c07a1c639dff39c &&
+             "$(git rev-parse HEAD:patches/ge-wayland-touch-identity/0001-wayland-touch-pointer-identity.patch)" == a57900a2496830a99ddd3259856af288dd327428 &&
+             "$(git rev-parse HEAD:patches/ge-wineland-child-rendering/0093-winewayland-handle-window-state-unlock-callback.patch)" == 99afe0889cc48fc9823649c812a53801ba85cc2d ]]
+          mkdir -m 700 "$RUNNER_TEMP/touch-evidence"
+          printf 'NOT_RUN: exact #78 archive seal pending\n' > "$RUNNER_TEMP/touch-evidence/status.txt"
+          cd diagnostics/wine78-touch-product
+          printf '%s\n' '890327f77cfe20bc80c75dbfc098e09c3198b3955ff689a4f786d8fed5b06835  seal.py' 'e9ca244478cc5f36ae60f64fcbdb761b417211f165c7fb907a5cf92b2c13b597  test-seal.py' '534973a8acb786057686cfc57b494678bbac80388b6a756be70e5ce18f559e42  producer-pins.json' | sha256sum -c -
+          python3 -B test-seal.py | tee "$RUNNER_TEMP/touch-evidence/seal-selftest.log"
+      - name: Seal exact completed PR merge build and both boot witnesses (no rebuild)
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=diagnostics/wine78-touch-product
+          r="$RUNNER_TEMP/touch-evidence"; q="$RUNNER_TEMP/touch-meta"; d="$RUNNER_TEMP/touch-download"
+          mkdir -m 700 "$q" "$d"
+          phase=validate-measured-pins
+          trap 'echo "TOUCH78_SEAL_FAIL phase=$phase" | tee -a "$r/seal-phase.log"' ERR
+          mark() { phase="$1"; printf 'TOUCH78_SEAL phase=%s\n' "$phase" | tee -a "$r/seal-phase.log"; }
+          mapfile -t ids < <(python3 -B "$base/seal.py" --print-ids "$base/producer-pins.json")
+          [[ "${#ids[@]}" == 2 && "${ids[0]}" =~ ^[0-9]+$ && "${ids[1]}" =~ ^[0-9]+$ ]]
+          mark producer-run
+          timeout 30s gh api repos/CaskPort/wine/actions/runs/51962553872 > "$q/run.json"
+          mark producer-job
+          timeout 30s gh api repos/CaskPort/wine/actions/jobs/160658910043 > "$q/job.json"
+          mark producer-merge
+          timeout 30s gh api repos/CaskPort/wine/git/commits/81c886f3aa3357127642c59978e727c99b2fa7f3 > "$q/merge.json"
+          for id in "${ids[@]}"; do
+            mark "metadata-$id"
+            timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$id" > "$q/$id.json"
+            mark "download-$id"
+            timeout 240s gh api "repos/CaskPort/wine/actions/artifacts/$id/zip" > "$d/$id.zip"
+          done
+          unset GH_TOKEN GITHUB_TOKEN
+          mark exact-archive-and-boot
+          PYTHONDONTWRITEBYTECODE=1 python3 "$base/seal.py" "$base/producer-pins.json" "$q" "$d" "$RUNNER_TEMP/touch-package" "$r" 2>&1 | tee "$r/seal.log"
+          cp "$RUNNER_TEMP/touch-package/"{BUILD-INFO.txt,SHA256SUMS} "$r/"
+          rm -- "$d/${ids[0]}.zip"
+          mark complete
+          printf 'NOT_RUN: exact #78 archive and boot receipt sealed; fixture pending\n' > "$r/status.txt"
+      - name: Install Weston 13 test module dependencies and runtime only
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends weston libweston-13-dev libwayland-dev pkg-config             gcc gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 zstd libfreetype6 libwayland-client0 libwayland-cursor0             libxkbcommon0 libxkbregistry0 libgnutls30t64 libvulkan1 libasound2t64 libpulse0 libfontconfig1 libdbus-1-3 libgl1
+      - name: Unpack verified Wine archive and record exact tested binaries
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/touch-install"
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/touch-install.tar" "$RUNNER_TEMP/touch-package/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/touch-install.tar" "$RUNNER_TEMP/touch-install" <<'PY'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],"r:") as t:t.extractall(sys.argv[2],filter="data")
+          PY
+          rm "$RUNNER_TEMP/touch-install.tar"
+          cd "$RUNNER_TEMP/touch-install"
+          sha256sum lib/wine/x86_64-unix/winewayland.so bin/wine bin/wineserver | tee "$RUNNER_TEMP/touch-evidence/install-hashes.txt"
+      - name: Build only test compositor module and two PE observers
+        run: |
+          set -euo pipefail
+          bash diagnostics/wine68-wayland-touch/build-fixtures.sh "$RUNNER_TEMP/touch-fixtures" 2>&1 | tee "$RUNNER_TEMP/touch-evidence/fixture-build.log"
+          for f in package-versions.txt weston-symbols.txt build.sha256 oracle-selftest.txt;do
+            cp "$RUNNER_TEMP/touch-fixtures/$f" "$RUNNER_TEMP/touch-evidence/"
+          done
+          printf 'NOT_RUN: independent Weston touch lanes pending\n' > "$RUNNER_TEMP/touch-evidence/status.txt"
+      - name: Real Weston native seat motion slot7 and ID0/1 multi-contact (PE32 and PE64)
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          r="$RUNNER_TEMP/touch-evidence"
+          status=0
+          for abi in 32 64;do
+            rc=0
+            bash diagnostics/wine68-wayland-touch/lane.sh "$RUNNER_TEMP/touch-install" "$RUNNER_TEMP/touch-fixtures" "$abi" "$r/pe$abi" > "$r/pe$abi.log" 2>&1 || rc=$?
+            cat "$r/pe$abi.log"
+            printf 'PE%s exit=%s\n' "$abi" "$rc" >> "$r/lanes.txt"
+            if [[ "$rc" != 0 ]];then status=1;fi
+            # Never continue with an unknown previous Wine/compositor lifetime.
+            grep -Fx 'PRIVATE_PREFIX_REMOVED' "$r/pe$abi/cleanup.log"
+          done
+          printf 'TOUCH_RUNTIME_EXIT %s\n' "$status" > "$r/status.txt"
+          exit "$status"
+      - name: Require both actual five-witness lane receipts and same installed binaries
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/touch-evidence" <<'PY'
+          from pathlib import Path
+          import sys
+          root=Path(sys.argv[1])
+          names=("wine","wineserver","winewayland.so")
+          def digests(path):
+              got={}
+              for row in path.read_text().splitlines():
+                  value,filename=row.split(maxsplit=1)
+                  name=Path(filename).name
+                  if name in names:
+                      assert name not in got
+                      got[name]=value
+              assert set(got)==set(names)
+              return got
+          expected=digests(root/"install-hashes.txt")
+          assert (root/"status.txt").read_text()=="TOUCH_RUNTIME_EXIT 0\n"
+          for abi in (32,64):
+              d=root/f"pe{abi}"
+              witnesses=[f"{label} {abi}" for label in (
+                  "COMPOSITOR_WL_TOUCH_EXACT_PASS","TOUCH_DRIVER_CHANGED_ONLY_PASS",
+                  "TOUCH_SLOT7_MOVEMENT_PASS","TOUCH_MULTI_CONTACT_MOVEMENT_REUSE_PASS",
+                  "TOUCH_CONTACT_ID_API_PASS")]
+              assert (d/"result.txt").read_text().splitlines()==witnesses
+              assert digests(d/"tested.sha256")==expected
+              assert (d/"cleanup.log").read_text().splitlines().count("PRIVATE_PREFIX_REMOVED")==1
+          print("TOUCH78_PRODUCT_ACTUAL_WITNESSES_PASS PE32 PE64")
+          PY
+      - name: Validate evidence directory without traversal
+        id: evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/touch-evidence" <<'PY'
+          import os,stat,sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          assert p.is_dir() and not p.is_symlink()
+          n=0;size=0
+          for d,dirs,files in os.walk(p,followlinks=False):
+              for name in dirs:
+                  assert stat.S_ISDIR((Path(d)/name).lstat().st_mode)
+              for name in files:
+                  st=(Path(d)/name).lstat()
+                  assert stat.S_ISREG(st.st_mode)
+                  n+=1;size+=st.st_size
+          assert 1<=n<=100 and size<=80*1024*1024
+          PY
+      - name: Upload bounded touch evidence only (no prefixes or Wine package)
+        if: always() && steps.evidence.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine78-touch-product-runtime-${{ github.run_id }}
+          path: ${{ runner.temp }}/touch-evidence/
+          if-no-files-found: error
+          retention-days: 7

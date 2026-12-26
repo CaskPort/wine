@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "repository": "CaskPort/wine",
+  "repository_id": 1389904798,
+  "pr": 78,
+  "head": "28353592a47489addd5ce6479820f09f0c1ed20f",
+  "head_branch": "dot/fix-wayland-touch-identity",
+  "base": "e68c2e92e578c27aaa168d58a0693e8e2fa18b2b",
+  "base_branch": "dot/fix-wayland-state-unlock",
+  "merge": "81c886f3aa3357127642c59978e727c99b2fa7f3",
+  "merge_tree": "ebcb0a18f83e0ee8f49ccd24699a21cd7e118a3f",
+  "patch_tree": "d8dededd580b3a3eb36112e98316bda56d31f269",
+  "series_sha256": "4f6c82c40814149de45ad87186b872e862b78a51c41b8c9a888340847a193884",
+  "run_id": 51962553872,
+  "job_id": 160658910043,
+  "workflow_id": 400219039,
+  "run_attempt": 1,
+  "inner_sha256": "1f2888d3f9f9dcb214d408b1994786b848ba4cf6ae49993e61e7fd9134f7ce13",
+  "artifacts": {
+    "candidate": {
+      "id": 17918774736,
+      "name": "wow64-candidate-81c886f3aa3357127642c59978e727c99b2fa7f3-1",
+      "bytes": 521177360,
+      "sha256": "9f015acff09624227ca362089c20ec313ec4d1d86c4b45b7811a3158c2fab54a",
+      "expires_at": "2027-01-02T15:31:28Z"
+    },
+    "boot": {
+      "id": 17919961996,
+      "name": "wow64-boot-log-81c886f3aa3357127642c59978e727c99b2fa7f3-1",
+      "bytes": 864,
+      "sha256": "008ffa6cbaec964731759fce369571548d2f389955b7b6dbc533be02398eebc0",
+      "expires_at": "2027-01-02T15:32:14Z"
+    }
+  }
+}
