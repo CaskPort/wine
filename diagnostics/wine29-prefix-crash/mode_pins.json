@@ -1,0 +1,42 @@
+{
+  "baseline": {
+    "artifact": 17658396706,
+    "run": 51321214284,
+    "head": "fa2fa9d5d0ebe5c736ab2aa2bce5697ecfe7281c",
+    "branch": "dot/wine59-mpeg1-parser-eos",
+    "merge": "4656c10125e51322945ac11eee74bf42f91806e8",
+    "pr": 68,
+    "patch_tree": "ce74dd809a27434f04b3b984e95df94751a2fcdd",
+    "series_sha": "4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3",
+    "outer_size": 521234170,
+    "outer_sha": "98476603b5a6dfbeb38ddcdd24ee3b8b1d7972421b041c2546b9e98eed45decf",
+    "inner_size": 521233337,
+    "inner_sha": "ae68aec21dbb250d9342203fa31dce4a6e2e6339d96977d21e5ef5b5b30dd026",
+    "applied_sysparams_sha": "a057fd177e1a8380c576ab9265681372ab8ef36ddba619bcf774240ddbfa2389",
+    "boot": {
+      "artifact": 17657603466,
+      "size": 8938,
+      "sha": "b58c6535f62d7ac6ddcc137ade224b94e031e4ec26261e76626083747e9dca5f"
+    }
+  },
+  "candidate": {
+    "artifact": 17929987607,
+    "run": 51985526785,
+    "head": "9cccbe9e9f6776ed87741e1c4a698193a600f819",
+    "branch": "dot/wine59-display-mode-init",
+    "merge": "4ad838b343d808a7f2ed989ef10f30d5b19d3bfa",
+    "pr": 83,
+    "patch_tree": "95ef93c6e9bc5686ed0391f85295a6f382318735",
+    "series_sha": "e715a86b848315f95d083228df4ab73a5290f1bab3c34e29b3c343d64d6480cb",
+    "outer_size": 521116732,
+    "outer_sha": "b8ab30c5213cc03bb9ce4018dcb1600535012ffa6c138c2b254b58f28c8131e7",
+    "inner_size": null,
+    "inner_sha": "d15cb42ca6f1e007dc2b5d9c39ddcb9481386270344488e3e5082a64e27e8dac",
+    "applied_sysparams_sha": "52aab722eb4bf8bf730f7a0d4e9b657f1a5b4d7571675ca2c100305ba51e1ec9",
+    "boot": {
+      "artifact": 17930735437,
+      "size": 865,
+      "sha": "a435be058c6764ff00f2183be019c63596795deb0861eefdab7d96387f17fd2c"
+    }
+  }
+}
