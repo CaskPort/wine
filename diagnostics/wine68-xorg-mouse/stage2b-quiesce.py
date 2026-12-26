@@ -95,7 +95,7 @@ def process_witness(prefix,install,uid):
                 executable=os.readlink(proc/'exe')
             except PermissionError:
                 if comm.lower().startswith('wine'):
-                    unknown.append(dict(pid=int(proc.name),reason='Wine-like executable unreadable'))
+                    unknown.append(dict(pid=int(proc.name),start=start,reason='Wine-like executable unreadable'))
                 continue
             exe=Path(executable.removesuffix(' (deleted)'))
             staged=exe.is_absolute() and exe.is_relative_to(install)
@@ -104,7 +104,7 @@ def process_witness(prefix,install,uid):
             try:
                 raw=(proc/'environ').read_bytes()
             except PermissionError:
-                unknown.append(dict(pid=int(proc.name),reason='Wine-like environment unreadable'))
+                unknown.append(dict(pid=int(proc.name),start=start,reason='Wine-like environment unreadable'))
                 continue
             if target not in raw.split(b'\0'):continue
             state2,start2=proc_identity(proc)
@@ -134,6 +134,93 @@ def safe_to_signal(state):
         return any(r['pid']==state['owner'] and r['role']=='server' and r['staged']
                    for r in state['active'])
     return state['lock'] in ('FREE','ABSENT_LOCK','ABSENT_PREFIX')
+
+def tracked_process(pid,start):
+    """Independent check of a prior unresolved PID; absence needs actual stat."""
+    try:
+        state,observed=proc_identity(Path('/proc')/str(pid))
+    except (FileNotFoundError,ProcessLookupError,NotADirectoryError):
+        return 'EXITED'
+    except (OSError,ValueError,IndexError) as exc:
+        raise Unknown('tracked process identity unreadable') from exc
+    req(observed==start,'tracked PID reused during passive observation')
+    return 'EXITED' if state=='Z' else 'LIVE'
+
+
+def reobserve_before(prefix,install,uid,log,first):
+    """Only a known private held owner may wait on transient read errors.
+
+    No signal or cleanup happens here.  Missing from a later aggregate scan
+    does not resolve an unknown PID.  Require explicit exit or exact matching
+    scoped live identity, and two consecutive fully admitted observations.
+    """
+    req(first['identity'] is not None and first['lock']=='HELD' and first['unknown'],
+        'lock owner or process identity unknown; no signal sent')
+    prior={}
+    unresolved={}
+    exited=set()
+    owner_start=None
+
+    def examine(row):
+        nonlocal owner_start
+        req(row['identity']==first['identity'] and row['lock']=='HELD' and
+            row['owner']==first['owner'],'private lock identity changed; no signal sent')
+        active={r['pid']:r for r in row['active']}
+        unknown={r['pid']:r for r in row['unknown']}
+        req(len(active)==len(row['active']) and len(unknown)==len(row['unknown']) and
+            not active.keys() & unknown.keys(),'ambiguous PID observation; no signal sent')
+        owner=active.get(first['owner'])
+        req(owner is not None and owner['role']=='server' and owner['staged'] and
+            all(r['staged'] for r in active.values()),
+            'private held owner or process scope unproven; no signal sent')
+        if owner_start is None:owner_start=owner.get('start')
+        req(owner_start is not None and owner.get('start')==owner_start,
+            'private lock owner PID identity changed; no signal sent')
+        for pid,r in unknown.items():
+            req(r.get('reason') in ('Wine-like executable unreadable','Wine-like environment unreadable') and
+                isinstance(r.get('start'),str) and re.fullmatch(r'[0-9]+',r['start']) is not None,
+                'nontransient or unidentified process; no signal sent')
+        for pid,r in (active|unknown).items():
+            start=r.get('start','')
+            req(isinstance(start,str) and re.fullmatch(r'[0-9]+',start) is not None and prior.get(pid,start)==start,
+                'observed PID identity changed; no signal sent')
+            prior[pid]=start
+        unresolved.update({pid:r['start'] for pid,r in unknown.items()})
+        return active,unknown
+
+    examine(first)
+    clear=0
+    # 25 observations, at most five seconds of passive intervals. No retries
+    # for invalid lock/owner, foreign member, PID reuse, or other scan errors.
+    deadline=time.monotonic()+5
+    for attempt in range(1,26):
+        time.sleep(.2)
+        row=snapshot(prefix,install,uid)
+        record(log,'before-reobserve',dict(observation=attempt,**row))
+        active,unknown=examine(row)
+        resolved=True
+        for pid,start in sorted(unresolved.items()):
+            witness=tracked_process(pid,start)
+            req(pid not in exited or witness=='EXITED','tracked exited PID reappeared; no signal sent')
+            if witness=='EXITED':exited.add(pid)
+            if pid in unknown:
+                resolution='UNKNOWN'
+            elif witness=='EXITED':
+                resolution='EXITED' if pid not in active else 'EXIT_RACE'
+            elif pid in active and active[pid]['start']==start and active[pid]['staged']:
+                resolution='SAME_PRIVATE_LIVE'
+            else:
+                resolution='UNRESOLVED_LIVE'
+            record(log,'before-resolution',dict(pid=pid,start=start,resolution=resolution))
+            if resolution not in ('EXITED','SAME_PRIVATE_LIVE'):resolved=False
+        clear=clear+1 if resolved and safe_to_signal(row) else 0
+        if clear==2:
+            record(log,'before-admitted',dict(status='PASSIVE_REOBSERVATION_ADMITTED',
+                   observations=attempt,owner=row['owner'],owner_start=owner_start,identity=row['identity']))
+            return row
+        if time.monotonic()>=deadline:break
+    raise Unknown('private process uncertainty persisted; no signal sent')
+
 
 def quiescent(state,identity):
     return (state['identity']==identity and state['lock'] in ('FREE','ABSENT_LOCK','ABSENT_PREFIX')
@@ -224,6 +311,8 @@ def main(install,work,prefix,log):
     # A held lock must belong to a staged server with exact WINEPREFIX. Never
     # signal a foreign/unknown process. A free/absent lock is also a valid
     # pre-state for the source-defined no-owner return code.
+    if before['unknown']:
+        before=reobserve_before(prefix,install,uid,log,before)
     req(safe_to_signal(before),'lock owner or process identity unknown; no signal sent')
     kill_rc=command(server,'-k',log)
     wait_rc=command(server,'-w',log)
