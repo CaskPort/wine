@@ -1,0 +1,203 @@
+diff --git a/dlls/winedmo/main.c b/dlls/winedmo/main.c
+index 0a62c54..4058450 100644
+--- a/dlls/winedmo/main.c
++++ b/dlls/winedmo/main.c
+@@ -619,6 +619,8 @@ static NTSTATUS demuxer_seek_internal( struct winedmo_demuxer demuxer, INT64 tim
+ 
+     if ((status = UNIX_CALL( demuxer_seek, &params )))
+     {
++        if (flags == WINEDMO_DEMUXER_SEEK_READ_IDLE && status == STATUS_NOT_SUPPORTED)
++            return status;
+         WARN( "Failed to set position, status %#lx\n", status );
+         return status;
+     }
+@@ -636,6 +638,11 @@ NTSTATUS winedmo_demuxer_seek_eof_idle( struct winedmo_demuxer demuxer, INT64 ti
+     return demuxer_seek_internal( demuxer, timestamp, WINEDMO_DEMUXER_SEEK_EOF_IDLE );
+ }
+ 
++NTSTATUS winedmo_demuxer_seek_read_idle( struct winedmo_demuxer demuxer, INT64 timestamp )
++{
++    return demuxer_seek_internal( demuxer, timestamp, WINEDMO_DEMUXER_SEEK_READ_IDLE );
++}
++
+ NTSTATUS CDECL winedmo_demuxer_stream_lang( struct winedmo_demuxer demuxer, UINT stream, WCHAR *buffer, UINT len )
+ {
+     struct demuxer_stream_lang_params params = {.demuxer = demuxer, .stream = stream};
+diff --git a/dlls/winedmo/unix_demuxer.c b/dlls/winedmo/unix_demuxer.c
+index 84c9dc5..6cc83f1 100644
+--- a/dlls/winedmo/unix_demuxer.c
++++ b/dlls/winedmo/unix_demuxer.c
+@@ -1116,9 +1116,10 @@ static void mpeg2_eof_index_finish( struct demuxer *demuxer, NTSTATUS status )
+             (unsigned int)status, complete, count );
+ }
+ 
+-/* The cache is consumed at the first seek of any kind. An EOF from a flushed
+- * old read is not enough: only PE generation-checked EOF-idle proof enables
+- * lookup. No subsequent source generation can fill or reuse this index. */
++/* The cache is consumed at the first seek of any kind. A complete first pass
++ * still needs PE EOF-idle proof. An incomplete but contiguous first pass may
++ * be used only with PE read-idle proof, and only inside observed coverage.
++ * No subsequent source generation can fill or reuse this index. */
+ static BOOL mpeg2_eof_index_take( struct demuxer *demuxer, UINT32 flags,
+         int64_t timestamp, struct mpeg2_eof_key *key )
+ {
+@@ -1137,8 +1138,9 @@ static BOOL mpeg2_eof_index_take( struct demuxer *demuxer, UINT32 flags,
+     }
+     target = av_rescale_q_rnd( timestamp, (AVRational){1, 10000000},
+             demuxer->ctx->streams[0]->time_base, AV_ROUND_DOWN | AV_ROUND_PASS_MINMAX );
+-    if (!idx->consumed && idx->valid && idx->complete
+-            && (flags & WINEDMO_DEMUXER_SEEK_EOF_IDLE) && idx->count
++    if (!idx->consumed && idx->valid && idx->count
++            && ((idx->complete && (flags & WINEDMO_DEMUXER_SEEK_EOF_IDLE))
++                    || (!idx->complete && flags == WINEDMO_DEMUXER_SEEK_READ_IDLE))
+             && target >= idx->keys[0].pts && target <= idx->last_dts)
+     {
+         for (i = idx->count; i-- > 0;)
+@@ -1314,7 +1316,7 @@ NTSTATUS demuxer_seek( void *arg )
+     struct demuxer *demuxer = get_demuxer( params->demuxer );
+     int64_t timestamp = params->timestamp;
+     struct mpeg2_eof_key key;
+-    BOOL use_key;
++    BOOL use_key, read_idle = params->flags == WINEDMO_DEMUXER_SEEK_READ_IDLE;
+     NTSTATUS status;
+     int i, ret;
+ 
+@@ -1322,6 +1324,7 @@ NTSTATUS demuxer_seek( void *arg )
+ 
+     if (demuxer->nonseekable)
+     {
++        if (read_idle) return STATUS_NOT_SUPPORTED;
+         TRACE( "Ignoring seek on non-seekable remote stream.\n" );
+         return STATUS_SUCCESS;
+     }
+@@ -1332,15 +1335,22 @@ NTSTATUS demuxer_seek( void *arg )
+         ret = av_seek_frame( demuxer->ctx, -1, key.pos, AVSEEK_FLAG_BYTE );
+         if (ret >= 0 && avio_tell( demuxer->ctx->pb ) == key.pos)
+         {
+-            TRACE( "EOF-idle MPEG2 TS indexed byte seek pts %"PRId64" dts %"PRId64" pos %"PRId64"\n",
+-                    key.pts, key.dts, key.pos );
++            TRACE( "%s-idle MPEG2 TS indexed byte seek pts %"PRId64" dts %"PRId64" pos %"PRId64"\n",
++                    read_idle ? "Read" : "EOF", key.pts, key.dts, key.pos );
+             goto done;
+         }
+         WARN( "Indexed MPEG2 TS byte seek did not reach the cached position; using normal seek.\n" );
++        if (read_idle) return STATUS_UNSUCCESSFUL;
+     }
+     else if (use_key)
+         TRACE( "MPEG2 EOF index declined: AVIO reposition may read.\n" );
+ 
++    /* The caller holds streaming_cs only for this read-free path. A rejected
++     * preflight has consumed the first-pass index but not moved AVIO. If a
++     * byte seek failed, the ordinary seek must reset the demuxer outside
++     * that lock; never try a timestamp seek here. */
++    if (read_idle) return STATUS_NOT_SUPPORTED;
++
+     if (!(status = raw_mpegvideo_seek( demuxer, params->timestamp )))
+         goto done;
+     if (status != STATUS_NOT_SUPPORTED)
+diff --git a/dlls/winedmo/unixlib.h b/dlls/winedmo/unixlib.h
+index 55156bd..34739f5 100644
+--- a/dlls/winedmo/unixlib.h
++++ b/dlls/winedmo/unixlib.h
+@@ -126,6 +126,7 @@ struct demuxer_read_params
+ };
+ 
+ #define WINEDMO_DEMUXER_SEEK_EOF_IDLE 1
++#define WINEDMO_DEMUXER_SEEK_READ_IDLE 2
+ 
+ struct demuxer_seek_params
+ {
+diff --git a/dlls/winedmo/winedmo_private.h b/dlls/winedmo/winedmo_private.h
+index 838e39a..f18b3c5 100644
+--- a/dlls/winedmo/winedmo_private.h
++++ b/dlls/winedmo/winedmo_private.h
+@@ -50,6 +50,8 @@ NTSTATUS winedmo_demuxer_read_with_timestamps(struct winedmo_demuxer demuxer, UI
+         DMO_OUTPUT_DATA_BUFFER *buffer, UINT *buffer_size, struct winedmo_demuxer_timestamps *timestamps);
+ /* Private: caller proved the initial demux read thread is quiescent at EOF. */
+ NTSTATUS winedmo_demuxer_seek_eof_idle(struct winedmo_demuxer demuxer, INT64 timestamp);
++/* Private: caller excludes native reads; partial indexed seek only, no fallback. */
++NTSTATUS winedmo_demuxer_seek_read_idle(struct winedmo_demuxer demuxer, INT64 timestamp);
+ 
+ /* Private, synchronous DirectShow delivery; do not alter IMediaSample time. */
+ BOOL winedmo_is_mpeg2_video_subtype(const GUID *subtype);
+diff --git a/dlls/winedmo/winedmo_quartz_parser.c b/dlls/winedmo/winedmo_quartz_parser.c
+index b601d60..f705a9e 100644
+--- a/dlls/winedmo/winedmo_quartz_parser.c
++++ b/dlls/winedmo/winedmo_quartz_parser.c
+@@ -238,6 +238,8 @@ struct dmo_parser
+     /* Protected by streaming_cs; true only while the native read loop waits
+      * after a generation-checked EOF, never while reading AVFormat. */
+     bool demux_eof_idle;
++    /* Set under streaming_cs across every native read, including retries. */
++    bool demux_read_active;
+     /* The filter has streamed once: its demuxer has read ahead, it is not at the start. */
+     bool demuxer_moved;
+ 
+@@ -609,7 +611,7 @@ static HRESULT WINAPI dmo_seeking_SetPositions(IMediaSeeking *iface,
+     struct dmo_parser_source *pin = dmo_impl_from_IMediaSeeking(iface);
+     struct dmo_parser *filter = dmo_impl_from_strmbase_filter(pin->pin.pin.filter);
+     DWORD current_positioning = current_flags & AM_SEEKING_PositioningBitsMask;
+-    bool current_unchanged, eof_idle;
++    bool current_unchanged, eof_idle, read_idle;
+     unsigned int i, seek_generation;
+ 
+     TRACE("pin %p, current %s, current_flags %#lx, stop %s, stop_flags %#lx.\n",
+@@ -636,6 +638,11 @@ static HRESULT WINAPI dmo_seeking_SetPositions(IMediaSeeking *iface,
+     eof_idle = filter->source_count == 1 && dmo_parser_source_is_active(pin)
+             && filter->streaming && !filter->flushing && !filter->read_flushing
+             && filter->demux_eof_idle;
++    read_idle = filter->source_count == 1 && dmo_parser_source_is_active(pin)
++            && filter->streaming && !filter->flushing && !filter->read_flushing
++            && !filter->demux_eof_idle && !filter->demux_read_active
++            && IsEqualGUID(&pin->stream_mt.majortype, &MEDIATYPE_Video)
++            && winedmo_is_mpeg2_video_subtype(&pin->stream_mt.subtype);
+     filter->flushing = true;
+     filter->read_flushing = TRUE;
+     seek_generation = ++filter->read_flush_generation;
+@@ -671,9 +678,18 @@ static HRESULT WINAPI dmo_seeking_SetPositions(IMediaSeeking *iface,
+         EnterCriticalSection(&filter->streaming_cs);
+         eof_idle = eof_idle && filter->streaming && filter->flushing && filter->read_flushing
+                 && seek_generation == filter->read_flush_generation;
++        read_idle = read_idle && filter->streaming && filter->flushing && filter->read_flushing
++                && seek_generation == filter->read_flush_generation && !filter->demux_read_active
++                && filter->source_count == 1 && dmo_parser_source_is_active(pin);
++        /* Exclude new reads even if Run/Stop races with this seek. The private
++         * native call can only perform an indexed, read-free byte seek; its
++         * ordinary-seek fallback is explicitly outside streaming_cs. */
++        status = read_idle ? winedmo_demuxer_seek_read_idle(filter->winedmo_demuxer, seek_time)
++                : STATUS_NOT_SUPPORTED;
+         LeaveCriticalSection(&filter->streaming_cs);
+-        status = eof_idle ? winedmo_demuxer_seek_eof_idle(filter->winedmo_demuxer, seek_time)
+-                : winedmo_demuxer_seek(filter->winedmo_demuxer, seek_time);
++        if (!read_idle || status)
++            status = eof_idle ? winedmo_demuxer_seek_eof_idle(filter->winedmo_demuxer, seek_time)
++                    : winedmo_demuxer_seek(filter->winedmo_demuxer, seek_time);
+         if (status)
+             WARN("winedmo_demuxer_seek failed, status %#lx.\n", status);
+     }
+@@ -1173,10 +1189,25 @@ static DWORD CALLBACK dmo_demux_thread(void *arg)
+         stream_idx = 0;
+         needed_size = buffer_size;
+ 
++        /* Acquire immediately before each native call, including retry.
++         * Once a seek publishes flushing, neither an old generation nor a
++         * retry may start another AVFormat read. */
++        EnterCriticalSection(&filter->streaming_cs);
++        if (!filter->streaming || filter->flushing || filter->read_flushing
++                || flush_generation != filter->read_flush_generation)
++        {
++            LeaveCriticalSection(&filter->streaming_cs);
++            IMediaBuffer_Release(&sbuf->IMediaBuffer_iface);
++            continue;
++        }
++        filter->demux_read_active = true;
++        LeaveCriticalSection(&filter->streaming_cs);
++
+         status = winedmo_demuxer_read_with_timestamps(filter->winedmo_demuxer, &stream_idx,
+                 &output, &needed_size, &timestamps);
+ 
+         EnterCriticalSection(&filter->streaming_cs);
++        filter->demux_read_active = false;
+         if (!filter->streaming || filter->flushing || flush_generation != filter->read_flush_generation)
+         {
+             LeaveCriticalSection(&filter->streaming_cs);

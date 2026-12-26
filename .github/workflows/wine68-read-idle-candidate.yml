@@ -1,0 +1,221 @@
+name: Wine68 partial-index read-idle diagnostic candidate
+on:
+  push:
+    branches: [dot/diag-wine68-read-idle-candidate]
+    paths: [.github/workflows/wine68-read-idle-candidate.yml]
+permissions:
+  contents: read
+concurrency:
+  group: wine68-read-idle-candidate
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact parent and isolated additions
+        id: scope
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-read-idle-candidate &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == ec073bfe28298e4d38174beef9e2d75d0e889343 &&
+             "$(git rev-parse HEAD^1^{tree})" == 698b5e5c2d2dd4aa202d89bd34efe361990fdbc2 &&
+             "$(git rev-parse HEAD^1:patches)" == 21edd64509f8e9e673a0c531032483a724ab5b00 ]]
+          git diff --name-status --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/scope"
+          printf 'A\t%s\n' \
+            .github/workflows/wine68-read-idle-candidate.yml \
+            docs/patches/winedmo-active-mpeg2-ts-seek.md \
+            patches/ge-video-rework/0115-winedmo-seek-with-read-idle-partial-mpeg2-ts-index.patch \
+            scripts/tests/wine68-seek/test-native-read-idle.c \
+            scripts/tests/wine68-seek/test-pe-read-idle.c \
+            scripts/tests/wine68-seek/test-read-idle.py | sort | cmp - "$RUNNER_TEMP/scope"
+          for f in $(cut -f2 "$RUNNER_TEMP/scope"); do
+            [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
+          done
+          [[ "$(git rev-parse HEAD:docs/patches/winedmo-active-mpeg2-ts-seek.md)" == c107571a00420f916f75f358bc00b97c711d5b55 ]]
+          [[ "$(git rev-parse HEAD:patches/ge-video-rework/0115-winedmo-seek-with-read-idle-partial-mpeg2-ts-index.patch)" == 9948f3b101d444ea25ea80b6e3422100e9c5eead ]]
+          [[ "$(git rev-parse HEAD:scripts/tests/wine68-seek/test-native-read-idle.c)" == 464c2aefaa46a4b9052adb96bc0e2161bcd2c955 ]]
+          [[ "$(git rev-parse HEAD:scripts/tests/wine68-seek/test-pe-read-idle.c)" == 0d8bcf8482abbc1abbfcc60d82f100c4c39cee15 ]]
+          [[ "$(git rev-parse HEAD:scripts/tests/wine68-seek/test-read-idle.py)" == dec9c0de49652597cf1c96010e78497ac687a3fa ]]
+          [[ "$(git rev-parse HEAD:scripts/ci/wine68-current-active-seek.py)" == 034cc01f473edc735bcf11758b1e60b3f2fcaaa3 ]]
+          [[ "$(git rev-parse HEAD:scripts/ci/package-wow64.sh)" == 8fc609c6423e31f32ae3b2576d5e41e5033dd381 ]]
+          [[ "$(git rev-parse HEAD:scripts/ci/smoke-wow64-boot.sh)" == 1fb3caac9c0e4f3a047cac51cfd5b5d253e5f9b5 ]]
+          [[ "$(git rev-parse HEAD:scripts/ci/wow64-boot-probe.c)" == 56f45ee20b22280642010854f8b8d486e2cfc442 ]]
+          mkdir -m 700 "$RUNNER_TEMP/build-evidence" "$RUNNER_TEMP/boot"
+      - name: Strict cumulative apply and exact source boundary
+        id: source
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          bash scripts/lint-series.sh | tee "$RUNNER_TEMP/build-evidence/lint.log"
+          bash scripts/apply-patches.sh --all --check --backend git-apply | tee "$RUNNER_TEMP/build-evidence/apply-check.log"
+          bash scripts/apply-patches.sh --all --backend git-apply | tee "$RUNNER_TEMP/build-evidence/apply.log"
+          grep -F '106 patchsets, 658 files' "$RUNNER_TEMP/build-evidence/apply-check.log"
+          grep -F '106 patchsets, 658 files' "$RUNNER_TEMP/build-evidence/apply.log"
+          [[ "$(git hash-object dlls/winedmo/main.c)" == 40584501a8d47f96b66f79eb27570d426c5391cc ]]
+          [[ "$(git hash-object dlls/winedmo/unix_demuxer.c)" == 6cc83f176a5cbd4c5082055b4185ad2406bad90f ]]
+          [[ "$(git hash-object dlls/winedmo/unixlib.h)" == 34739f5c16489236e369a2480e042d2f05c38ad6 ]]
+          [[ "$(git hash-object dlls/winedmo/winedmo_private.h)" == f18b3c505aade9cf7a66aab711bb3d536eb70f1c ]]
+          [[ "$(git hash-object dlls/winedmo/winedmo_quartz_parser.c)" == f705a9e0044a45cd2878d2c5cf7d3fbc2f56e276 ]]
+      - name: Install build dependencies
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Independently generate and test exact active fixture against FFmpeg 6.1
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: fce4e6f5e68d8120f09306c8d9b48773e481efc0
+          path: .seek-observer
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run actual native and PE source-extracted controls
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          [[ "$(git -C .seek-observer rev-parse HEAD)" == fce4e6f5e68d8120f09306c8d9b48773e481efc0 &&
+             "$(git -C .seek-observer rev-parse HEAD:diagnostics/wine68-format-batch/seek.py)" == f97de858bdeea412fafc93e5b8f57c3ffd7a0cb1 ]]
+          fixture="$RUNNER_TEMP/seek-fixture"
+          mkdir "$fixture" "$fixture/results"
+          cp .seek-observer/diagnostics/wine68-format-batch/seek.py "$fixture/"
+          cp scripts/ci/wine68-current-active-seek.py "$fixture/active.py"
+          (
+            cd "$fixture"
+            python3 -B -c 'import active,pathlib; active.fixture("single",pathlib.Path("results"))'
+          )
+          python3 -B scripts/tests/wine68-seek/test-read-idle.py "$GITHUB_WORKSPACE" system "$fixture/seek.ts" |
+            tee "$RUNNER_TEMP/build-evidence/read-idle-model.log"
+          cp "$fixture/results/fixture.json" "$RUNNER_TEMP/build-evidence/fixture.json"
+      - name: Regenerate protocol headers
+        run: ./tools/make_requests
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wow64-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-wow64-master-
+      - name: Configure exact WOW64 diagnostic candidate
+        run: |
+          set -euo pipefail
+          ./configure --prefix=/usr --enable-archs=i386,x86_64 --with-wayland \
+            CC="ccache gcc" x86_64_CC="ccache x86_64-w64-mingw32-gcc" i386_CC="ccache i686-w64-mingw32-gcc"
+      - name: Sole full Wine build
+        id: build
+        timeout-minutes: 120
+        run: |
+          set -euo pipefail
+          ccache --zero-stats
+          make -j"$(nproc)"
+      - name: Install and seal candidate (unverified seek runtime)
+        id: package
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/install-stage"
+          make -j"$(nproc)" install DESTDIR="$RUNNER_TEMP/install-stage"
+          mv "$RUNNER_TEMP/install-stage/usr" "$RUNNER_TEMP/install68"
+          export PATCH_TREE_SHA="$(git rev-parse HEAD:patches)"
+          export SERIES_SHA256="$(sha256sum patches/series.conf | cut -d ' ' -f 1)"
+          bash scripts/ci/package-wow64.sh "$RUNNER_TEMP/install68" "$RUNNER_TEMP/candidate"
+          cp "$RUNNER_TEMP/candidate/"{BUILD-INFO.txt,SHA256SUMS} "$RUNNER_TEMP/build-evidence/"
+          (
+            cd "$RUNNER_TEMP/install68"
+            test -s lib/wine/x86_64-unix/winedmo.so
+            sha256sum bin/wine bin/wineserver lib/wine/x86_64-unix/winedmo.so > "$RUNNER_TEMP/build-evidence/installed.sha256"
+            readelf -d lib/wine/x86_64-unix/winedmo.so > "$RUNNER_TEMP/build-evidence/elf.txt"
+          )
+          grep -F libavformat.so.60 "$RUNNER_TEMP/build-evidence/elf.txt"
+          grep -F libavcodec.so.60 "$RUNNER_TEMP/build-evidence/elf.txt"
+      - name: Upload exact candidate only (not release)
+        id: candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-read-idle-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Fresh PE32 and PE64 boot of the exact archive
+        id: boot
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          bash scripts/ci/smoke-wow64-boot.sh "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/boot" 2>&1 |
+            tee "$RUNNER_TEMP/boot/boot-step.log"
+          grep -Fx 'PASS PE32 (fresh prefix)' "$RUNNER_TEMP/boot/boot-step.log"
+          grep -Fx 'PASS PE64 (fresh prefix)' "$RUNNER_TEMP/boot/boot-step.log"
+          cmp "$RUNNER_TEMP/candidate/SHA256SUMS" "$RUNNER_TEMP/boot/tested-SHA256SUMS"
+      - name: Upload bounded source and boot evidence
+        if: always() && steps.scope.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-read-idle-build-evidence-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/build-evidence/
+            ${{ runner.temp }}/boot/
+          if-no-files-found: warn
+          retention-days: 7
