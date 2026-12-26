@@ -1,0 +1,647 @@
+{
+  "schema": 1,
+  "series_sha256": "4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3",
+  "counts": {
+    "active": 106,
+    "declared_unverified": 0,
+    "unknown": 106
+  },
+  "entries": [
+    {
+      "patchset": "dpi-hosting-behavior",
+      "definition_sha256": "a1f67e350d6c1382a688aa39f3ef6619c0d2f3ba6fa1996c02ea3ddcc1714ebb",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "http-listener-prefix",
+      "definition_sha256": "901ce6a642e1db27dfff8d23e319660e8634e9f9b3da347e55900ff412df5834",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "websocket-handshake",
+      "definition_sha256": "47a376fcef56f259c69feef85ad198b65a49f8431b4c7da82613682e31adfafa",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "http-opaque-body",
+      "definition_sha256": "ec283c2ee9fec565ba18ac32cbe17ad6577e9d219729b206001c1939f59e56fe",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "websocket-frames",
+      "definition_sha256": "b1fb0cc96ac36034455deef4d84b0c76980f0be1531ec4a937525c01268b48d8",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-extra-modules",
+      "definition_sha256": "2e4ab4ff0d77adc47c4e52232110f7c484cc483ac98048a73f888836856c7a7b",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-build",
+      "definition_sha256": "466e66e4385c4e8319337f6226175b70f52b4c540b16ba4d244fd2edbaf9ccc9",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-common-interfaces",
+      "definition_sha256": "9ca748fc8bc0109535e67bf71da3fd0e5593a2f4dd4663b2c774a6c8d976ad3d",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-runtime-server",
+      "definition_sha256": "a59060af552009bd4fa6b4dea6279518387b58f93ca884729f2c9bc00eb702ca",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-kernel",
+      "definition_sha256": "c511b7db919fabc63dc878b0ea949437ea3ca355243c9fb90ef0f98dea8422e2",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-device-input",
+      "definition_sha256": "b2250439585b2fbe4ca6d1de13fee9951f0a81e8c2cc6de1b452de26069164b6",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-native-overrides",
+      "definition_sha256": "380791d25191dc51c17897bbf52bffb396475e3b815b0a91126f73020b790b06",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-graphics-wsi",
+      "definition_sha256": "4f14e11d5eeda94ac65516c25c68551bfe90c157f5a14318b971db5f3b1d81eb",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-audio",
+      "definition_sha256": "e725c6bf32bc01f33507e2648bc4025324d97444ea149935926f08d81471c334",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-ddraw",
+      "definition_sha256": "952b85aaaf61417e4096750d39346eaf6d527a84147a38c8f053220f3408e9d1",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-revert",
+      "definition_sha256": "2c7bf43814ad64476f372c9aba1704af131294d13599add9fe58520bf82a7459",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-winegstreamer",
+      "definition_sha256": "ad6c6dcbab27a7c0cf21c79698b720ddb0467dfee37cd70d7bb748eef4226a8a",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-em-fixups",
+      "definition_sha256": "072fba4b0b488d50caf5c4782cab2071c51f4f85c861b262a39a3c129332d31f",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-ds5-haptic",
+      "definition_sha256": "9a205a032ee9b2b853a6963d4bf86a238812b5e38000c578eeaa67527c5afda6",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-assettocorsa-hud",
+      "definition_sha256": "048007b78359e765fb531efa8125355c69f227bfd363ffd5395828fd2a28a98b",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-pso2_hack",
+      "definition_sha256": "956ceeca3d32364cd678fe3dc351c17cf226a9612197ca9338a94da8bceaee93",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-vgsoh",
+      "definition_sha256": "fc133dbbd66030501343fad25c047e182c60d689eea35c2862dc3226ad1e9961",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-silence-starcitizen-unsupported-os",
+      "definition_sha256": "e6faba951d5d75b8a923e0a8efa74e1c2863a4402e0708bda331e099d63befeb",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-eac_60101_timeout",
+      "definition_sha256": "c0e5f3addfd1844a85613a7116c0a637ab3afc4f8ade18ebe688847bc35e0967",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-layered-overlay-wine",
+      "definition_sha256": "08a4084f4ea4fa91d225cfbf22ab7ac8af64dc083faff0169f6678af88633213",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-win32u-Avoid-zero-WM_ACTIVATEAPP-lparam-on-first-for",
+      "definition_sha256": "0554f32eed8b28d6c91ccf82dbafb40e6845bf125cb063f560962aef4ff1655a",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-black-desert-keep-fullscreen-on-focus-loss",
+      "definition_sha256": "986b516c73598d9c0a9a3112b88940b4a2fda61d19018dfee1b7ceae3191121e",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-maplestory-spi-stickykeys-filterkeys",
+      "definition_sha256": "6ddc611055294a0a3a79a39ac5a6482f9cbdf808867e8846f7749159fee940a8",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-ai-limit-dx12-compute-shader-fallback",
+      "definition_sha256": "807693c56359463f2f9288d1f89eb8743c3511c42bb5995f08987d58652ba4d1",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-max-payne-cpu-detection",
+      "definition_sha256": "a794534db54f4d9bbfb5807e0339199a46910f0c378f8e097e7a3e2f6580f1fa",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-return-to-krondor-text-bitmap-readback",
+      "definition_sha256": "6fbd26eff0ac65d99642c41493fda1c674571b39db75370ef84d05e4a23339a3",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-nascar25-protector",
+      "definition_sha256": "e8e16c782e43b068396cb6ce263a1427583fdf943e3963933a271d23982a6aa8",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-ace-driverentry-kernel-return-address",
+      "definition_sha256": "d3a7f7e628cc933e1eb07d36acb34fdc44ec3f3c0302be7fee1453dc845235ba",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-ace-ntoskrnl-mmcopymemory-stub",
+      "definition_sha256": "6584218c443d75375c2afebb78e2ad009868919544d788e16ab80538b7d4779d",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-ace-ntoskrnl-service-key-name",
+      "definition_sha256": "cebfeb5089219e3c6ef835d99dc6e7d1f3909208326b67f7e403cfccdf54018b",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-ace-ntoskrnl-keep-mdl-section-views-mapped",
+      "definition_sha256": "98152822461aeda2dd340650734cec5e2bd40f42c996de8a502d13aacf7655be",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-ace-ntoskrnl-psgetcontextthread-thunk",
+      "definition_sha256": "2e69eb84393afc7b89fef9b815eb864462f80cd07df5b76d52cd60e402d0714c",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-game-ace-wineboot-start-samss-service",
+      "definition_sha256": "4132cdf27d7708b2e5d743819a24be90aecec44e8a88ee5e2c378b563c5ffb0a",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-qcap-dshow",
+      "definition_sha256": "f55b7a231e32e7992a9588edcc35b45ba708a232f25a922ca22d28e722b5fefb",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-urlmon-pump-thread-user-messages-during-synchronous-bind",
+      "definition_sha256": "65f2196427b6a380f602c4694609f170ffb54a7fec271b52ffa03ba1ef8c92b5",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-crypt32-pfx-record-machine-keyset-in-prov-info",
+      "definition_sha256": "664e70d777620e8cc6425b61e220303767f259a83fe3b8c8daacae0fb91dfe4d",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-crypt32-pfx-use-the-container-key-spec",
+      "definition_sha256": "aade31ec26baa1f64d1b5005fad7d6414ad8ed04d080b5029b6855f38d47d5cd",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-crypt32-reject-ncrypt-only-private-keys",
+      "definition_sha256": "e326154f9765525d950d01d50dcff82e714f242770d99c4ecab7b894112253f7",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-crypt32-wc3-preserve-exclusive-root-and-test-layouts",
+      "definition_sha256": "06b1dd29f45f44000f66665edf21b6fa2db2bbaf6ca5fafaf37d057b4eff5596",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-crypt32-support-sha256-certificate-properties",
+      "definition_sha256": "81a8cc5ced6e3b3c67fd8ea8459f12d2c6ae4b057abc0e03943f2057ecf463ab",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-d2d1-register-tint-effect",
+      "definition_sha256": "19a0455bdb3c4d484c77c9491dcdca4d5c0230abcec681de1827375b9052ae96",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-d2d1-render-bitmap-sprites-tint-and-layers",
+      "definition_sha256": "3655b4fe7d71babf6b1d45c4f78737b92bdb21fe51246c1f1bb155ca78e4a484",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-d2d1-isolate-target-clip-stacks",
+      "definition_sha256": "b421a27f466b560a87e28ea6ebe58587aebe0f9ef6837cab2e063bd6935613be",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-version-GetFileVersionInfoByHandle-stub",
+      "definition_sha256": "60feed135325c7624def6ca47239aa9102a65e9c2b43171b7c88e2b2ddd2b9de",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ws2_32-validate-connect-address",
+      "definition_sha256": "74abac39c8611f0aa9c49641546aef973776911f7bbedbd5b46905990c134fad",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-kernel32-refresh-power-status-asynchronously",
+      "definition_sha256": "59bde948c9d6534586d9939d696977ea0bd00ce1f8b8b6d53d02b27bcc98e1cb",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-secur32-fallback-without-no-shuffle-extensions",
+      "definition_sha256": "71056f6948a5aa2728eed95e42be8c5b357ee82282ad40fdae7f7239f562c008",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-wined3d-preserve-runtime-opengl-gpu-description",
+      "definition_sha256": "4b2a2917d3d1a60ad4f3f1826b4536e1a91adaf43fee51c5c1562cfa5df8ffad",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-winex11-use-x11-drawables-for-steam-opengl-overlay",
+      "definition_sha256": "4c64adda6d728670b2d26f091b6878503186c638dd0e979f985a40ef59ad67a0",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-server-clip-off-desktop-minimized-window-paint",
+      "definition_sha256": "1574a44a479a38ca402ab1e35cc13ef51b8f785ac2a5983f17a35dcc8020f5b1",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-win32u-share-selected-cursors-across-processes",
+      "definition_sha256": "733b2de587bbd47e53cebc8d82972ecaa80701d3ec573817138e78d608408aa9",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-win32u-use-three-image-present-modes-for-hades-wayland",
+      "definition_sha256": "a30fef431ba7957becc1c9f73b73a44ed7f1acb1d0634d0df90a79d72c370efc",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-win32u-use-three-image-present-modes-for-path-of-exile",
+      "definition_sha256": "d728b1adc0e843ef1f96c805cee29c3e346f80540fc4a2e79b358c1d862b468a",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ntdll-retry-native-view-allocation-with-effective-range",
+      "definition_sha256": "a6b9d2f567392a5c887347b7f7325caddfd74a0cc8cece9e450e07c3ad8e2061",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ntdll-keep-nvidia-dlss-address-range-free",
+      "definition_sha256": "5d4bb65b5d9980f8fea9a4742ea2f5f2fed6f8dd9919a4c970ef04384b720b21",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ntdll-remove-redundant-packed-split-lock",
+      "definition_sha256": "4c60d0496fc49a9766178075da26d0035b1307951c951354b71554f53f4387c1",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ntdll-block-apcs-until-process-exit-state-is-set",
+      "definition_sha256": "dba050207f4a0ac20fb8dfbaa6ee190c61bc876c609fdb5696055b4510cc5ed2",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-server-dont-touch-freed-handle-table-in-close-handle",
+      "definition_sha256": "aa3d476de668e71b07d2255c2c4731a18b4be913df6d7662d0a9ba65721007bb",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ntdll-keep-builtin-amd-ags-ahead-of-version-heuristic",
+      "definition_sha256": "bde1e21e0626595560e0878bc6a568224a16cff331d5c98ee3a938c51aadf7df",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-unity_crash_hotfix",
+      "definition_sha256": "d9ebf6a724aead171d4537de6e59ff4ff2162ed19aaa801c92c5bd30337c9770",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-llvm-libc-0001-ntdll-Ask-the-kernel-for-the-thread-ID-on-Linux",
+      "definition_sha256": "2d934a3f293f5e9150f8e3db29a65fecb1a203e28a5f49c7019a0a3c0488c3b4",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-llvm-libc-0002-loader-Do-not-warn-when-the-interpreter-has-no-_r_de",
+      "definition_sha256": "eb21c91956c3464d984e31a89cd97d84148ca32ebbd0e62901f5609369d2f5ca",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-registry_RRF_RT_REG_SZ-RRF_RT_REG_EXPAND_SZ",
+      "definition_sha256": "db0df6a98cd45385a777ab2bed3e0369c6a8e85607274853a673faed4d9734cf",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-HACK-kernel32-Spoof-GetProcAddress-of-KiUserApcDispa",
+      "definition_sha256": "591347bc659a47a62eaf6702330cba5df1c2d1125a79867f125c9d7abccb2e04",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-wineopenxr-sources",
+      "definition_sha256": "a939b5c5d8c562fb1e4e373472ac745f809317f46e3b62ba5e04c287696fd80c",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-decouple-wineopenxr-from-steamvr-and-integrate-it-in",
+      "definition_sha256": "d9f38cb24de8e2699a1f732f4e3cfa2427bc3345ce652a033579790f6321fab7",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-server-Dynamically-relocate-.exes-by-default-too",
+      "definition_sha256": "738f2d87bca5813f6e1de1e483604e78ac1f106f82ec20e69016cdf904648b7b",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ntdll-allow-disabling-executable-ASLR",
+      "definition_sha256": "ee5e2c8da3692c59eccd9a5fed815b5f3ac85379b9813e76be9a3e5cb6728426",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-winealsa-override-channel-count",
+      "definition_sha256": "d955253db7410d6ae4b6d7846f75e69fc7757fc5df8f60aacf772ab736fc63d8",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-fshack-Implement-AMD-FSR-upscaler-for-fullscreen-hac",
+      "definition_sha256": "ba172803a8ef60b8a20a419405d2508e6ab5a952f231d4ff06c80e61f258806b",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-win32u-Implement-NtGdiDdDDIQueryAdapterInfo-cases",
+      "definition_sha256": "5256cede422f2e93cb8b7700e730fad761e77c80a8d6777c4df6679deaf1c1f0",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-build_failure_prevention-add-nls",
+      "definition_sha256": "293d3f7b0897e97d90f9b7d86623295eb6ae6d2fe808e231bc66b0389ba647ba",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-win32u-add-env-switch-to-disable-wm-decorations",
+      "definition_sha256": "ff29ca0028ddef627af2a2121f3dd44bf39d982c8065da6750a183791effaf1b",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-wine_host_block_envvar",
+      "definition_sha256": "03d2842465c5a6e04964839a4bdc696ffc97208c7e53f44bea552a10822481b2",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-HACK-kernelbase-allow-overriding-dlls-for-DLSS-XeSS-",
+      "definition_sha256": "6562b4f0dfb579cca17ff0dad14d973c54b7c6919fcb99d60c2b4dc965ec06be",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-HACK-ntdll-add-optiscaler-inection-hack",
+      "definition_sha256": "1848209f116f8579dae866c130f7f32e7cfbbbb2c06f1873462b0a4fba98932b",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-ntdll-Read-QueryPerformanceCounter-from-the-TSC-in-us",
+      "definition_sha256": "2a4abca9a9ce6354a959b40a5fa208fbb23163baa97b31a1e74d2dacee7d19ef",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-ntdll-Only-read-the-kernel-clocksource-for-QPC-at-start-up",
+      "definition_sha256": "387e6f742b794b91ffbf3bf27104c708992cc2605f85d2c187a32f77ed07054f",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-proton-ntdll-Implement-IOCTL_SERIAL_GET_DTRRTS-for-serial-dev",
+      "definition_sha256": "98e49d2f454f7582cdb9987bf1a615f0aeb1c7e300d540de87a4b164002831df",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-staging-winedevice-default-drivers",
+      "definition_sha256": "6e1b8f8b89eafda3e30d393a6f8e7d63f941e37971339324f3f15d8212f269a6",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-staging-ntdll-hide-wine-exports",
+      "definition_sha256": "4de044c3a646bc63547e0c5f4767adfe44cc5202ffa885a0f1412ea326618e13",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-staging-kernel32-debugger",
+      "definition_sha256": "c594bb2a5d2128820271468fca1a243a977e15b7c3523e6bd58c9593fe106661",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-staging-ntdll-ext4-case-folder",
+      "definition_sha256": "3b3d0b0d5ec22440eec719f579c697df4ced62846d66c3036f5290f924eff6e3",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-staging-winex11-window-style",
+      "definition_sha256": "ad39548634dcad6675fabe19e07ead2d137c665c1df8cc6463b72df16850afc6",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-staging-winex11-fixed-scancodes",
+      "definition_sha256": "a69302d7a530a0b0dcda5da95c75026cc0bb33b4dc2c74b6358630df4b4658ef",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ntdll-srwlock-skip-needless-shared-release-wake",
+      "definition_sha256": "0287216223294ce377fb8d0d7133fbe766b739fcd69e09169c0daf61d4638097",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ntdll-take-in-flight-alert-when-wait-on-address-times-out",
+      "definition_sha256": "13585933ea548ca251c2a913e0f3bf62214d5da1b3ee53e18a3f4c30a44c6f1d",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-ntdll-run-purple-agent-in-new-wow64-mode",
+      "definition_sha256": "521b4d436ede6325f564ffaa00555c9ba094e5eab810768d540b319ae729d8c6",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-cmd-make-choice-timeout-work-on-console-input",
+      "definition_sha256": "02b92c56a50cdeea7f189adfc61ab3c79ec6eeefb5216eaf9493aef59f7641cb",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-win32u-report-b8g8r8a8-unorm-surface-format-first",
+      "definition_sha256": "87b4298de198ebd12f23f6a55ee95505b8d6a5361096148cd90e9c97c50d035e",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-pending-win32u-defer-nvidia-wayland-host-instance-destroy",
+      "definition_sha256": "7746f546a6f253b1048efe46a0609dbb6991efb4c41541f82d7413d07cd5bd1d",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-bluetooth-le-0008-ntoskrnl.exe-Drop-pending-relation-updates-for-remov",
+      "definition_sha256": "cffcb2ec26afef176756c6d8daceb4b5107618a32a1926ebb90cde1efe4a8431",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-hack-winegstreamer",
+      "definition_sha256": "d1ab122a69a115b475acd4643e60042fb9c2b8a962bc8499ae36cab5111a8916",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-windows-media-speech",
+      "definition_sha256": "e0c64c556d5c5dd24724d11ee2fb705bde67e7a4754391ddacd5768def8f5696",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-windows-media-speech-2",
+      "definition_sha256": "6eb815cab1e24989d646d24dccec506c34361abe0826d2e11dc9979cd2644c60",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-d3dx10",
+      "definition_sha256": "9e2627d25f579bcdd37564b9863fe00f4324e8a173fcb0f532fcd4114919ff6d",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-misc-22",
+      "definition_sha256": "e4464aa0804d89aabeb0ddbee81badef5b2eb84719e32a8576dd4fa4d165a8ac",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "valve-misc-6",
+      "definition_sha256": "a2a887718ffe3cf2c775c1a2ec94918fa7fab570af868656c077219bafb68903",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-video-rework",
+      "definition_sha256": "4b773de68ff92126e26f12cb5d023a6ed59cf32ee082aaa0a81f58e869951ec8",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-wine-wayland",
+      "definition_sha256": "09ddbc25bb472493d8899e9b95dc242e4c23d0f5263614d942397a2b6889e832",
+      "origin": null,
+      "status": "UNKNOWN"
+    },
+    {
+      "patchset": "ge-wineland-child-rendering",
+      "definition_sha256": "7254f4c03819eab0518a79e476bae5cb4aa98aedb36b943575982cff5f0dc3f3",
+      "origin": null,
+      "status": "UNKNOWN"
+    }
+  ]
+}

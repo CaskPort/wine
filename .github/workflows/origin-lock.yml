@@ -1,0 +1,46 @@
+name: origin-lock
+
+on:
+  push:
+    branches: [dot/wine31-origin-lock]
+    paths:
+      - 'patches/series.conf'
+      - 'patches/**/definition'
+      - 'patches/origins.lock'
+      - 'scripts/origin-lock.py'
+      - 'scripts/tests/test_origin_lock.py'
+      - '.github/workflows/origin-lock.yml'
+  pull_request:
+    paths:
+      - 'patches/series.conf'
+      - 'patches/**/definition'
+      - 'patches/origins.lock'
+      - 'scripts/origin-lock.py'
+      - 'scripts/tests/test_origin_lock.py'
+      - '.github/workflows/origin-lock.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: origin-lock-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  origin-lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Origin declaration fixtures
+        run: python3 scripts/tests/test_origin_lock.py
+      - name: Check active origin lock without writes
+        run: |
+          set -euo pipefail
+          python3 scripts/origin-lock.py --check
+          git diff --exit-code -- patches/origins.lock
