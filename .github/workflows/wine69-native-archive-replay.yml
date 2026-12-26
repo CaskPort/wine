@@ -1,0 +1,118 @@
+name: Wine 69 native i386 sealed archive replay (explicit flush control)
+on:
+  push:
+    branches: [dot/diag-wine69-native-archive-replay]
+    paths: [.github/workflows/wine69-native-archive-replay.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine69-native-archive-replay
+  cancel-in-progress: false
+jobs:
+  native-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require exact replay scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=1219414ddfb858eae2c5c324064b1443c318a405
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine69-native-archive-replay &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == ce5e91dbc22b4b980024e7b60623d711215ab854 &&
+             "$(git rev-parse HEAD:patches)" == 9bfadba8c5ce3e13c5858e7c0f77b5f89206ccbb &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/archive.py)" == 1645482dd3bc906d29f8aea7bbd275974497f53c &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/runtime.py)" == 02e2dc4f141bceec7ad4fa31cb091dd6bfbe5193 &&
+             "$(git rev-parse HEAD:diagnostics/wine68-native-i386/flush-prefix.c)" == 0e37c2828194b30cd7cfffa0a49af8e501675a15 ]]
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/replay-scope"
+          printf 'A\t%s\n' .github/workflows/wine69-native-archive-replay.yml diagnostics/wine68-native-i386/{replay.py,flush-prefix.c,test_replay.py} | sort | cmp - "$RUNNER_TEMP/replay-scope"
+          PYTHONDONTWRITEBYTECODE=1 python3 diagnostics/wine68-native-i386/test_replay.py
+      - name: Same multilib packages as pinned build plus virtual X
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          # GLib's dev package is split into libglib2.0-dev-bin[-linux]. When
+          # resolved together with the full list below, apt marks python3 for
+          # removal, which breaks libglib2.0-dev:i386's python3:any dependency
+          # and the whole install aborts with exit 100. Installing the pair in
+          # its own transaction resolves cleanly.
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libglib2.0-dev:i386
+          sudo apt-get install -y --no-install-recommends \
+            ccache zstd \
+            gcc-multilib g++-multilib mingw-w64 \
+            flex bison \
+            libx11-dev libx11-dev:i386 \
+            libfreetype-dev libfreetype-dev:i386 \
+            libxcursor-dev libxcursor-dev:i386 \
+            libxi-dev libxi-dev:i386 \
+            libxinerama-dev libxinerama-dev:i386 \
+            libxrandr-dev libxrandr-dev:i386 \
+            libxrender-dev libxrender-dev:i386 \
+            libxcomposite-dev libxcomposite-dev:i386 \
+            libgl-dev libgl-dev:i386 \
+            libdbus-1-dev libdbus-1-dev:i386 \
+            libgnutls28-dev libgnutls28-dev:i386 \
+            libncurses-dev libncurses-dev:i386 \
+            libpulse-dev libpulse-dev:i386 \
+            libudev-dev libudev-dev:i386 \
+            libvulkan-dev libvulkan-dev:i386 \
+            libunwind-dev libunwind-dev:i386 \
+            libkrb5-dev \
+            libsdl2-dev libsdl2-dev:i386 \
+            libcups2-dev libcups2-dev:i386 \
+            libgphoto2-dev libgphoto2-dev:i386 \
+            libsane-dev libsane-dev:i386 \
+            libgsm1-dev libgsm1-dev:i386 \
+            libtiff-dev libtiff-dev:i386 \
+            libjpeg-dev libjpeg-dev:i386 \
+            libpng-dev libpng-dev:i386 \
+            libfaudio-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+            libwayland-dev libxkbcommon-dev libxkbregistry-dev \
+            liblcms2-dev liblcms2-dev:i386 \
+            libmpg123-dev libmpg123-dev:i386 \
+            libopenal-dev libopenal-dev:i386 \
+            libodbc2 libodbc2:i386 unixodbc-dev unixodbc-dev:i386 \
+            libusb-1.0-0-dev libusb-1.0-0-dev:i386 \
+            libv4l-dev libv4l-dev:i386 \
+            libgstreamer1.0-dev libgstreamer1.0-dev:i386 \
+            libgstreamer-plugins-base1.0-dev
+
+          sudo apt-get install -y --no-install-recommends xvfb xauth
+      - name: Install native FFmpeg runtime dependencies
+        run: |
+          sudo apt-get install -y --no-install-recommends libavcodec-dev:i386 libavformat-dev:i386 libavutil-dev:i386 libswscale-dev:i386 libswresample-dev:i386
+      - name: Replay exact producer artifacts without a new Wine build
+        timeout-minutes: 18
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$PWD"
+          i686-w64-mingw32-gcc -Wall -Wextra -Werror -O2 "$root/diagnostics/wine68-native-i386/flush-prefix.c" -o "$RUNNER_TEMP/flush-prefix.exe" -ladvapi32
+          i686-w64-mingw32-objdump -f "$RUNNER_TEMP/flush-prefix.exe" | grep 'file format pei-i386'
+          # Download/verify first with the scoped Actions-read token. The
+          # native Wine children receive only the explicitly curated env.
+          xvfb-run -a timeout -k 10s 850s python3 "$root/diagnostics/wine68-native-i386/replay.py" "$RUNNER_TEMP/native-replay" "$RUNNER_TEMP/native-evidence" "$RUNNER_TEMP/flush-prefix.exe"
+      - name: Upload bounded evidence (historical red preserved)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine69-native-archive-replay-${{ github.run_id }}
+          path: ${{ runner.temp }}/native-evidence/
+          if-no-files-found: warn
+          retention-days: 7
