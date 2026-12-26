@@ -1,0 +1,80 @@
+name: Wine 68 X11 raw owner native serial fence (diagnostic only)
+'on':
+  push:
+    branches: [dot/diag-wine68-x11-owner-fence]
+    paths: [.github/workflows/wine68-x11-owner-fence.yml]
+permissions:
+  contents: read
+concurrency:
+  group: wine68-x11-owner-fence
+  cancel-in-progress: false
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact diagnostic-only scope and pinned fixture source
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-x11-owner-fence &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == 65264717c8932ad8a2b81297fa3a1234306f4fb6 &&
+             "$(git rev-parse HEAD^1^{tree})" == 8cd42789f1f1664b62819bafd2a00d2b71104fa0 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
+          [[ "$(git rev-parse HEAD:patches/series.conf)" == ef23c1d7996cc2fe9cbbc2e966bab671c475cf77 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-owner-state.c)" == 13d0e4a538c8e0ddaf4c395b2ab7659894d39b78 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-owner-fence.py)" == bed0c8cf5cef803335ac36c62515c829725f1c0d ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-raw-owner-source.py)" == a3b78e53ca8257b68c927ae61a44326ba30677b3 ]]
+          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-raw-owner-fence.md)" == 1f28e1f088d851eb2404de2ce248196cc7b04c81 ]]
+          git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
+          printf '%s\n' diagnostics/wine68-xorg-mouse/raw-owner-state.c diagnostics/wine68-xorg-mouse/native-owner-fence.py diagnostics/wine68-xorg-mouse/test-raw-owner-source.py docs/patches/wine68-x11-raw-owner-fence.md .github/workflows/wine68-x11-owner-fence.yml | sort | cmp - "$RUNNER_TEMP/changed"
+          mkdir -m 700 "$RUNNER_TEMP/evidence"
+      - name: Strict source assumptions (apply source only, never build Wine)
+        run: |
+          set -euo pipefail
+          bash scripts/apply-patches.sh --all --check --backend git-apply | tee "$RUNNER_TEMP/evidence/apply-check.log"
+          bash scripts/apply-patches.sh --all --backend git-apply | tee "$RUNNER_TEMP/evidence/apply.log"
+          grep -F '106 patchsets, 653 files' "$RUNNER_TEMP/evidence/apply.log"
+          python3 -B diagnostics/wine68-xorg-mouse/test-raw-owner-source.py . | tee "$RUNNER_TEMP/evidence/source-contract.log"
+          grep -Fx 'X11_RAW_OWNER_SOURCE_ASSUMPTIONS_PASS 11 exact source files' "$RUNNER_TEMP/evidence/source-contract.log"
+      - name: Compile and execute bounded owner state machine (not linked into Wine)
+        run: |
+          set -euo pipefail
+          cc -O2 -std=c11 -Wall -Wextra -Werror diagnostics/wine68-xorg-mouse/raw-owner-state.c -o "$RUNNER_TEMP/raw-owner-state"
+          "$RUNNER_TEMP/raw-owner-state" | tee "$RUNNER_TEMP/evidence/state-contract.log"
+          grep -Fx 'X11_RAW_OWNER_STATE_CONTRACT 67 controls' "$RUNNER_TEMP/evidence/state-contract.log"
+      - name: Install isolated Xorg dummy dependencies (no Wine)
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends xserver-xorg-core xserver-xorg-video-dummy xauth libx11-6 libxi6 libxtst6
+          dpkg-query -W -f='${Version}\n' xserver-xorg-core | tee "$RUNNER_TEMP/evidence/xorg-version.txt"
+          grep -Eq '^2:21\.1\.12-' "$RUNNER_TEMP/evidence/xorg-version.txt"
+      - name: Actual native Xorg serial cutoff, delayed peer and checked X errors
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C TMPDIR="$RUNNER_TEMP" \
+            timeout --kill-after=5s 60s python3 -B diagnostics/wine68-xorg-mouse/native-owner-fence.py diagnostics/wine68-xorg-mouse/xorg-dummy.conf \
+            |& tee "$RUNNER_TEMP/evidence/native-fence.log"
+          grep -Fq 'NATIVE_CONNECTION_PROOF_PASS' "$RUNNER_TEMP/evidence/native-fence.log"
+          grep -Fq 'NATIVE_DELAYED_DESELECT_FENCE ' "$RUNNER_TEMP/evidence/native-fence.log"
+          grep -Fq 'NATIVE_RESERVATION_ACTIVATION ' "$RUNNER_TEMP/evidence/native-fence.log"
+          grep -Fq 'NATIVE_ASYNC_SELECTION_ERROR_PASS ' "$RUNNER_TEMP/evidence/native-fence.log"
+          grep -Fx 'NATIVE_SERIAL_FENCE_CONTRACT_PASS' "$RUNNER_TEMP/evidence/native-fence.log"
+          grep -Fq 'PRIVATE_XORG_EXIT ' "$RUNNER_TEMP/evidence/native-fence.log"
+      - name: Upload synthetic diagnostic evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-x11-owner-fence-${{ github.sha }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: warn
+          retention-days: 7
