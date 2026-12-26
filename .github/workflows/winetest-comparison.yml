@@ -1,0 +1,39 @@
+name: winetest comparison component (synthetic only)
+on:
+  push:
+    branches: [dot/wine30-winetest-compare]
+    paths: [.github/workflows/winetest-comparison.yml]
+  pull_request:
+    branches: [develop]
+    paths:
+      - .github/workflows/winetest-comparison.yml
+      - scripts/compare-winetest.py
+      - scripts/tests/test_compare_winetest.py
+      - docs/verification/winetest-b2-comparison.md
+permissions:
+  contents: read
+concurrency:
+  group: winetest-comparison-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    if: github.repository == 'CaskPort/wine' && (github.event_name == 'push' || (github.head_ref == 'dot/wine30-winetest-compare' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact synthetic-only work scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=6d6f6787686aecefc574c47967e1da9051d456a7
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git rev-parse "$parent^{tree}")" == f18f1df270dd0459f6cce953e6542baee5325966 ]]
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/comparison-scope"
+          printf 'A\t%s\n' .github/workflows/winetest-comparison.yml docs/verification/winetest-b2-comparison.md scripts/compare-winetest.py scripts/tests/test_compare_winetest.py | sort | cmp - "$RUNNER_TEMP/comparison-scope"
+      - name: Synthetic parser/comparison regressions (no Wine runtime)
+        run: python3 -B scripts/tests/test_compare_winetest.py
