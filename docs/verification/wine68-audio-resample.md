@@ -494,3 +494,55 @@ symlinked and truncated witnesses. Actual hosted five-lane result
 remains pending on retry.
 
 Terminal trace v3 (actual run 51971416384): compile and playback succeeded through recording, but all five lanes then raised ImportError. A shared library named terminal_trace.so shadows terminal_trace.py under Python module discovery. A real compiled dummy DSO reproduces the import failure; rename only the diagnostic DSO to libterminal_trace.so and run the parser import and controls after compiling it. The actual PCM oracle remains unchanged, and these prior five lanes are unverified.
+
+### Actual terminal trace and partial-receipt correction
+
+[Run 51972265856](https://github.com/CaskPort/wine/actions/runs/51972265856)
+executed all five strict PCM rows after the diagnostic DSO basename
+was separated from the Python parser. Artifact 17920589992 ZIP
+SHA-256 `a70d24e54354558dfc88132b1bec34f2f80d4b390a9d4f35dedb50cca02bfdf9`.
+Native variable close was exact, with 201 matched PA calls, 198
+successful positive writes totaling 576000 bytes, explicit drain
+queued 54 us after final write, observed callback success and
+disconnect 30138 us after final write. Native cached timing was
+unreported/invalid throughout. PE32 and PE64 close each lost exactly
+240 frames at the tail, both HOLD lanes were exact; all four PE
+prefixes quiesced. However the prior terminal parser returned
+"route disconnect missing/ambiguous" for all PE lanes, discarding
+observed calls and independent Wine debug. Full terminal trace is
+therefore unproven and overall only native was green; no inference
+from missing terminal observations.
+
+A source-level diagnostic correction: actual Wine pulse_release_stream
+calls pa_stream_disconnect only if PA_STREAM_IS_GOOD, then waits and
+pa_stream_unref. A non-ready stream cannot return a valid sink-input
+index. The [PulseAudio v16.1 stream.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/pulse/stream.c)
+blob `0aa6273969a876f8a076203de83473c6b8486612` confirms that
+pa_stream_get_index requires READY, and pa_stream_get_timing_info can
+set PA_ERR_NODATA when no timing is valid. Native direct-drain control
+does not request timing at all. Therefore this retry observes actual
+Wine calls to update_timing_info/get_timing_info/get_time, forwarding
+their arguments, results and callback unchanged, and does not call
+the timing getter a second time from the observer. No additional PA
+requests or timing callbacks are created. It also observes unref
+before the reference may be freed, without interpreting it as final
+release. A private pointer token links rows with a uniquely identified
+live PID/index, but is never uploaded; a subsequent non-ready row
+on that object is explicitly an associated unknown index, not exact
+route proof. Conflicting object/index matches fail closed. Numerical
+counts and terminal operation ordering survive a missing disconnect.
+Exact disconnect remains required for full proof; missing/ambiguous
+or associated-only disconnect does not become success.
+
+The last observed getter can be compared with final successful write
+and terminal call timestamps; a getter predating final write cannot
+describe the terminal queue. A stale/invalid/negative/inverted
+snapshot remains unknown, never inferred as zero or actual current
+sink position. The separate Wine debug summary is retained even if PA
+trace is missing and vice versa. Actual timing-getter and unref counts,
+exact vs associated-unknown route identity and operation results are
+bounded numerical summaries. Same five lanes, strict PCM oracle,
+sealed archive, private cleanup and health witness unchanged. Local
+strict fortified compile and no-server forwarding/error controls pass;
+new independent identity/partial trace and stale-cache tests pass.
+No actual hosted retry result yet and still no product drain change.

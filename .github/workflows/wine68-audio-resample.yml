@@ -23,21 +23,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          parent=0cf615ebb5c5e10bbf4741ea05c74fc9f8b1b488
+          parent=9fce7aa8cf0ab392a87e5c3e4a77138903f4fba9
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-audio-resample &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 5a17cb891e62ac6835137153241a8a27e15ba9dd ]]
+             "$(git rev-parse "$parent^{tree}")" == c2ccab36b46e57f75fa5f2d8720bf6987a5c64ee ]]
           mkdir -m 700 "$RUNNER_TEMP/results"
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/scope"
-          printf 'M\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/capture.py | sort | cmp - "$RUNNER_TEMP/scope"
+          printf 'M\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/{capture.py,terminal_trace.c,terminal_trace.py,test-terminal.py} | sort | cmp - "$RUNNER_TEMP/scope"
           for f in $(cut -f2 "$RUNNER_TEMP/scope"); do
              [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
           done
           cd diagnostics/wine68-audio
           sha256sum --strict -c - <<'FIXTURES'
-          6d81892f5c3bbfb3b40cb601fb91458440087fa71319e561b83111ddc1a971aa  capture.py
+          f9e659fcd1c61606eb7393f830ce7e5420a2652971dd6d7c9c4bc2773bcc5b3d  capture.py
           949e037847c4632638ee7246509944fa3c411bc6646c71599de1aa2858e146ae  metadata.py
           e5ee97a07ce320cdc3b0eb8671377e6289b2afef7417f2f22565221c9b0225d6  native.c
           32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  oracle.py
@@ -47,12 +47,12 @@ jobs:
           761464fe843492e9cc468e55b092d02b840c4998a700b037b996571eac8d792b  seal.py
           9dfe105befaee319883916fafdd4f12e3341a4cc983f003437e162ec0b7d83df  startup_oracle.py
           48cebc9aac63b01039ae6604ca865e2027133f3a0fc2c22b00fe4eaf6c5c3d5f  terminal_capture.py
-          529b852da2acd6b2b717b8579fd29700e2ef2cd72eac104231f7b91c7ca1d3d1  terminal_trace.c
-          b6bb7d687ee212ac6f16374404d224f1d2085a615ebfbe9898c6109ac4bdacdc  terminal_trace.py
+          3d7f94dc0f7025195e89e497918e15ce0c611ee9504707fd486568fa4da6354f  terminal_trace.c
+          281aaffa74e0f1deca987ed8c1567ccdc62c817f3e0a4ce03e180d935bedcc24  terminal_trace.py
           65e259d5f4d5befeede5025e8c20ae3b769342742525d8ae5a344f6c652ebe5f  test-quiesce.py
           055a7ab0b58d30abb7990d65e92047ae144d103c6423ec69e8238436ef12aae0  test-rewind.py
           7849568617aee020f70152b48ba2d911f3713febcb6c55302fa7f7733516ae28  test-seal.py
-          5a7d0f98ddf43b85ffc5f00c6c3d29b9fbae1d3f7b386168df8da999e2c2224f  test-terminal.py
+          5b83747638e81525fa91460b74ec792a4ae4020f05bf5203e8e2e7b5e8c1f160  test-terminal.py
           7c74f58bb00b7d39e5a88f8df8c156d69bd679d5d5a17bac87d472e89f185e4a  test-wine-rewind.py
           6b28a9bec35f4cb070a148665898f42319b543ec8631ebcad54bbb6e161e878a  wine_rewind_capture.py
           FIXTURES

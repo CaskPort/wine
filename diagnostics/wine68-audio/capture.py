@@ -238,7 +238,8 @@ def capture(bits, mode, method, root, work, trace, rewind=None, terminal=False):
                 from terminal_trace import terminal_summary
                 try:
                     require(route_id is not None,"interposer route unproven")
-                    trace.extend(terminal_summary(raw_trace,work/"debug.log",*route_id,bits,frames))
+                    summary,trace_ok=terminal_summary(raw_trace,work/"debug.log",*route_id,bits,frames)
+                    trace.extend(summary)
                 except (ValueError,OSError,UnicodeError) as exc:
                     trace_ok=False
                     safe_reason=str(exc) if type(exc) is ValueError else type(exc).__name__
