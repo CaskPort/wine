@@ -30,13 +30,13 @@ jobs:
       - name: Require exact parent, source scope and fixture hashes
         run: |
           set -euo pipefail
-          parent=cf77deaa6c7c4d691f1523ece95d9df53a69d2e0
+          parent=cffb6c91c68f587f6a3611beaa975eb9fca148d6
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-wayland-moveresize-handoff &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" ]]
           git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-wayland-moveresize-handoff.yml patches/ge-wineland-child-rendering/{0095-winewayland-reconcile-delegated-left-button.patch,0096-winewayland-flush-frame-before-native-leave.patch} scripts/ci/{test-wayland-moveresize-handoff.py,test-wayland-leave-frame.py} diagnostics/wine68-wayland-unlock/{focused-matrix.py,verify.py} docs/patches/ge-wineland-child-rendering-moveresize-leave.md | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-wayland-moveresize-handoff.yml | sort | cmp - "$RUNNER_TEMP/changed"
           [[ "$(git rev-parse HEAD:patches/ge-wineland-child-rendering/0094-winewayland-separate-unlocked-raw-motion.patch)" == 98e51bec46e420fac62456bb05f29808dd69fcbd ]]
           [[ "$(git rev-parse HEAD:patches/ge-wineland-child-rendering/0095-winewayland-reconcile-delegated-left-button.patch)" == 01fa0148cabe832423055f9d80c6f92f3c9a99ac ]]
           [[ "$(git rev-parse HEAD:patches/ge-wineland-child-rendering/0096-winewayland-flush-frame-before-native-leave.patch)" == f2b7f94e8b8b1df3580351e270d2146aa986fbe2 ]]
@@ -49,6 +49,16 @@ jobs:
           [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/focused-lane.sh)" == e9a7fc02cc3a816f637274741d11d32cb61ea65a ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/verify.py)" == 394225780c1afb45a2554bc3ec311f46f4540e3b ]]
           [[ "$(git rev-parse HEAD:docs/patches/ge-wineland-child-rendering-moveresize-leave.md)" == 3f372df2c392187bd9b14dd1d4c6190a9939d161 ]]
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import re
+          text=Path(".github/workflows/wine68-wayland-moveresize-handoff.yml").read_text()
+          expected=re.findall(r"^\s+assert_source_sha\s+\S+\s+(\S+)\s*$",text,re.M)
+          assert len(expected)==10,("source digest inventory",expected)
+          for digest in expected:
+              assert re.fullmatch(r"[0-9a-f]{64}",digest),("invalid expected source digest",digest)
+          print("10 expected source digests valid")
+          PY
           mkdir -m 700 "$RUNNER_TEMP/build-evidence"
       - name: Fixture source controls
         run: |
@@ -125,27 +135,33 @@ jobs:
           p95="$dir/0095-winewayland-reconcile-delegated-left-button.patch"
           p96="$dir/0096-winewayland-flush-frame-before-native-leave.patch"
           src=dlls/winewayland.drv/wayland_pointer.c
+          assert_source_sha() {
+            local path="$1" expected="$2" actual
+            actual=$(sha256sum "$path" | cut -d' ' -f1)
+            printf '%s expected=%s actual=%s\n' "$path" "$expected" "$actual" | tee -a "$RUNNER_TEMP/build-evidence/source-checkpoints.log"
+            [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]]
+          }
           assert_final() {
-            [[ "$(sha256sum "$src" | cut -d' ' -f1)" == f835b2e7eb1deda19f2cc6d8478b79e9b4bda84409467414c6c67857a3b43332 ]]
-            [[ "$(sha256sum dlls/winewayland.drv/window.c | cut -d' ' -f1)" == a067a388f982e0efa2459d5c2858a0f3ab11db7670e40cd8d4e8676260de0fcd ]]
-            [[ "$(sha256sum dlls/winewayland.drv/waylanddrv.h | cut -d' ' -f1)" == ef3df47485e6fca2bd6ef4fc15e0ce978cd9810317e15da19d4366813067060c ]]
-            [[ "$(sha256sum dlls/winewayland.drv/wayland_surface.c | cut -d' ' -f1)" == 68b00b7fc2a03459bfa62051d5701e7d639e509552b80be8b1e81b01f5a52c45 ]]
-            [[ "$(sha256sum dlls/win32u/message.c | cut -d' ' -f1)" == af040eca82c470eeb929e5532b06fbb0a4777c5b7013957f0e835907ed4a55b8 ]]
-            [[ "$(sha256sum patches/series.conf | cut -d' ' -f1)" == 4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3 ]]
+            assert_source_sha "$src" f835b2e7eb1deda19f2cc6d8478b79e9b4bda84409467414c6c67857a3b43332
+            assert_source_sha dlls/winewayland.drv/window.c a067a388f982e0efa2459d5c2858a0f3ab11db7670e40cd8d4e8676260de0fcd
+            assert_source_sha dlls/winewayland.drv/waylanddrv.h ef3df47485e6fca2bd6ef4fc15e0ce978cd9810317e15da19d4366813067060c
+            assert_source_sha dlls/winewayland.drv/wayland_surface.c 68b00b7fc2a03459bfa62051d5701e7d639e509552b80be8b1e81b01f5a52c45
+            assert_source_sha dlls/win32u/message.c af040eca82c470eeb929e5532b06fbb0a4777c5b7013957f0e835907ed4a55b8
+            assert_source_sha patches/series.conf 4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3
           }
           assert_final
           python3 scripts/ci/test-wayland-state-unlock.py . | tee "$RUNNER_TEMP/build-evidence/test-unlock.log"
           git apply --check -R "$p96"; git apply -R "$p96"
-          [[ "$(sha256sum "$src" | cut -d' ' -f1)" == d5c3465e8ba19e657f1e2796f5a6096fb9aae68a1d2b43bbdf0b8c40dfb281fb ]]
+          assert_source_sha "$src" d5c3465e8ba19e657f1e2796f5a6096fb9aae68a1d2b43bbdf0b8c40dfb281fb
           python3 scripts/ci/test-wayland-leave-frame.py . --old |& tee "$RUNNER_TEMP/build-evidence/test-leave-red.log"
           git apply --check -R "$p95"; git apply -R "$p95"
-          [[ "$(sha256sum "$src" | cut -d' ' -f1)" == f68bfef88dc1c6db4a0a61a15498ee64cf6c9ab8083db7fdac69ad5647e30f6e ]]
+          assert_source_sha "$src" f68bfef88dc1c6db4a0a61a15498ee64cf6c9ab8083db7fdac69ad5647e30f6e
           python3 scripts/ci/test-wayland-moveresize-handoff.py . --old |& tee "$RUNNER_TEMP/build-evidence/test-handoff-red.log"
           git apply --check -R "$p94"; git apply -R "$p94"
-          [[ "$(sha256sum "$src" | cut -d' ' -f1)" == aa96ea04eabac34073073369056524dc4e37c8586cbcd48eecdc9 ]]
+          assert_source_sha "$src" aa96ea04eabac34073073369056524dc4f4701420bc4e37c8586cbcd48eecdc9
           python3 scripts/ci/test-wayland-frame-split.py . --old |& tee "$RUNNER_TEMP/build-evidence/test-frame-red.log"
           git apply --check "$p94"; git apply "$p94"
-          [[ "$(sha256sum "$src" | cut -d' ' -f1)" == f68bfef88dc1c6db4a0a61a15498ee64cf6c9ab8083db7fdac69ad5647e30f6e ]]
+          assert_source_sha "$src" f68bfef88dc1c6db4a0a61a15498ee64cf6c9ab8083db7fdac69ad5647e30f6e
           python3 scripts/ci/test-wayland-frame-split.py . |& tee "$RUNNER_TEMP/build-evidence/test-frame-green.log"
           git apply --check "$p95"; git apply "$p95"
           python3 scripts/ci/test-wayland-moveresize-handoff.py . |& tee "$RUNNER_TEMP/build-evidence/test-handoff-green.log"
