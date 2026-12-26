@@ -1,0 +1,164 @@
+name: Wine 68 partial-index read-idle archive replay
+on:
+  push:
+    branches: [dot/diag-wine68-read-idle-replay]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: wine68-read-idle-replay
+  cancel-in-progress: false
+jobs:
+  seek:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Scope exact prior official archive consumer and independent observer
+        run: |
+          set -euo pipefail
+          parent=2e4be8083105cc4b0d78220f5665ab6ad5999109
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-read-idle-replay &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == 651fd0a1616d65024bf249ae3540754a238fa3b1 ]]
+          git diff --name-status --no-renames "$parent" HEAD | cmp - <(printf 'A\t.github/workflows/wine68-read-idle-replay.yml\nA\tscripts/ci/wine68-read-idle-pins.json\nA\tscripts/ci/wine68-read-idle-replay.py\nA\tscripts/ci/wine68-read-idle-seal.py\nA\tscripts/tests/test_wine68_read_idle_replay.py\n')
+          [[ "$(git rev-parse HEAD:patches)" == fa5209f2a5b46572f064a5ad41cbf97211dc6ed4 &&
+             "$(git rev-parse HEAD:scripts/ci/smoke-wow64-boot.sh)" == 1fb3caac9c0e4f3a047cac51cfd5b5d253e5f9b5 &&
+             "$(git rev-parse HEAD:scripts/ci/wow64-boot-probe.c)" == 56f45ee20b22280642010854f8b8d486e2cfc442 &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-read-idle-replay.py)" == 77ed619d2d73bd053fc46fe3000c95d0bb4defcf &&
+             "$(git rev-parse HEAD:scripts/ci/wine68-read-idle-seal.py)" == e37fe4d5b971d3245faafa687901bcd338329c09 &&
+             "$(git rev-parse HEAD:scripts/tests/test_wine68_read_idle_replay.py)" == 04331f46442d5a04340a6699778005d4168724ef ]]
+          mkdir -m 700 "$RUNNER_TEMP/seek-current-evidence"
+          printf 'INCOMPLETE: exact current archive active seek not yet run\n' > "$RUNNER_TEMP/seek-current-evidence/summary.md"
+      - name: Authenticate exact official combined producer candidate, no build
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I scripts/ci/wine68-read-idle-seal.py fetch scripts/ci/wine68-read-idle-pins.json "$RUNNER_TEMP/current-provenance" "$RUNNER_TEMP/wow64-downloaded"
+      - name: Install standalone observer compilers and runtime libraries
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686             ffmpeg xvfb xauth x11-utils zstd libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2             libxcursor1 libxrender1 libxinerama1 libgl1 libgnutls30t64 libwayland-client0             libxkbcommon0 libxkbregistry0 libvulkan1 libasound2t64 libpulse0 libfontconfig1             libx11-6 libxcomposite1 libdbus-1-3
+      - name: Fresh PE32 and PE64 boot on the authenticated archive
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/wow64-boot-log"
+          bash scripts/ci/smoke-wow64-boot.sh "$RUNNER_TEMP/wow64-downloaded" "$RUNNER_TEMP/wow64-boot-log" 2>&1 | tee "$RUNNER_TEMP/wow64-boot-log/boot-step.log"
+      - name: Revalidate sealed archive and unpack once
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          python3 -I scripts/ci/wine68-read-idle-seal.py verify scripts/ci/wine68-read-idle-pins.json "$RUNNER_TEMP/current-provenance" "$RUNNER_TEMP/wow64-downloaded" "$RUNNER_TEMP/wow64-boot-log" "$RUNNER_TEMP/seek-current-evidence"
+          mkdir "$RUNNER_TEMP/current-install"
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/current-install.tar" -- "$RUNNER_TEMP/wow64-downloaded/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/current-install.tar" "$RUNNER_TEMP/current-install" <<'PY'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],"r:") as t:t.extractall(sys.argv[2],filter="data")
+          PY
+          rm -- "$RUNNER_TEMP/current-install.tar"
+          readelf -d "$RUNNER_TEMP/current-install/lib/wine/x86_64-unix/winedmo.so" >"$RUNNER_TEMP/seek-current-evidence/elf.txt"
+          grep -F libavcodec.so.60 "$RUNNER_TEMP/seek-current-evidence/elf.txt"
+          grep -F libavformat.so.60 "$RUNNER_TEMP/seek-current-evidence/elf.txt"
+      - name: Checkout exact historical independent observer
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: fce4e6f5e68d8120f09306c8d9b48773e481efc0
+          path: .diag-current-seek
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Execute same-archive EOF-idle and true non-EOF active single pin lanes only
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          probes="$GITHUB_WORKSPACE/.diag-current-seek"
+          [[ "$(git -C "$probes" rev-parse HEAD)" == fce4e6f5e68d8120f09306c8d9b48773e481efc0 &&
+             "$(git -C "$probes" rev-parse HEAD:diagnostics/wine68-format-batch/ds.c)" == 1a3b3089b749e8396eb8be7732da79cf3706e33a &&
+             "$(git -C "$probes" rev-parse HEAD:diagnostics/wine68-format-batch/seek.py)" == f97de858bdeea412fafc93e5b8f57c3ffd7a0cb1 &&
+             "$(git -C "$probes" rev-parse HEAD:diagnostics/wine68-format-batch/run.sh)" == edf1a6ce98852e37d22bff536bff420d27288317 ]]
+          e="$RUNNER_TEMP/seek-current-evidence"
+          install="$RUNNER_TEMP/current-install"
+          bad=0
+          for mode in eof single; do
+            work="$(mktemp -d "$RUNNER_TEMP/current-seek.$mode.XXXXXX")"
+            mkdir "$e/$mode"
+            cp "$probes/diagnostics/wine68-format-batch/"{ds.c,seek.py,run.sh} "$work/"
+            cp "$GITHUB_WORKSPACE/scripts/ci/wine68-read-idle-replay.py" "$work/active.py"
+            (
+              cd "$work"
+              ln -s "$e/$mode" results
+              python3 seek.py --selftest || exit 1
+              python3 "$GITHUB_WORKSPACE/scripts/tests/test_wine68_read_idle_replay.py" "$PWD/active.py" || exit 1
+              if [[ "$mode" == eof ]]; then python3 seek.py --instrument || exit 1; else python3 active.py instrument || exit 1; fi
+              for bits in 32 64; do
+                triplet=i686-w64-mingw32; fmt=pei-i386
+                if [[ "$bits" == 64 ]]; then triplet=x86_64-w64-mingw32; fmt=pei-x86-64; fi
+                "$triplet-gcc" -std=c11 -Wall -Wextra -Werror -O2 ds.c -o ds$bits.exe -lstrmiids -lole32 -lmfplat -lmfreadwrite -lmfuuid -luuid || exit 1
+                "$triplet-objdump" -f ds$bits.exe | grep -F "file format $fmt" || exit 1
+              done
+              if [[ "$mode" == eof ]]; then
+                sed 's/python3 -u batch.py/python3 -u seek.py/' run.sh >run-lane.sh || exit 1
+              else
+                sed 's/python3 -u batch.py/python3 -u active.py runtime "$ACTIVE_MODE"/' run.sh >run-lane.sh || exit 1
+              fi
+              ulimit -f 125000 || exit 1
+              env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$PWD" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" ACTIVE_MODE="$mode" \
+                xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" bash run-lane.sh "$install"
+            ) > "$e/$mode/run.log" 2>&1 && status=0 || status=$?
+            # Do not proceed with a potentially live prior prefix.
+            env -i PATH=/usr/bin:/bin HOME="$work/home" WINEPREFIX="$work/pfx" WINEDEBUG=-all \
+              timeout --kill-after=3s 15s "$install/bin/wineserver" -w
+            printf '%s\t%s\n' "$mode" "$status" >> "$e/lane-status.tsv"
+            if (( status )); then bad=1; fi
+            rm -rf -- "$work"
+          done
+          # EOF-idle is the positive control, not a substitute for active lanes.
+          python3 - "$e/eof" <<'PY' || bad=1
+          import hashlib,json,pathlib,re,sys
+          p=pathlib.Path(sys.argv[1]);f=json.loads((p/"fixture.json").read_text())
+          assert f["sha256"]=="73e83ce8ab9d8ab8d795dc86c8459087439bd1793cd8ec36eb6ec13ea978b3c4"
+          assert hashlib.sha256((p/"seek.ts").read_bytes()).hexdigest()==f["sha256"]
+          rows=json.loads((p/"seek-matrix.json").read_text())
+          assert sorted(r["bits"] for r in rows)==[32,64] and all(r["status"]=="PASS" and r["new_count"]==20 for r in rows)
+          for r in rows:
+              data=(p/f"pe{r['bits']}.trace").read_bytes()
+              assert hashlib.sha256(data).hexdigest()==r["trace_sha256"]
+              t=data.decode(errors="replace")
+              assert re.search(r"MPEG2 EOF index take flags 0x1 valid 1 complete 1 keys 6 target 147600 last DTS 212400 selected 1\.",t)
+              assert t.count("EOF-idle MPEG2 TS indexed byte seek pts 147600 dts 144000 pos 19364")==1
+          print("SAME_ARCHIVE_EOF_IDLE_CONTROL_PASS 2/2")
+          PY
+          python3 - "$e" <<'PY'
+          import json,pathlib,sys
+          p=pathlib.Path(sys.argv[1]);rows=[]
+          for mode in ("single",):
+              f=p/mode/"active-matrix.json"
+              if f.is_file():rows.extend(json.loads(f.read_text()))
+              else:rows.append({"mode":mode,"status":"INCOMPLETE"})
+          (p/"summary.md").write_text("Read-idle candidate exact archive active single non-EOF seek results:\n"+"\n".join(str({k:r.get(k) for k in ("mode","bits","status","first_boundary","first_compressed_packet","read_overlap","callback_overlap","native_seek_calls","reason")}) for r in rows)+"\nNo observed overlap is not evidence that concurrent native access is safe. Multi-pin case deliberately untested; prior red is not resolved.\n")
+          PY
+          exit "$bad"
+      - name: Upload bounded independent current archive evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-read-idle-replay-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/seek-current-evidence/
+            ${{ runner.temp }}/wow64-boot-log/
+          retention-days: 7
+          if-no-files-found: error

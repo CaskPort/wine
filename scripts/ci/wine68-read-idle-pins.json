@@ -1,0 +1,19 @@
+{
+  "candidate": {
+    "bytes": 521219203,
+    "expires": "2027-01-02T20:30:08Z",
+    "id": 17933901862,
+    "sha256": "13bdf6bfc7ebe7f32fe494ea28ebeb5ffe32e4e664743bcc952c578410036abf"
+  },
+  "evidence": {
+    "bytes": 17743,
+    "expires": "2027-01-02T20:30:47Z",
+    "id": 17934610061,
+    "sha256": "2a645beb87a1332024c52097f2957d06c5b74a9f186a7ada9b6bc77efa054209"
+  },
+  "inner_sha256": "503dd3639430b892d2ea4473d3f155f996bfdeab5dc9fa6e0c000fd161d71321",
+  "job": 160767548285,
+  "run": 51996835019,
+  "schema": 1,
+  "workflow_id": 469518984
+}
