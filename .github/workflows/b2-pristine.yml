@@ -81,6 +81,28 @@ jobs:
           python3 "$base/bundle.py" context "$out/metadata/producer-context.json"
           printf '%s\n' 6d3e6eb73c50318f516d559bc47bfb30226fceaba43e63a8154522fc63368260 > "$out/metadata/archive-sha256.txt"
           mv "$out/metadata" "$out/oracle" "$RUNNER_TEMP/b2-evidence/"
+      - name: Seal pristine installed runtime for no-rebuild diagnostics
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/stock-output"
+          evidence="$RUNNER_TEMP/b2-evidence"
+          mkdir -m 700 "$RUNNER_TEMP/b2-stock-package"
+          archive="$RUNNER_TEMP/b2-stock-package/stock-runtime.tar.gz"
+          # This is recovery material, not a baseline nor a signed result.
+          # Exact installed tree (including executable modes), stock disjoint
+          # oracles and original provenance; no prefix or credentials included.
+          tar --sort=name --format=posix --numeric-owner -I 'gzip -1' -cf "$archive" \
+              -C "$out" stage -C "$evidence" metadata oracle
+          (cd "$RUNNER_TEMP/b2-stock-package"; sha256sum stock-runtime.tar.gz > SHA256SUMS)
+      - name: Upload pristine runtime recovery package (not a baseline)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: b2-stock-runtime-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/b2-stock-package
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
       - name: Run pristine JUnit reports
         timeout-minutes: 64
         run: |

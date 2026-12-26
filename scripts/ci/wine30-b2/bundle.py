@@ -26,7 +26,7 @@ META = {"source.txt","oracle-SHA256SUMS","config.log","dpkg.tsv","environment.js
 ORACLES = {"winetest-i386.exe","winetest-x86_64.exe","boot-32.exe","boot-64.exe"}
 COMMON = {"Xorg.log","Xorg.console.log","xdpyinfo.txt","fvwm.log","wm.txt","pulse.log",
           "pulse-info.txt","preflight-boot.log","test-boot.log","extract.log",
-          "winetest.log","winetest.xml","winetest-console.log","cleanup.json","receipt.json"}
+          "winetest.log","winetest.xml","winetest-console.log","cleanup.json","quiescence.json","receipt.json"}
 LANE = COMMON | {m+"-list.log" for m in runtime.MODULES} | {
     f"{name}-{i}-{action}.log" for name,i in (("preflight",1),("preflight",2),
             ("test",3),("test",4)) for action in ("kill","wait")}
@@ -125,6 +125,14 @@ def check_lane(root,bits,install_rows):
             req(path in install and not path.startswith("../"),"external/missing install link")
         req(install[path][2]=="file" and report[key]==install[path][3], "install receipt mismatch")
     req(json.loads((d/"cleanup.json").read_text())=={"known_clean":True},"unknown cleanup")
+    q=json.loads((d/"quiescence.json").read_text())
+    req(isinstance(q,list) and len(q)==4 and
+        all(set(x)=={"tag","kill_exit","wait_exit","lock_unowned","owned_groups_gone"}
+            and x["tag"]==tag and type(x["kill_exit"]) is int and x["kill_exit"] in (0,1)
+            and type(x["wait_exit"]) is int and x["wait_exit"]==0
+            and x["lock_unowned"] is True and x["owned_groups_gone"] is True
+            for x,tag in zip(q,("preflight-1","preflight-2","test-3","test-4"))),
+        "invalid/missing prefix quiescence proof")
     for name in ("preflight","test"):
         req((d/(name+"-boot.log")).read_text().splitlines().count(f"wow64-probe-ok:{bits}")==1,
             "missing boot evidence")

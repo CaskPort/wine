@@ -73,3 +73,36 @@ Primary references:
 - https://github.com/wine-mirror/wine/tree/9375e13e1e0d25bed4aa7b3eaf318def8bcc74bd/tools/gitlab
 - https://cli.github.com/manual/gh_attestation_verify
 - https://github.com/actions/attest/tree/1e69f48acb82d1966a394da916b4c1698aa569d6
+
+## First hosted runtime attempt and quiescence correction
+
+Run 51970886935/job 160685297381 built the pinned unmodified source successfully,
+then failed before any JUnit report; signing was skipped. The historical
+INCOMPLETE artifact 17924521241 (71733 bytes, SHA-256
+`9f21dae3b8211506b66fc420d53fbc371bc8f9301b4ef5e42956663a427a50c8`)
+contains genuine PE32 and PE64 preflight markers and PE32 all four expected
+module lists. PE32 reached the second prefix boot, then recorded the
+`test-3-kill.log` and `test-4-kill.log` without matching wait logs; PE64
+recorded `preflight-1/2-kill.log` without waits. The exact job log transport
+closed, so the actual command exit could not be retrieved. This evidence
+localizes failure to the kill step, not Wine input assertions.
+
+At stock source 9375e13, server/main.c sets an idle timeout of three seconds
+and exits !kill_lock_owner for -k. server/request.c returns zero if the
+server directory/owner is absent, thus -k can legitimately exit one.
+The wrapper accepts this status only after a mandatory bounded -w,
+disappearance of all owned process groups, and independent nonblocking
+kernel lock proof against the exact prefix device/inode server directory and
+existing one-byte lock. This also covers -w discarding its internal
+wait_for_lock return. Every successful quiescence is recorded; all four
+proofs per ABI are required in a complete signed baseline.
+
+The next producer retains a separate installed stock runtime recovery
+archive (source, dependency, install manifest and shared oracle identities),
+before the first JUnit call. This permits a future reviewed archive-only
+replay if the runtime harness fails; it is **not** a baseline/attestation,
+and must be independently verified using the actual completed producer
+build step, immutable commit/tree, artifact ID/digest and entire installed
+tree, oracle and environment identities. The failed first run retained
+only logs, so no stock runtime archive can be recovered from it.
+No suite, skip, assertion, signature or attestation gate is relaxed.

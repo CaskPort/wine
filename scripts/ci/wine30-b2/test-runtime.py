@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path
 import subprocess
+import stat
 import sys
 import tarfile
 import tempfile
@@ -66,6 +67,55 @@ class Cases(unittest.TestCase):
                     r.run([sys.executable,"-c","print('x'*1000)"],os.environ,p/"c",2)
             finally:
                 r.CAP=old
+
+    def test_quiescence_idle_exit_and_real_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            prefix=root/"prefix"
+            prefix.mkdir(mode=0o700)
+            base=root/"wine-locks"
+            base.mkdir(mode=0o700)
+            st=prefix.stat()
+            server_dir=base/f"server-{st.st_dev:x}-{st.st_ino:x}"
+            server_dir.mkdir(mode=0o700)
+            lock=server_dir/"lock"
+            lock.write_bytes(b"preserved fixture bytes")
+            lock.chmod(0o600)
+            # Script controls actual child exit values; not a Wine runtime.
+            shim=root/"wineserver"
+            shim.write_text("#!"+sys.executable+"\nimport sys\nraise SystemExit(1 if sys.argv[1]=='-k' else 0)\n")
+            shim.chmod(0o700)
+            proof=lambda p:r.lock_quiescent(p,base)
+            q=r.quiesce_server(shim,os.environ,root,prefix,"idle",[],proof)
+            self.assertEqual(q,dict(tag="idle",kill_exit=1,wait_exit=0,lock_unowned=True,owned_groups_gone=True))
+            self.assertEqual(lock.read_bytes(),b"preserved fixture bytes")
+            self.assertEqual(stat.S_IMODE(lock.stat().st_mode),0o600)
+            # Another real process holds the exact kernel fcntl byte.
+            holder=subprocess.Popen([sys.executable,"-c",
+                "import fcntl,sys;f=open(sys.argv[1],'r+b');fcntl.lockf(f,fcntl.LOCK_EX,1);print('held',flush=True);sys.stdin.readline()",str(lock)],
+                stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+            try:
+                self.assertEqual(holder.stdout.readline(),"held\n")
+                with self.assertRaisesRegex(ValueError,"lock still held"):
+                    r.quiesce_server(shim,os.environ,root,prefix,"held",[],proof)
+            finally:
+                holder.communicate("\n",timeout=5)
+            q=r.quiesce_server(shim,os.environ,root,prefix,"released",[],proof)
+            self.assertTrue(q["lock_unowned"])
+            # Other exit codes must fail regardless of lock state.
+            for tag,kill,wait in (("badkill",2,0),("badwait",1,3)):
+                shim.write_text("#!"+sys.executable+f"\nimport sys\nraise SystemExit({kill} if sys.argv[1]=='-k' else {wait})\n")
+                with self.assertRaises(ValueError):
+                    r.quiesce_server(shim,os.environ,root,prefix,tag,[],proof)
+            lock.unlink()
+            with self.assertRaises(FileNotFoundError):
+                proof(prefix)
+            target=root/"target"
+            target.write_bytes(b"untouched")
+            lock.symlink_to(target)
+            with self.assertRaises(ValueError):
+                proof(prefix)
+            self.assertEqual(target.read_bytes(),b"untouched")
 
     def test_archive_reject_path_type_duplicate_missing(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fixed WineHQ winetest B2 runtime lane; hosted disposable prefixes only."""
 import argparse
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -9,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import stat
 import struct
 import subprocess
 import time
@@ -159,6 +161,66 @@ def wait_hives(prefix):
     raise ValueError("missing persisted registry hives")
 
 
+def lock_quiescent(prefix, base=None):
+    """WineHQ server/request.c derives Linux lock from prefix dev/ino.
+    F_SETLK of the same single byte independently proves no current owner;
+    wineserver -w discards its internal fcntl return in server/main.c.
+    """
+    name = prefix.stat()
+    req(stat.S_ISDIR(name.st_mode) and name.st_uid == os.getuid() and
+        not prefix.is_symlink(), "invalid private prefix identity")
+    if base is None:
+        base = Path(f"/tmp/.wine-{os.getuid()}")
+    server_dir = base / f"server-{name.st_dev:x}-{name.st_ino:x}"
+    # Validate existing root/server directory, do not create or repair them.
+    for parent in (base, server_dir):
+        st = parent.lstat()
+        req(stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and
+            stat.S_IMODE(st.st_mode) & 0o077 == 0, "invalid Wine lock directory")
+    lock = server_dir / "lock"
+    before=lock.lstat()
+    req(stat.S_ISREG(before.st_mode), "not a regular Wine lock")
+    fd = os.open(lock, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    try:
+        st = os.fstat(fd)
+        req(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and
+            stat.S_IMODE(st.st_mode) & 0o077 == 0 and
+            (st.st_dev, st.st_ino) == (before.st_dev,before.st_ino),
+            "invalid Wine lock identity")
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0, os.SEEK_SET)
+        except OSError as e:
+            raise ValueError("Wine server lock still held or lock proof failed") from e
+        req((st.st_dev,st.st_ino)==(lock.lstat().st_dev,lock.lstat().st_ino)
+            and (name.st_dev,name.st_ino)==(prefix.stat().st_dev,prefix.stat().st_ino),
+            "Wine lock or prefix changed during proof")
+    finally:
+        os.close(fd)  # releases temporary lock; file bytes/mode unchanged
+
+
+def quiesce_server(server, env, report, prefix, tag, owned_groups, proof=lock_quiescent):
+    # -k exits 1 on already-exited idle stock server; -w is still mandatory.
+    killed = run([str(server), "-k"], env, report/(tag+"-kill.log"), 15, allowed=(0,1))
+    waited = run([str(server), "-w"], env, report/(tag+"-wait.log"), 30)
+    deadline=time.monotonic()+10
+    while owned_groups:
+        remaining=[]
+        for pgid in owned_groups:
+            try:
+                os.killpg(pgid,0)
+            except ProcessLookupError:
+                continue
+            remaining.append(pgid)
+        owned_groups[:]=remaining
+        if not remaining:
+            break
+        req(time.monotonic()<deadline, "owned Wine process group retained after quiescence")
+        time.sleep(.2)
+    proof(prefix)
+    return dict(tag=tag, kill_exit=killed, wait_exit=waited,
+                lock_unowned=True, owned_groups_gone=True)
+
+
 def lane(install, exe, boot, work, report, bits):
     req(os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted", "hosted runner only")
     pe(exe, bits)
@@ -190,28 +252,15 @@ def lane(install, exe, boot, work, report, bits):
     prefix = None
     quiesce_id = 0
     owned_groups = []
+    quiescence = []
 
     def quiesce():
         nonlocal prefix, quiesce_id
         if prefix is not None:
             quiesce_id += 1
             tag = prefix.name + f"-{quiesce_id}"
-            run([str(server), "-k"], env, report/(tag+"-kill.log"), 15)
-            run([str(server), "-w"], env, report/(tag+"-wait.log"), 30)
-            deadline=time.monotonic()+10
-            while owned_groups:
-                remaining=[]
-                for pgid in owned_groups:
-                    try:
-                        os.killpg(pgid,0)
-                    except ProcessLookupError:
-                        continue
-                    remaining.append(pgid)
-                owned_groups[:]=remaining
-                if not remaining:
-                    break
-                req(time.monotonic()<deadline, "owned Wine process group retained after quiescence")
-                time.sleep(.2)
+            quiescence.append(quiesce_server(server,env,report,prefix,tag,owned_groups))
+            (report/"quiescence.json").write_text(json.dumps(quiescence,sort_keys=True)+"\n")
             prefix = None
 
     def setup_prefix(name):
