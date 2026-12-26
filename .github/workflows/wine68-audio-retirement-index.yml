@@ -1,0 +1,100 @@
+name: Wine68 native timing index discriminator (no Wine build)
+'on':
+  push:
+    branches: [dot/diag-wine68-audio-retirement-index]
+    paths: [.github/workflows/wine68-audio-retirement-index.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine68-audio-retirement-index
+  cancel-in-progress: false
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact diagnostic parent and scope
+        run: |
+          set -euo pipefail
+          parent=4f4e6e6deaef1751da74018e8c3fd0ba30f0e3d2
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$GITHUB_REF_NAME" == dot/diag-wine68-audio-retirement-index && "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == 51fb4828b660c0d9b221de69aeab916649c9b218 &&
+             "$(git rev-parse HEAD:patches)" == cac28144b94e00e10f30a4202f3db1cb6a1eb1cd ]]
+          git diff --name-status --no-renames "$parent" HEAD | cmp - <(printf 'A\t%s\n' .github/workflows/wine68-audio-retirement-index.yml docs/verification/wine68-audio-retirement-index.md scripts/tests/winepulse-admission/native_index.py scripts/tests/winepulse-admission/native_index_gate.c scripts/tests/winepulse-admission/retirement_replay.py)
+          for f in $(git diff --name-only "$parent" HEAD); do [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]; done
+          mkdir -m700 "$RUNNER_TEMP/results"
+      - name: Authenticate historical failing runtime receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/CaskPort/wine/actions/runs/51992360827 > "$RUNNER_TEMP/run.json"
+          gh api repos/CaskPort/wine/actions/artifacts/17932860165 > "$RUNNER_TEMP/artifact.json"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]); run=json.loads((p/'run.json').read_text()); a=json.loads((p/'artifact.json').read_text())
+          assert run['id']==51992360827 and run['repository']['id']==run['head_repository']['id']==1389904798 and run['head_sha']=='4f4e6e6deaef1751da74018e8c3fd0ba30f0e3d2' and run['head_branch']=='dot/diag-wine68-audio-admission' and run['run_attempt']==1 and run['event']=='push' and run['status']=='completed' and run['conclusion']=='failure'
+          assert a['id']==17932860165 and a['name']=='wine68-audio-timing-witness-evidence-51992360827' and a['size_in_bytes']==30119 and a['digest']=='sha256:29cb04744d2d113568f0ea1f93e700bb0a9cfb9383e6170853f02d6160068e98' and not a['expired']
+          r=a['workflow_run']; assert r['id']==run['id'] and r['head_sha']==run['head_sha'] and r['head_branch']==run['head_branch'] and r['repository_id']==r['head_repository_id']==1389904798
+          PY
+          gh api repos/CaskPort/wine/actions/artifacts/17932860165/zip > "$RUNNER_TEMP/old-evidence.zip"
+          test "$(stat -c %s "$RUNNER_TEMP/old-evidence.zip")" = 30119
+          printf '%s  %s\n' 29cb04744d2d113568f0ea1f93e700bb0a9cfb9383e6170853f02d6160068e98 "$RUNNER_TEMP/old-evidence.zip" | sha256sum -c -
+      - name: Exact source and historical evidence replay (no full build)
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          e="$RUNNER_TEMP/results"
+          bash scripts/lint-series.sh | tee "$e/lint.log"
+          bash scripts/apply-patches.sh --all --check --backend git-apply | tee "$e/apply-check.log"
+          bash scripts/apply-patches.sh --all --backend git-apply | tee "$e/apply.log"
+          grep -F '108 patchsets, 660 files' "$e/apply-check.log"
+          grep -F '108 patchsets, 660 files' "$e/apply.log"
+          python3 -B scripts/tests/winepulse-admission/retirement_replay.py "$RUNNER_TEMP/old-evidence.zip" dlls/winepulse.drv/pulse.c |& tee "$e/receipt-replay.log"
+      - name: Native-only dependencies and exact PA version
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc pkg-config libpulse-dev pulseaudio pulseaudio-utils python3-numpy
+          { pulseaudio --version; pactl --version; pkg-config --modversion libpulse; } | tee "$RUNNER_TEMP/results/pulse-version.log"
+          test "$(pkg-config --modversion libpulse)" = 16.1
+          test "$(pulseaudio --version)" = 'pulseaudio 16.1'
+          cd scripts/tests/winepulse-admission
+          cc -std=c11 -O2 -Wall -Wextra -Werror native_index_gate.c -o native_index_gate $(pkg-config --cflags --libs libpulse)
+      - name: Actual native request ordering and monitor receipts
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY LD_PRELOAD
+          /usr/bin/python3 -B scripts/tests/winepulse-admission/native_index.py
+      - name: Bound evidence inventory
+        if: always()
+        id: evidence
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/results" <<'PY'
+          import stat,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]); allowed=set('lint.log apply-check.log apply.log receipt-replay.log pulse-version.log native-index-reference.log native-index-force-prewarm.log'.split())
+          files=list(p.iterdir());assert 0<len(files)<=len(allowed)
+          for f in files:
+              s=f.lstat(); assert f.name in allowed and stat.S_ISREG(s.st_mode) and s.st_nlink==1 and 0<s.st_size<=65536
+          PY
+      - name: Upload bounded diagnostic receipts only
+        if: always() && steps.evidence.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine68-audio-retirement-index-${{ github.run_id }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
+          retention-days: 7
