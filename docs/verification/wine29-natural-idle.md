@@ -131,3 +131,64 @@ failure. Hosted replay independently pins the prior run and artifact
 metadata and exact outer seal, reruns that same small recorded trace
 regression, and uploads only the resulting test receipt, not old raw
 trace data. Actual corrected runtime pending.
+
+
+## Second actual run: missing parent directory discriminator
+
+Run 52000330008 / artifact 17932622159 (380,468 bytes, SHA256
+`a7e9b3115316ce7164dc37ba30893cb1b3392c4bdff86a4c60b91275ff55712d`)
+is also retained red. Both observations completed without log error or
+observed crash, both Wine boot commands returned rc0. Ordinary lane
+retained 11 staged clients and stable valid hives at 112.821 s; empty
+foreground lane retained exactly two staged clients and none of the
+three hives at 109.247 s. Its frozen stderr filter saw 23,976,638 raw
+bytes and 272,632 complete lines, exactly the start marker, no EOF,
+no source crash or shutdown marker. Both were forcibly cleaned only
+after freeze. Exact foreground boot log contained three
+`could not open working directory C:\windows\system32` messages;
+ordinary contained none.
+
+Concrete source-supported fixture fault: exact old raw
+dlls/ntdll/unix/server.c blob `17848a112ccec93468557d229cfb1282dfa77a2a`
+creates dosdevices, drive_c and the C/Z links in setup_config_dir,
+before server_connect starts the server. Active casefold patch adds
+set_case_insensitive on drive_c in this block without changing the
+ordering. Exact old raw server/registry.c blob
+`e71d02350b289b3a11ffa29b31ca6df93ddc4259` after selected Valve overlay
+blob `3518906e38178bfd3dd2f97517f42c93219401ba` becomes
+`9ee6eb946543ac956896fbed3bf9ec6df7e26019`: init_registry calls
+mkdir("drive_c/windows",0777), creates system32/syswow64 only when that
+succeeds. Starting a foreground server with an empty prefix but no
+drive_c can make this call fail ENOENT; the subsequent client only
+creates drive_c and links, not those missing Windows directories.
+Actual extracted C block compiled and ran locally: empty parent yields
+no directories, later drive_c alone cannot recover; minimal drive_c
+present before the block yields all expected directories.
+
+wineboot's start_services_process requests C:\windows\system32\services.exe
+and that working directory; its Boolean return is ignored by wineboot
+main before update_wineprefix. The exact INF Boot-start MountMgr driver
+runs via winedevice; its patched DriverEntry starts the 30-second
+registry saver. The actual cwd warnings and fewer staged clients are
+consistent with incomplete service initialization; these facts do not
+prove that specific service did not run, or that the original crash
+had this cause. Previously only aggregate staged-client counts were
+recorded; no exact service process names were retained.
+
+One new lane only, same exact archive, foreground -f -d1 -p45, Wine
+command, environment, bounded wait and stream guards. The sole fixture
+change is an empty drive_c directory present before server start;
+no dosdevices, no Windows subdirectory or registry file is created
+by the diagnostic. Before Wine boot, require exact staged same-PID
+lock and actual server-created Windows/system32/syswow64 directories,
+and still no dosdevices/hives. Wine boot must do its ordinary own
+client-side setup. Record pre/post directory state, cwd warning count,
+and independently sampled staged-client PID/starttime with a fixed
+allowlist of process comm labels (others are generic/unreadable);
+not a claim of MountMgr execution. This is a minimal startup-order
+control against the sealed prior ordinary and empty foreground,
+not perfect ordinary bootstrap equivalence: the casefold ioctl can
+differ when drive_c already contains subdirectories. No product patch.
+Restoration of hives and service clients would support this fixture
+mechanism, not establish historical fault causality; held servers are
+still not idle exits. Actual new lane pending.

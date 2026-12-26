@@ -1,7 +1,7 @@
 """Archive-only ordinary boot and separate direct foreground idle policy control."""
 import hashlib,json,os,resource,shutil,stat,subprocess as sp,sys,time
 from pathlib import Path
-import crash,history,mode_archive,passive,process,idle_oracle,idle_stream
+import crash,history,mode_archive,passive,process,idle_oracle,idle_stream,idle_startup
 req=idle_oracle.req
 BOUND=100
 LOG_CAP=8*1024**2
@@ -26,7 +26,9 @@ def run_case(lane,pin,archive,case,out):
     start=time.monotonic();fg=None;boot=None;clean=False;capture=None;boot_file=None
     def elapsed():return round(time.monotonic()-start,3)
     def save():(out/'result.json').write_text(json.dumps(row,sort_keys=True)+'\n')
-    def state():return crash.compact(crash.snapshot(prefix,install))
+    def state():
+        raw=crash.snapshot(prefix,install)
+        return dict(crash.compact(raw),client_roles=idle_startup.client_roles(raw))
     def stream():
         if capture is None:return b'',None
         return capture.snapshot()
@@ -50,10 +52,13 @@ def run_case(lane,pin,archive,case,out):
             rc=sp.run([wine,'--version'],env=env,stdin=sp.DEVNULL,stdout=f,stderr=sp.STDOUT,timeout=15).returncode
         req(rc==0 and read_log(out/'version.log').strip()==b'wine-12.0-rc1' and not prefix.exists(),'version/prefix')
         start=time.monotonic()
-        if lane=='foreground_idle45':
+        if lane=='foreground_idle45_drive_c':
             # Separate intentional launch alteration: empty directory only;
             # no prior boot or registry data. Socket readiness by stat, not connect.
             prefix.mkdir(mode=0o700)
+            row['directory_before_server']=idle_startup.prepare(prefix)
+            req(not any((prefix/n).exists() for n in history.HIVES),'preexisting hive')
+            row['startup_intervention']='only_empty_drive_c_before_server'
             fg=sp.Popen([server,'-f','-d1','-p45'],env=env,stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.STDOUT,bufsize=0)
             capture=idle_stream.Capture(fg.stdout)
             row['commands'].append(dict(label='foreground_server',pid=fg.pid,args=['-f','-d1','-p45'],started_elapsed=elapsed()))
@@ -68,7 +73,13 @@ def run_case(lane,pin,archive,case,out):
                     try:
                         st=sock.lstat()
                         req(stat.S_ISSOCK(st.st_mode) and st.st_uid==os.getuid() and sock.resolve()==sock,'unsafe socket')
-                        break
+                        # init_registry must have created the directories,
+                        # not the fixture and not a later Wine client.
+                        if idle_startup.server_ready(prefix):
+                            row['directory_after_server_before_boot']=idle_startup.directory_state(prefix)
+                            row['preboot_owner']=owner
+                            req(not (prefix/'dosdevices').exists() and not any((prefix/n).exists() for n in history.HIVES),'unexpected preboot client or hives')
+                            break
                     except FileNotFoundError:pass
                 time.sleep(.05)
         boot_file=(out/'boot.log').open('xb')
@@ -78,6 +89,8 @@ def run_case(lane,pin,archive,case,out):
         while boot.poll() is None:
             observe();req(time.monotonic()<deadline,'boot timeout');read_log(out/'boot.log');stream_ok();time.sleep(.1)
         b.update(rc=boot.returncode,ended_elapsed=elapsed());observe()
+        row['directory_after_boot']=idle_startup.directory_state(prefix)
+        row['cwd_warning_count']=read_log(out/'boot.log').count(b'could not open working directory')
         req(boot.returncode==0,'boot failed')
         if crashed():row['status']='SOURCE_SIGSEGV_MESSAGE_OBSERVED'
         else:
@@ -94,7 +107,7 @@ def run_case(lane,pin,archive,case,out):
                 # rc0 alone is insufficient while unread bytes remain in the
                 # pipe. Do not evaluate missing markers until actual EOF.
                 effective_rc=fgrc if receipt is None or receipt['eof'] else None
-                status=idle_oracle.verdict(lane,owner,row['samples'],boot.returncode,fg.pid if fg else None,effective_rc,selected)
+                status=idle_oracle.verdict('foreground_idle45',owner,row['samples'],boot.returncode,fg.pid if fg else None,effective_rc,selected)
                 sample['stream']=receipt
                 sample['foreground_rc']=fgrc
                 row['status']=status
@@ -173,14 +186,14 @@ def main():
     req(all(x.is_dir() and not x.is_symlink() and x.resolve()==x for x in (downloads,work,out)),'unsafe roots')
     req(len({downloads,work,out})==3 and all(a not in b.parents for a in (downloads,work,out) for b in (downloads,work,out) if a!=b),'overlapping roots')
     pin=mode_archive.read_pins(pinpath)['baseline'];rows=[]
-    for lane in ('ordinary','foreground_idle45'):
+    for lane in ('foreground_idle45_drive_c',):
         rows.append(run_case(lane,pin,downloads/'baseline-package.zip',work/'case',out/lane))
         if not rows[-1]['cleanup_proven']:break
     summary=dict(lanes=[{k:r[k] for k in ('lane','status','frozen_before_cleanup','cleanup_proven','forced_cleanup')} for r in rows],
-                 historical_crash_root_cause='NOT_ESTABLISHED',normal_application_exit_not_claimed=True)
+                 historical_crash_root_cause='NOT_ESTABLISHED',normal_application_exit_not_claimed=True,comparison_scope='single_new_foreground_skeleton_vs_sealed_prior_empty_and_ordinary')
     (out/'summary.json').write_text(json.dumps(summary,sort_keys=True)+'\n');print(json.dumps(summary,sort_keys=True))
     # Held is a bounded observation, not successful natural shutdown.
     admitted={'NO_REQUEST_RELEASE_VALID_HIVES_EXIT_CODE_UNKNOWN','FOREGROUND_IDLE45_EXIT0_VALID_HIVES','HELD_VALID_AT_BOUND'}
-    return 0 if len(rows)==2 and all(r['cleanup_proven'] and r['status'] in admitted and (r['status']!='HELD_VALID_AT_BOUND' or r.get('observation_bound_reached') is True) for r in rows) else 2
+    return 0 if len(rows)==1 and all(r['cleanup_proven'] and r['status'] in admitted and (r['status']!='HELD_VALID_AT_BOUND' or r.get('observation_bound_reached') is True) for r in rows) else 2
 
 if __name__=='__main__':sys.exit(main())
