@@ -1,0 +1,22 @@
+{
+  "label": "Reduced exact hunk witness only; source cumulative replay unavailable",
+  "origin_repo": "GloriousEggroll/proton-ge-custom",
+  "origin_ref": "50e528a245e02a3d32b5635b06b4558f2be4729d",
+  "origin_patch": "patches/wine-hotfixes/wine-wayland/0092-winebus-Implement-PROTON_NO_STEAMINPUT-support.patch",
+  "origin_patch_sha256": "421bb1dfc7f52f509b9ce386e0bab86f2a1a709e98f2023fc3ea98a97fcb9073",
+  "origin_blob": "fff3aa64166489db50f3e1105630d90b70d3eff1",
+  "first_import": "234e41e4a8b9bea1e1d25c800341edb9afef5615",
+  "candidate_ref": "93257c3235124f797abb16200b183ab642aea29b",
+  "candidate_prefix_count": 405,
+  "candidate_prefix_sha256": "a1dbaaccc912e774c3ac02ae47aaaba9fb8992bb3118ad1d83917df8da8a20c7",
+  "candidate_target_sha256": "c0239dbf2e7f35b4cfb41113ce9870aeaea3074c824ea9fd55245043fac5d5cd",
+  "candidate_before_sha256": "f5b47ec928bb2d3c24807a57406b8c81ff7a65b4803b0b60e56a4d7830b367e6",
+  "candidate_after_sha256": "37c67c73ab699e40eb872e52661fc59fb5d1b5b30617a37ea50c4764613b24df",
+  "path": "dlls/winebus.sys/bus_udev.c",
+  "start": "    if (desc.vid == 0x28de && desc.pid == 0x11ff && !strcmp(subsystem, \"input\"))",
+  "end": "        desc.is_gamepad = TRUE;",
+  "origin_before": "    if (desc.vid == 0x28de && desc.pid == 0x11ff && !strcmp(subsystem, \"input\"))\n    {\n        TRACE(\"evdev %s: detected steam input virtual controller\\n\", debugstr_a(devnode));\n        fixup_steaminput_vidpid( &desc );\n        desc.is_gamepad = TRUE;\n",
+  "origin_after": "    if (desc.vid == 0x28de && desc.pid == 0x11ff && !strcmp(subsystem, \"input\"))\n    {\n        const char *env = getenv(\"PROTON_NO_STEAMINPUT\");\n        if (env && !strcmp(env, \"1\"))\n        {\n            TRACE(\"evdev %s: ignoring steam input virtual controller\\n\", debugstr_a(devnode));\n            close(fd);\n            return;\n        }\n        TRACE(\"evdev %s: detected steam input virtual controller\\n\", debugstr_a(devnode));\n        fixup_steaminput_vidpid( &desc );\n        desc.is_gamepad = TRUE;\n",
+  "candidate_before": "    if (desc.vid == 0x28de && desc.pid == 0x11ff && !strcmp(subsystem, \"input\"))\n    {\n        TRACE(\"evdev %s: detected steam input virtual controller\\n\", debugstr_a(devnode));\n        fixup_steaminput_vidpid( &desc );\n        desc.is_gamepad = TRUE;\n",
+  "candidate_after": "    if (desc.vid == 0x28de && desc.pid == 0x11ff && !strcmp(subsystem, \"input\"))\n    {\n        TRACE(\"evdev %s: detected steam input virtual controller\\n\", debugstr_a(devnode));\n        fixup_steaminput_vidpid( &desc );\n        desc.is_gamepad = TRUE;\n"
+}
