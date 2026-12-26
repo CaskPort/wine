@@ -1,0 +1,127 @@
+name: Wine 29 B2 durable prefix compare and shutdown route
+'on':
+  push:
+    branches: [dot/diag-wine29-prefix-durable-compare]
+    paths: [.github/workflows/wine29-prefix-durable-compare.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine29-prefix-durable-compare
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact passive parent and comparator additions only
+        run: |
+          set -euo pipefail
+          parent=2c65cc8c0e9fff94dfa1d8c01fb83c865d02582d
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine29-prefix-durable-compare &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == ded64145c4c2df48b0ebb329569dc712b053980c &&
+             "$(git rev-parse HEAD:patches)" == f2bbc8d82bea734db74cfd564c3e0954df97ba10 &&
+             "$(git rev-parse HEAD:scripts/ci/compare-install.py)" == e0b1ab78ec009247845b1d32f5eaa68321b1d2e0 &&
+             "$(git rev-parse HEAD:scripts/ci/compare-prefix.py)" == e3b2cac9b4d08faca5942a5ae9c20f8ac00cb0c0 &&
+             "$(git rev-parse HEAD:scripts/ci/wow64-boot-probe.c)" == 56f45ee20b22280642010854f8b8d486e2cfc442 &&
+             "$(git rev-parse HEAD:server/signal.c)" == 0b38e23898db4b1dd02227eaccd46ce1d4aeecce &&
+             "$(git rev-parse HEAD:server/request.c)" == 5135ed50cfd899ed5ea7a14134858544d7eda00d &&
+             "$(git rev-parse HEAD:programs/wineboot/wineboot.c)" == 65b402eb5e394076fd7e3443c7b6742dd815f355 &&
+             "$(git rev-parse HEAD:programs/wineboot/shutdown.c)" == 335eaa8875fbb0313a4f34ec6235cf3979e2c90d &&
+             "$(git rev-parse HEAD:patches/valve-device-input/0001-valve-device-input.patch)" == 23b8079f415e0dfb331169fb4122976d6f7c37b0 &&
+             "$(git rev-parse HEAD:patches/valve-runtime-server/0001-valve-runtime-server.patch)" == 3518906e38178bfd3dd2f97517f42c93219401ba &&
+             "$(git rev-parse HEAD:patches/valve-kernel/0001-valve-kernel.patch)" == c4aea0b1fc7c4425896e73daf9d495be25b71dd2 ]]
+          git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/durable-scope"
+          printf 'A\t%s\n' .github/workflows/wine29-prefix-durable-compare.yml docs/verification/wine29-prefix-durable-compare.md diagnostics/wine29-prefix-crash/{durable_compare.py,durable_oracle.py,test_durable.py} | sort | cmp - "$RUNNER_TEMP/durable-scope"
+          mkdir -m 700 "$RUNNER_TEMP/prefix-durable-evidence" "$RUNNER_TEMP/prefix-durable-work" "$RUNNER_TEMP/prefix-durable-home" "$RUNNER_TEMP/prefix-durable-probes"
+          printf '%s\n' '3d0e20830bc3a2cbcc3e814a3893d74d290a8dec2e4898accf16fb151eb7ada3  diagnostics/wine29-prefix-crash/crash.py' '3d269549619053e38950adcc17d0b92f8657617470c04f34184517e4764f7b8e  diagnostics/wine29-prefix-crash/durable_compare.py' '5e8e641b0121d9df72dac6ea957b821e386094f27dfe3a9ba9126fb2aef8f683  diagnostics/wine29-prefix-crash/durable_oracle.py' 'e8efa53fb5d93d256359a74090fbbfcfd7f2bb9cb57ff1cc81da263f5b3ff4df  diagnostics/wine29-prefix-crash/history.py' '65193860d24ddd8b74123461216ac8163c5aadf24df25bfaac785d0380b1face  diagnostics/wine29-prefix-crash/pair.py' '856172edaa6098c7c499f413d01922304475d3743de1c9e32d77b7f94e778b23  diagnostics/wine29-prefix-crash/passive.py' '2f1f84dd097b4c22d1e9a61f02d4a830629966bac5d93b50af6dc93ee718bfb9  diagnostics/wine29-prefix-crash/passive_run.py' '6990efd65e8e512a0a27512c81749a8e6067c5a37e18e387998cd9021a767ab3  diagnostics/wine29-prefix-crash/process.py' 'ff4b45aa1b0cf0b2371bb39a17135e1d261d3f7521681fb415e12c7daf734c83  diagnostics/wine29-prefix-crash/source_contract.py' '5dd408b9bb439ff99669d624384603f9abaf3123b87025db404822c582e940c0  diagnostics/wine29-prefix-crash/test_durable.py' 'd56e5be1afa078bae2315775da7007e5c7de440be7cbf9382f75e6ec93030f3a  diagnostics/wine29-prefix-crash/test_pair.py' '9a5b50f0cc866147cc6585f82e66f425a058e91aba95ac82d1557bf8c3391d87  diagnostics/wine29-prefix-crash/test_passive.py' '0c910cb319e3979420b659bf000dba947d576adaf98bf9a4da00b692f7d63f4f  diagnostics/wine29-prefix-crash/test_trace.py' '4a0bb769dd06066b316383c98e26f61a584c6095c48e7579c1b9a7a3cc88c54e  diagnostics/wine29-prefix-crash/trace.py' | sha256sum -c -
+          python3 -B diagnostics/wine29-prefix-crash/source_contract.py . | tee "$RUNNER_TEMP/prefix-durable-evidence/source-contract.log"
+          python3 -B diagnostics/wine29-prefix-crash/test_durable.py --source . 2>&1 | tee "$RUNNER_TEMP/prefix-durable-evidence/source-shutdown.log"
+          python3 -B diagnostics/wine29-prefix-crash/test_passive.py 2>&1 | tee "$RUNNER_TEMP/prefix-durable-evidence/passive-controls.log"
+      - name: Seal exact old/new packages and prior authentic receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          r="$RUNNER_TEMP/prefix-durable-evidence"
+          for row in \
+            '17658396706 51321214284 521234170 98476603b5a6dfbeb38ddcdd24ee3b8b1d7972421b041c2546b9e98eed45decf fa2fa9d5d0ebe5c736ab2aa2bce5697ecfe7281c dot/wine59-mpeg1-parser-eos wow64-candidate-4656c10125e51322945ac11eee74bf42f91806e8-1' \
+            '17783462206 51620870350 521245006 e091b3e4b24e3ed3db7f11798151bf0e36f9b823019e8ef0dc8a9e134d6a45cc a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b dot/wine59-mpeg1-parser-eos wow64-candidate-1740d11f327c11dff2903c248b013329de36362e-1' \
+            '17789946377 51638564123 5064441 4b13e24eb209a2d7be09ba03c99482521c45ffe1bc15ea83650e49bba7064ad8 7739048d06d79d243f4ee29b36587d0c77b1cac1 dot/diag-wine29-prefix-v2 wine29-prefix-v2-51638564123' \
+            '17922998952 51978125138 8223 3f6ddc79ed74f67dc5f067b6f0ba3b47d618e81caca0dcc50c4ab6472b30de58 9f2e2507d4edb259b809d6149e1af7902a2b6907 dot/diag-wine29-prefix-trace-pair wine29-prefix-trace-pair-evidence-51978125138' \
+            '17924612382 51980728087 10240 77073e1d1944b31d11b1a2df6842aa583b37acee8ab414d29b0ce214ffcce6d4 2c65cc8c0e9fff94dfa1d8c01fb83c865d02582d dot/diag-wine29-prefix-passive wine29-prefix-passive-evidence-51980728087'; do
+            read -r id run size sha head branch name <<< "$row"
+            meta="$r/$id.json"
+            timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$id" > "$meta"
+            jq -e --argjson id "$id" --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" --arg head "$head" --arg branch "$branch" --arg name "$name" '.id==$id and .workflow_run.id==$run and .workflow_run.repository_id==1389904798 and .workflow_run.head_repository_id==1389904798 and .workflow_run.head_sha==$head and .workflow_run.head_branch==$branch and .size_in_bytes==$size and .digest==$sha and .name==$name and .expired==false' "$meta" >/dev/null
+            timeout 240s gh api "repos/CaskPort/wine/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$id.zip"
+            [[ "$(stat -c %s "$RUNNER_TEMP/$id.zip")" == "$size" ]]
+            printf '%s  %s\n' "$sha" "$RUNNER_TEMP/$id.zip" | sha256sum -c -
+          done
+          python3 -B diagnostics/wine29-prefix-crash/test_durable.py "$RUNNER_TEMP/17789946377.zip" "$RUNNER_TEMP/17922998952.zip" "$RUNNER_TEMP/17924612382.zip" 2>&1 | tee "$r/actual-receipt-controls.log"
+      - name: Install runtime and compile original PE probes (no Wine build)
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 xvfb xauth zstd libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 libxcomposite1 libgl1 libgnutls30t64 libwayland-client0 libxkbcommon0 libxkbregistry0 libasound2t64 libpulse0 libfontconfig1 libdbus-1-3 libvulkan1
+          for abi in 32 64; do
+            cc=i686-w64-mingw32-gcc; [[ "$abi" == 32 ]] || cc=x86_64-w64-mingw32-gcc
+            "$cc" -Werror -Wall -Wextra -DEXPECTED_BITS="$abi" scripts/ci/wow64-boot-probe.c -o "$RUNNER_TEMP/prefix-durable-probes/probe-$abi.exe"
+          done
+          file "$RUNNER_TEMP/prefix-durable-probes"/*.exe | tee "$RUNNER_TEMP/prefix-durable-evidence/pe.txt"
+          grep -Eq 'probe-32.exe:.*PE32 executable' "$RUNNER_TEMP/prefix-durable-evidence/pe.txt"
+          grep -Eq 'probe-64.exe:.*PE32\+ executable' "$RUNNER_TEMP/prefix-durable-evidence/pe.txt"
+          sha256sum "$RUNNER_TEMP/prefix-durable-probes"/*.exe > "$RUNNER_TEMP/prefix-durable-evidence/probe-hashes.txt"
+      - name: Exact old/new passive durable gate and separate shutdown routes
+        timeout-minutes: 28
+        run: |
+          set -euo pipefail
+          sudo -n unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups \
+            env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP/prefix-durable-home" LC_ALL=C TZ=UTC \
+            GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
+            xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' timeout --kill-after=10s 1600s \
+            python3 -B "$GITHUB_WORKSPACE/diagnostics/wine29-prefix-crash/durable_compare.py" "$RUNNER_TEMP/17658396706.zip" "$RUNNER_TEMP/17783462206.zip" "$RUNNER_TEMP/17789946377.zip" "$RUNNER_TEMP/17922998952.zip" "$RUNNER_TEMP/17924612382.zip" "$RUNNER_TEMP/prefix-durable-evidence" "$RUNNER_TEMP/prefix-durable-work" "$RUNNER_TEMP/prefix-durable-probes" | tee "$RUNNER_TEMP/prefix-durable-evidence/run.log"
+      - name: Seal bounded finite registry and inventory evidence (no prefix or symlink)
+        if: always()
+        id: evidence
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/prefix-durable-evidence" "$RUNNER_TEMP/prefix-durable-evidence.zip" <<'PY'
+          import os,stat,sys,zipfile
+          from pathlib import Path
+          p=Path(sys.argv[1]);dest=Path(sys.argv[2]);assert p.is_dir() and not p.is_symlink() and not dest.exists() and not dest.is_symlink()
+          roots={"17658396706.json","17783462206.json","17789946377.json","17922998952.json","17924612382.json","source-contract.log","source-shutdown.log","passive-controls.log","actual-receipt-controls.log","pe.txt","probe-hashes.txt","historical-red.json","prior-pair.json","prior-passive.json","comparison-status.json","comparison.json","run.log"}
+          cases={"version.log","boot.log","probe-32.log","probe-64.log","HKLM.log","HKCU.log","HKU-default.log","session-end.log","HKLM.reg","HKCU.reg","HKU-default.reg","system.reg","user.reg","userdef.reg","snapshot.json","result.json"}
+          allowed=roots|{f"{lane}/{name}" for lane in ("old","new") for name in cases}
+          files=[];total=0
+          for root,dirs,names in os.walk(p,followlinks=False):
+              for name in dirs:
+                  q=Path(root)/name;assert q.relative_to(p).as_posix() in ("old","new") and stat.S_ISDIR(q.lstat().st_mode)
+              for name in names:
+                  q=Path(root)/name;st=q.lstat();assert q.relative_to(p).as_posix() in allowed and stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_size<=64*1024**2
+                  total+=st.st_size;files.append(q)
+          assert files and len(files)<=len(allowed) and total<=256*1024**2
+          with zipfile.ZipFile(dest,'x',compression=zipfile.ZIP_DEFLATED) as out:
+              for q in sorted(files):
+                  fd=os.open(q,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+                  with os.fdopen(fd,'rb') as f:
+                      st=os.fstat(f.fileno());assert stat.S_ISREG(st.st_mode) and st.st_nlink==1
+                      data=f.read(64*1024**2+1);assert len(data)==st.st_size<=64*1024**2
+                      out.writestr(q.relative_to(p).as_posix(),data)
+          PY
+      - name: Upload bounded diagnostic comparison receipts only
+        if: always() && steps.evidence.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine29-prefix-durable-compare-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/prefix-durable-evidence.zip
+          if-no-files-found: error
+          retention-days: 7
