@@ -1,0 +1,13 @@
+diff --git a/tools/makedep.c b/tools/makedep.c
+index 469718ead13e88a34f02403e92dd4d015506ddc2..df5a62eebe17e43c239411b5a3ef1cff902fd0d4 100644
+--- a/tools/makedep.c
++++ b/tools/makedep.c
+@@ -4058,7 +4058,7 @@ static void output_module( struct makefile *make, unsigned int arch )
+     {
+         if (!get_link_arch( make, arch, &link_arch )) return;
+ 
+-        module_name = arch_module_name( make->module, arch );
++        module_name = arch_module_name( module, arch );
+         default_imports = get_default_imports( make, imports, make->nodefaultlibs );
+ 
+         strarray_addall( &all_libs, add_import_libs( make, &dep_libs, imports, IMPORT_TYPE_DIRECT, arch ));
