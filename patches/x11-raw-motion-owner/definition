@@ -1,0 +1,5 @@
+Feature: x11-raw-motion-owner
+Description: Fenced native X11 relative raw mouse delivery to explicit same-desktop background sinks without cursor replay.
+Author: CaskPort contributors
+Upstream-Status: none
+Depends-On: valve-graphics-wsi, ge-wineland-child-rendering
