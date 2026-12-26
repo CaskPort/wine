@@ -12,32 +12,33 @@ concurrency:
 jobs:
   runtime:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Require exact previous SDL diagnostic and seal-only scope
+      - name: Require exact previous SDL diagnostic and bootstrap-only scope
         run: |
           set -euo pipefail
-          parent=0cfe4b1c2a6d0180cfa3f7f017ccb7fa6abdcaee
+          parent=22db347502f816719555228f8af11fae83e363a8
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-sdl-fallback &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 72d5699847b81f0c225aefbbfad095181d12403a ]]
+             "$(git rev-parse "$parent^{tree}")" == 7781babc28e6f7745236d67dad4d6d4b6da1c20c ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 &&
              "$(git rev-parse HEAD:dlls/winebus.sys/main.c)" == 868768d025835b4fe8f379ac93e9e3b54f809b94 &&
              "$(git rev-parse HEAD:patches/valve-device-input/0001-valve-device-input.patch)" == 23b8079f415e0dfb331169fb4122976d6f7c37b0 ]]
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/changed"
-          { printf 'M\t%s\n' .github/workflows/wine68-sdl-fallback.yml docs/verification/wine68-sdl-fallback.md; printf 'A\t%s\n' diagnostics/wine68-sdl-fallback/{seal.py,startup_oracle.py,test-seal.py}; } | sort | cmp - "$RUNNER_TEMP/changed"
+          { printf 'M\t%s\n' .github/workflows/wine68-sdl-fallback.yml docs/verification/wine68-sdl-fallback.md diagnostics/wine68-sdl-fallback/run.sh; printf 'A\t%s\n' diagnostics/wine68-sdl-fallback/{capture.py,test-capture.py,prep-worker.sh,test-prep-worker.py}; } | sort | cmp - "$RUNNER_TEMP/changed"
           mkdir -m 700 "$RUNNER_TEMP/results"
           printf 'NOT_RUN: source/fixture setup pending\n' >"$RUNNER_TEMP/results/status.txt"
           cd diagnostics/wine68-sdl-fallback
-          printf '%s\n' '14921ef549439bd82451d9d6dd5fe50e251c8a2af4d7f266d5c5e098d4102b40  fixture.umockdev' 'ef1d688798d5a24b1251902af0e19a356bf3daaf4f3703b6fb7ea585b0298f32  precheck.py' '88f855062f0c3722e05fcfe4b6addaebb6aba308f8fd799a6f47e5643235f8b4  failing-sdl.c' '968967cc4d810b78a4bd179bdad4dc7229bf79c390b70270a966d5b5680b5498  loader-check.c' '81a760eea42bf990627ae24147738ab997addb582e3e49a2c709b9a7c1a791d9  probe.c' 'd93ca7e3c26bb50536425f9dd1c5fa527fe9bdbf504bf66645c6c384d1c973d3  oracle.py' '6d035a7e9eab2af3d6b2ef7ea0b049962488b7eff372d024d00f41f7e4c1b77e  test-oracle.py' 'd7963aac14c3085ba83ea90ead9eb5d89320ebbd4d85af7bed0820c3e5cff6c3  run.sh' 'abbef0f046ab732e3c66cdd7b09fe26deaa492822136dcbaa0329dd46e86fedb  test-source.py' | sha256sum -c -
+          printf '%s\n' '14921ef549439bd82451d9d6dd5fe50e251c8a2af4d7f266d5c5e098d4102b40  fixture.umockdev' 'ef1d688798d5a24b1251902af0e19a356bf3daaf4f3703b6fb7ea585b0298f32  precheck.py' '88f855062f0c3722e05fcfe4b6addaebb6aba308f8fd799a6f47e5643235f8b4  failing-sdl.c' '968967cc4d810b78a4bd179bdad4dc7229bf79c390b70270a966d5b5680b5498  loader-check.c' '81a760eea42bf990627ae24147738ab997addb582e3e49a2c709b9a7c1a791d9  probe.c' 'd93ca7e3c26bb50536425f9dd1c5fa527fe9bdbf504bf66645c6c384d1c973d3  oracle.py' '6d035a7e9eab2af3d6b2ef7ea0b049962488b7eff372d024d00f41f7e4c1b77e  test-oracle.py' '18e04d50894b9b4cd7b8fc764980d1b3ca75a4ebe1a3f082ac13e92f5ef3a12d  run.sh' 'abbef0f046ab732e3c66cdd7b09fe26deaa492822136dcbaa0329dd46e86fedb  test-source.py' | sha256sum -c -
           printf '%s\n' '11012666c71139d8885090b1fb05dc1bcd64df31f076dedb6ac20e5863665240  seal.py' '9dfe105befaee319883916fafdd4f12e3341a4cc983f003437e162ec0b7d83df  startup_oracle.py' '7849568617aee020f70152b48ba2d911f3713febcb6c55302fa7f7733516ae28  test-seal.py' | sha256sum -c -
           [[ "$(git rev-parse HEAD:diagnostics/wine68-sdl-fallback/startup_oracle.py)" == 6288185901113e2ccd4bb8f728b742980111bd4f ]]
+          printf '%s\n' 'ea142cd33394e340ded10f38b6f9b429fcef01e104ea0e5a745b64a29d70118e  capture.py' 'c38bbe593edd4398ce873053733f2d54272237ad5a32b78d21c70a6305144a97  test-capture.py' '322568f5c8a78320f625ef7d9eefc22f9efad63d6ea92309b08768b6b2026146  prep-worker.sh' 'ecf2bdd2bf674b0961cbcaf474dac195f8c2f4c6ecae35ab296909feb257f0d2  test-prep-worker.py' | sha256sum -c -
       - name: Install fixture and runtime dependencies
         timeout-minutes: 8
         run: |
@@ -49,6 +50,8 @@ jobs:
           set -euo pipefail
           python3 -B diagnostics/wine68-sdl-fallback/test-source.py . | tee "$RUNNER_TEMP/results/source-control.log"
           python3 -B diagnostics/wine68-sdl-fallback/test-oracle.py | tee "$RUNNER_TEMP/results/oracle-control.log"
+          python3 -B diagnostics/wine68-sdl-fallback/test-capture.py | tee "$RUNNER_TEMP/results/capture-control.log"
+          python3 -B diagnostics/wine68-sdl-fallback/test-prep-worker.py | tee "$RUNNER_TEMP/results/prep-worker-control.log"
       - name: Seal proven immutable push producer and both raw startup witnesses
         timeout-minutes: 13
         env:
@@ -89,8 +92,8 @@ jobs:
           cd "$RUNNER_TEMP/install68"
           printf '%s\n' 'deb7fd4a27069fc212c909ba25c1c3a91889454073af15c6d28642a812f548ec  lib/wine/x86_64-unix/winewayland.so' 'a1572525674dc8cf119cbb10c959ae0886bdd59bc81af410da5781526c90d15a  bin/wine' '40ca9adb58616ab30988735264ce5cfa53ed583778060f12b950432db93d27f1  bin/wineserver' | sha256sum -c - | tee "$r/startup-binary-hashes.txt"
           mark complete
-      - name: Actual Wine SDL normal and symbol failure PE32 PE64
-        timeout-minutes: 15
+      - name: Explicit prefix boot discriminator and actual SDL normal and failure PE32 PE64
+        timeout-minutes: 40
         run: bash diagnostics/wine68-sdl-fallback/run.sh "$RUNNER_TEMP/install68" "$RUNNER_TEMP/results"
       - name: Require bounded actual result, no prefixes or host identities
         id: evidence
@@ -105,12 +108,12 @@ jobs:
           for root,dirs,files in os.walk(p,followlinks=False):
               for name in dirs:
                   assert stat.S_ISDIR((Path(root)/name).lstat().st_mode)
-                  assert name in ("pe32-normal","pe32-failed","pe64-normal","pe64-failed")
+                  assert name in ("prep-synthetic","prep-headless","pe32-normal","pe32-failed","pe64-normal","pe64-failed")
               for name in files:
                   st=(Path(root)/name).lstat()
                   assert stat.S_ISREG(st.st_mode)
                   n+=1;size+=st.st_size
-          assert 1<=n<=55 and size<=80*1024*1024
+          assert 1<=n<=125 and size<=80*1024*1024
           PY
           cat "$RUNNER_TEMP/results/status.txt" >>"$GITHUB_STEP_SUMMARY"
       - name: Upload bounded diagnostic evidence
