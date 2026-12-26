@@ -26,8 +26,8 @@ jobs:
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-x11-wine-fanout &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git show -s --format=%P HEAD)" == 66a68ee0f64460617634e3a0489099c861cb1e3b &&
-             "$(git rev-parse HEAD^1^{tree})" == 82bf9b196be9a23276c6c8184390b20e2bf22700 ]]
+             "$(git show -s --format=%P HEAD)" == 3f2f7191606213b693c27187f9943a9ba9642b63 &&
+             "$(git rev-parse HEAD^1^{tree})" == 21e691ef7366136560aef1fe454ab707cf053aaa ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal-historical.sh)" == 1c9912531fe130882d89ded8cf6a335e6211eb9b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
@@ -35,14 +35,14 @@ jobs:
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/focus_gate.py)" == 921127306d3e48f29e943376635666f9eaa41ff4 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_focus_gate.py)" == a3df44e359de89f06c5f5e5b943104b0fc6f8a6a ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-observer.c)" == d23ab883f1059ed83dbff8525ad3fc7ad286df6d ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-run.py)" == 7019b916e24c30eb3b4a0c041bf9c8339f421e55 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-run.py)" == a4ef29f52ff880c5964e355980190332fc6f0974 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-oracle.py)" == 482048a962a2702575e0f77fd04c609cfa9c704b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-lane.sh)" == 0f6d2222c6a772ca7ed2ad3dc871a0c070bf986d ]]
           [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-background-fanout-witness.md)" == b69f41c11f2690d26096aace930b5c34713c3f05 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-quiesce.py)" == 1a618c6488e64a7defc0cb1b167caa246e502050 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-fanout-quiesce.py)" == 09d2a0145ef2a1f35bca181404ddf644f799b7db ]]
           git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-x11-wine-fanout.yml diagnostics/wine68-xorg-mouse/fanout-{observer.c,run.py,oracle.py,lane.sh,quiesce.py} diagnostics/wine68-xorg-mouse/test-fanout-quiesce.py docs/patches/wine68-x11-background-fanout-witness.md | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-x11-wine-fanout.yml diagnostics/wine68-xorg-mouse/fanout-run.py | sort | cmp - "$RUNNER_TEMP/changed"
       - name: Install isolated Xorg and observer dependencies
         run: |
           set -euo pipefail
@@ -57,6 +57,8 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/results"
           cd diagnostics/wine68-xorg-mouse
+          PYTHONDONTWRITEBYTECODE=1 python3 fanout-run.py --import-check | tee "$RUNNER_TEMP/results/selftest-entrypoint.txt"
+          grep -Fx FANOUT_ENTRYPOINT_IMPORT_PASS "$RUNNER_TEMP/results/selftest-entrypoint.txt"
           PYTHONDONTWRITEBYTECODE=1 python3 fanout-oracle.py | tee "$RUNNER_TEMP/results/selftest.txt"
           PYTHONDONTWRITEBYTECODE=1 python3 test_focus_gate.py | tee "$RUNNER_TEMP/results/selftest-focus.txt"
           PYTHONDONTWRITEBYTECODE=1 python3 test-fanout-quiesce.py |& tee "$RUNNER_TEMP/results/selftest-quiesce.txt"

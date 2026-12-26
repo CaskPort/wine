@@ -2,8 +2,22 @@
 """Synthetic mouse input on a private Xorg dummy server created by lane.sh."""
 import os,re,sys,time,subprocess,signal,shutil,stat,json
 from pathlib import Path
-from fanout_oracle import verify
+import importlib.util
 from focus_gate import managed_focus,direct_wine_focus
+
+# The fixture is intentionally named fanout-oracle.py on disk, not an
+# importable Python identifier. Load that exact sibling and no fallback.
+oracle_path=Path(__file__).resolve().with_name('fanout-oracle.py')
+oracle_spec=importlib.util.spec_from_file_location('fanout_oracle',oracle_path)
+if oracle_spec is None or oracle_spec.loader is None:
+    raise ImportError(f'Cannot load exact fanout oracle: {oracle_path}')
+oracle=importlib.util.module_from_spec(oracle_spec)
+oracle_spec.loader.exec_module(oracle)
+verify=oracle.verify
+if sys.argv[1:]==['--import-check']:
+    assert callable(verify) and callable(managed_focus) and callable(direct_wine_focus)
+    print('FANOUT_ENTRYPOINT_IMPORT_PASS')
+    raise SystemExit(0)
 root,exe,work,abi,mode=sys.argv[1:]
 assert mode=="fanout"
 background=True
