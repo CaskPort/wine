@@ -445,3 +445,63 @@ historical red, forced replay result and source-model scope remain
 independent. Actual result pending; source controls test exact input
 identity, original/literal oracle positives and negative corruptions,
 native prerequisites and unknown-cleanup stop.
+
+### Actual forced and non-forced receipts; matched forced header follow-up
+
+Hosted forced replay 51986019082, artifact 17927111524 (8110 bytes,
+SHA-256 `7299dc767ea0623ec87caf68886abe578548b9d2b0e7df9b3f0104fdcd37e7fb`)
+remained strict red. Both native controls were exact. Both original
+EVENT PE Pause/prewarm lanes proved the same corked stream, zero
+monitor advance (96960 bytes), stable logical 6000 samples, and
+DONE144000, but captured the identical exact audible prefix143040:
+960 tail frames lost, not a leading capture gap. Plain PE32 captured
+a shorter contiguous source interval (240 leading/960 trailing);
+plain PE64's exact missing interval remained unknown. The non-forced
+header replay 51986650995 (receipt ZIP SHA-256
+`eefa27adc9bb0c15e90468625161aaab21427bbea49943ea140f0e40a0d4f0fb`)
+was 8/8 strict, including audible-only single-header both ABIs.
+That non-forced result does not reproduce or solve the forced defect.
+
+The next archive-only comparison deliberately uses the **same audible
+signal as 51986019082**, SHA-256
+`3b7f1224f2f4077f43293ae63fb332cb710437eea9bcdffe80223c1863e4a453`
+(not the non-forced chirp), 144000 nonzero stereo frames, identical
+prior suspended 3.5s/Pause/zero-monitor-prewarm/Restart protocol,
+and the same private no-rewind/trivial sink. The two native controls
+use actual zero writable/suspended sink, cork+resume+actual zero
+monitor progression, uncork and explicit drain: audible-only and
+audible + 9600 stereo-zero frames. Each matching native control
+must pass before corresponding PE payload rows execute.
+
+Both ABIs run the original **unmodified EVENT single header**
+forced probe as a contemporaneous baseline plus three matched
+FUNCTION callback variants: single audible, single audible+tail,
+and two physically separate audible/silent headers. The last
+two have identical total PCM bytes. All headers queue while the
+sink is suspended, and no callback or completion is permitted
+before Pause; actual pending flags and zero callback count are
+checked at suspension, Pause and immediately before Restart.
+Both callback arms share the same implementation, so function
+versus event delivery is an explicit separate comparison, not
+assumed timing-equivalent. The second WAVEHDR is pending before
+Pause, which may change queue length/retirement: compare it against
+the same total single padded header as well as the unpadded arm.
+Receipt records unchanged paused logical position, matching PA
+process/index/cork witness, no nonzero monitor prewarm data,
+actual Restart, one or two correctly ordered WOM_DONE, final
+logical position and successful close. The original force alignment
+gate is unchanged: exactly all ordered nonzero audible samples,
+no extras or internal silence. Zero guard duration itself cannot
+be determined from quiet capture. No product sleep/drain, rebuild,
+new waveform, speculative change or heavy trace is used.
+
+If single still fails under the same callback mode while matched
+guard variants pass, terminal-path timing merits a more precise
+source investigation. If only the distinct-header variant passes,
+compare outstanding-header boundary handling with the single
+same-total variant. If both single controls pass, defect is not
+reproduced, and if the EVENT control fails but FUNCTION single
+passes, callback mode is a confounder. Native positive controls,
+logical position and capture do not prove physical consumption
+or the accepted-but-unconsumed invariant. Previous red receipts
+remain unchanged. Actual runtime of this comparison is pending.
