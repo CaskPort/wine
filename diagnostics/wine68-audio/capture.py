@@ -1,4 +1,4 @@
-"""Guarded, equal-rate libpulse and WinMM controls; unchanged historical PCM oracle."""
+"""Cold/hold/prime equal-rate libpulse and WinMM controls; unchanged PCM oracle."""
 import hashlib
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from oracle import RATE, N, measure, require, stimulus
-from metadata import inspect_metadata
+from metadata import inspect_metadata, inspect_latencies
 
 def halt(proc):
     if proc is not None and proc.poll() is None:
@@ -46,8 +46,34 @@ def finish_lane(work, root):
     except OSError:
         return False
 
+def trials():
+    """No duplicate guarded rows; those have already been measured."""
+    return tuple((bits,mode,method)
+                 for method in ("trivial","auto")
+                 for bits,mode in ((0,"pacat-close"),(0,"pacat-prime"),
+                                   (0,"fixed-close"),(0,"fixed-prime"),
+                                   (0,"variable-close"),(0,"variable-prime"),
+                                   (64,"close"),(64,"hold"),(64,"prime"),
+                                   (32,"close"),(32,"hold"),(32,"prime")))
+
+def input_payload(edge, signal):
+    require(edge in ("close","hold","prime"),"unexpected edge mode")
+    # Byte-identical to #65 input generation; never edit captured samples.
+    return bytes(4*(RATE//5))+signal if edge=="prime" else signal
+
+def native_receipt(out, rate_mode, edge, frames):
+    p=re.fullmatch(rf"NATIVE_EDGE rate_mode={rate_mode} input={edge} frames={frames} drained=1 "
+        r"prefill_frames=([0-9]{1,6}) uncork_ms=([0-9]{1,5}) last_write_ms=([0-9]{1,5}) "
+        r"drain_wait_ms=([0-9]{1,5}) total_ms=([0-9]{1,5})",out)
+    require(p is not None,"native drain unproven")
+    prefill,uncork,last_write,drain_wait,total=map(int,p.groups())
+    require(0<prefill<=frames and 0<=uncork<=last_write<=total<=30000 and
+            total==last_write+drain_wait,"native drain timing invalid")
+    return out
+
 def capture(bits, mode, method, root, work, trace):
     base=Path(__file__).resolve().parent
+    rate_mode,edge=(None,mode) if bits else mode.split("-",1)
     wine=root/"install68"
     driver=(wine/"lib/wine/x86_64-unix/winepulse.so").resolve()
     net=work/"pulse.sock"
@@ -64,6 +90,8 @@ def capture(bits, mode, method, root, work, trace):
                                           timeout=3,stderr=sp.DEVNULL))
     def meta(label,item,method=False):
         row=inspect_metadata(item,method)
+        if label in ("playback","recorder"):
+            row.update(inspect_latencies(item,"sink" if label=="playback" else "source"))
         trace.append(label+" "+" ".join(f"{k}={v}" for k,v in row.items()))
     def stream_witness():
         active=[i for i in pactl("sink-inputs")
@@ -104,8 +132,7 @@ def capture(bits, mode, method, root, work, trace):
                                       cwd=work,env=env,stderr=logs,timeout=20)
                 require(re.search(rb"(?i)\bAudio\s+REG_SZ\s+pulse\s*$",value),"audio registry readback")
             signal=stimulus().tobytes()
-            guard=bytes(4*(RATE//5))
-            payload=guard+signal+guard
+            payload=input_payload(edge,signal)
             frames=len(payload)//4
             trace.append("payload_sha256="+hashlib.sha256(signal).hexdigest())
             trace.append("input_sha256="+hashlib.sha256(payload).hexdigest())
@@ -121,29 +148,48 @@ def capture(bits, mode, method, root, work, trace):
                     str(output[0].get("properties",{}).get("application.process.id"))==str(recorder.pid),
                     "monitor recorder route unproven")
             meta("recorder",output[0],True)
-            cmd=[wine/"bin/wine",base/f"player{bits}.exe","guard"] if bits else [base/"native",mode]
+            if bits:
+                cmd=[wine/"bin/wine",base/f"player{bits}.exe",edge]
+            elif rate_mode=="pacat":
+                # Original #65 native CLI: same latency, stream settings,
+                # and finite file. Exit zero is not our explicit drain callback.
+                cmd=["pacat","--playback","--raw","--device=gate","--format=s16le",
+                     f"--rate={RATE}","--channels=2","--latency-msec=30","stimulus.pcm"]
+            else:
+                cmd=[base/"native",rate_mode,edge]
+            trace.append(f"capture_at_launch_bytes={os.fstat(raw.fileno()).st_size}")
+            began=time.monotonic_ns()
             app=sp.Popen(cmd,cwd=work,env=env,stdout=sp.PIPE,stderr=logs,text=True)
             witnessed=False
             end=time.monotonic()+25
             while app.poll() is None and time.monotonic()<end:
                 if not witnessed and stream_witness():
-                    trace.append("route=sealed-winepulse" if bits else "route=native-libpulse")
+                    trace.append("route=sealed-winepulse" if bits else
+                                 "route=native-pacat" if rate_mode=="pacat" else "route=native-libpulse")
+                    trace.append(f"capture_at_witness_bytes={os.fstat(raw.fileno()).st_size} "+
+                                 f"route_witness_ms={(time.monotonic_ns()-began)//1_000_000}")
                     witnessed=True
                 time.sleep(.075)
             out=app.communicate(timeout=2)[0].strip()
             require(app.returncode==0,"player failed")
             if bits:
-                played=re.fullmatch(rf"PLAYED PE{bits} frames={frames} ms=(\d+) mode=guard",out)
+                played=re.fullmatch(rf"PLAYED PE{bits} frames={frames} ms=(\d+) mode={edge}",out)
                 require(played and 2500<=int(played[1])-(frames-N)//48<=5000,"play clock mismatch")
+                trace.append(out)
+                trace.append("wine_done=WHDR_DONE_AND_WAVEOUT_CLOSE_SUCCESS")
+            elif rate_mode=="pacat":
+                require(not out,"unexpected native pacat stdout")
+                trace.append("native_pacat=exit0 explicit_drain_callback=unobserved")
             else:
-                require(out==f"NATIVE_GUARD mode={mode} frames={frames} drained=1","native drain unproven")
-            trace.append(out)
+                trace.append(native_receipt(out,rate_mode,edge,frames))
             require(witnessed,"playback route unproven")
             written=os.fstat(raw.fileno()).st_size
+            trace.append(f"capture_at_player_exit_bytes={written} player_total_ms={(time.monotonic_ns()-began)//1_000_000}")
             wait_for(lambda:os.fstat(raw.fileno()).st_size>=written+2*RATE,5,"no post-roll")
             require(server.poll() is None and recorder.poll() is None,"capture path exited")
             halt(recorder)
             data=(work/"capture.pcm").read_bytes()
+            trace.append(f"capture_final_bytes={len(data)} post_exit_bytes={len(data)-written}")
             trace.append("capture_sha256="+hashlib.sha256(data).hexdigest())
             trace.append("phase=strict-oracle")
             trace.append(measure(data,trace))
@@ -179,33 +225,32 @@ def main():
     root=Path(os.environ["RUNNER_TEMP"])
     require(root.resolve()==root and root.is_dir(),"unsafe runner temp")
     ok=True
-    for method in ("auto","trivial"):
-        for bits,mode in ((0,"fixed"),(0,"variable"),(64,"guard"),(32,"guard")):
-            lane=(f"PE{bits}_WAVEOUT_GUARD" if bits else "PULSE_"+mode.upper())+"_"+method.upper()
-            trace=["lane="+lane,"configured_resample_method="+method]
-            work=Path(tempfile.mkdtemp(dir=root,prefix="audio-fixture."))
-            (work/"unknown-lane-state").touch(exist_ok=False)
-            try:
-                capture(bits,mode,method,root,work,trace)
-                verdict=lane+"_STEREO_MATCH"
-            except Exception as exc:
-                ok=False
-                reason=str(exc) if type(exc) is ValueError else type(exc).__name__
-                if isinstance(exc,sp.CalledProcessError): trace.append(f"child_exit={exc.returncode}")
-                if isinstance(exc,sp.TimeoutExpired): trace.append(f"timeout_seconds={exc.timeout}")
-                trace.append("reason="+reason[:240].replace("\n"," "))
-                verdict=lane+"_NOT_VERIFIED"
-            safe=finish_lane(work,root)
-            if not safe:
-                ok=False
-                verdict=lane+"_NOT_VERIFIED"
-                trace.append("cleanup=UNKNOWN private_work_retained; remaining lanes not run")
-            result="\n".join(trace+[verdict])+"\n"
-            print(result,flush=True)
-            (root/"results"/f"pe{bits}-{mode}-{method}-audio.log").write_text(result)
-            with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary: print(verdict,file=summary)
-            if not safe:
-                return 1
+    for bits,mode,method in trials():
+        lane=(f"PE{bits}_WAVEOUT_{mode.upper()}" if bits else "PULSE_"+mode.upper().replace("-","_"))+"_"+method.upper()
+        trace=["lane="+lane,"configured_resample_method="+method]
+        work=Path(tempfile.mkdtemp(dir=root,prefix="audio-fixture."))
+        (work/"unknown-lane-state").touch(exist_ok=False)
+        try:
+            capture(bits,mode,method,root,work,trace)
+            verdict=lane+"_STEREO_MATCH"
+        except Exception as exc:
+            ok=False
+            reason=str(exc) if type(exc) is ValueError else type(exc).__name__
+            if isinstance(exc,sp.CalledProcessError): trace.append(f"child_exit={exc.returncode}")
+            if isinstance(exc,sp.TimeoutExpired): trace.append(f"timeout_seconds={exc.timeout}")
+            trace.append("reason="+reason[:240].replace("\n"," "))
+            verdict=lane+"_NOT_VERIFIED"
+        safe=finish_lane(work,root)
+        if not safe:
+            ok=False
+            verdict=lane+"_NOT_VERIFIED"
+            trace.append("cleanup=UNKNOWN private_work_retained; remaining lanes not run")
+        result="\n".join(trace+[verdict])+"\n"
+        print(result,flush=True)
+        (root/"results"/f"pe{bits}-{mode}-{method}-audio.log").write_text(result)
+        with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary: print(verdict,file=summary)
+        if not safe:
+            return 1
     return 0 if ok else 1
 
 if __name__=="__main__":

@@ -1,4 +1,4 @@
-name: Wine68 guarded PCM variable-rate discriminator (diagnostic only)
+name: Wine68 cold-prime PCM timing discriminator (diagnostic only)
 'on':
   push:
     branches: [dot/diag-wine68-audio-resample]
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   audio:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -23,30 +23,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          parent=7660bf2dfd7c3fb156488f021d679737a7c90a70
+          parent=c1fb93e776d38defebc5e5c00d955d5d38ba190b
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-audio-resample &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 5787c3c3701b6eef7ce0b551b9fc08d71344bfeb ]]
+             "$(git rev-parse "$parent^{tree}")" == 6db034ec94381a5a63774a843e95fb6e685593de ]]
           mkdir -m 700 "$RUNNER_TEMP/results"
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/scope"
-          printf 'M\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/metadata.py | sort | cmp - "$RUNNER_TEMP/scope"
+          printf 'M\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/{capture.py,metadata.py,native.c,test-quiesce.py} | sort | cmp - "$RUNNER_TEMP/scope"
           for f in $(cut -f2 "$RUNNER_TEMP/scope"); do
              [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
           done
           cd diagnostics/wine68-audio
           sha256sum --strict -c - <<'FIXTURES'
-          3324419a4db7d93901a2ff98192855e889339d80af5bf717c5e12d022b9da7c3  capture.py
-          b643c24521eb8a9c3c7cef9d4c858755d6e7e7b9d8ca6d341dc053523590b996  metadata.py
-          38264c07e817e72731e93e923aae23733a3843405f6ac6c84b1b41b57616935c  native.c
+          32a6abf5e7c3189166be35fb916c06e57b849a9f5dae375c220b86e8440ea3ca  capture.py
+          949e037847c4632638ee7246509944fa3c411bc6646c71599de1aa2858e146ae  metadata.py
+          e5ee97a07ce320cdc3b0eb8671377e6289b2afef7417f2f22565221c9b0225d6  native.c
           32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  oracle.py
           1b7ad0c5c73b53e0c5dd97e0d950cd1ce7644047609d15438b939153ac84b4a5  player.c
           761464fe843492e9cc468e55b092d02b840c4998a700b037b996571eac8d792b  seal.py
           9dfe105befaee319883916fafdd4f12e3341a4cc983f003437e162ec0b7d83df  startup_oracle.py
           7849568617aee020f70152b48ba2d911f3713febcb6c55302fa7f7733516ae28  test-seal.py
           0b02f8b56da68e262a4e292efaf69a015a2b1d8916034b8fa1de89d984b3d8ca  quiesce.py
-          6847a3c5fdd27402efb5a24ac98d3e2585dd7ee76d8ea75e13a39c0b074a5c55  test-quiesce.py
+          65e259d5f4d5befeede5025e8c20ae3b769342742525d8ae5a344f6c652ebe5f  test-quiesce.py
           FIXTURES
       - name: Compile only diagnostic players and run fixture tests (no Wine build)
         timeout-minutes: 10
@@ -110,8 +110,8 @@ jobs:
           test -s lib/wine/x86_64-unix/winepulse.so
           sha256sum bin/wine bin/wineserver lib/wine/x86_64-unix/winepulse.so > "$r/installed-audio.sha256"
           mark complete
-      - name: Actual native fixed-variable and PE32-PE64 guarded PCM
-        timeout-minutes: 18
+      - name: Actual native pacat and fixed-variable and PE32-PE64 close-hold-prime PCM
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           unset GH_TOKEN GITHUB_TOKEN DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY
@@ -135,7 +135,10 @@ jobs:
           from pathlib import Path
           p=Path(sys.argv[1]); assert p.is_dir() and not p.is_symlink()
           names=set("oracle-controls.log metadata-controls.log quiesce-controls.log seal-controls.log seal-phase.log seal.log seal.json startup-binary-hashes.txt installed-audio.sha256 installed-after.log pulse-version.log".split())
-          names.update(f"pe{bits}-{mode}-{method}-audio.log" for bits,mode in ((0,"fixed"),(0,"variable"),(32,"guard"),(64,"guard")) for method in ("auto","trivial"))
+          trials = [(0,r+"-"+e) for r in ("pacat","fixed","variable") for e in ("close","prime")]
+          trials += [(b,e) for b in (32,64) for e in ("close","hold","prime")]
+          names.update(f"pe{bits}-{mode}-{method}-audio.log" for bits,mode in trials for method in ("auto","trivial"))
+          assert len(trials)==12
           files=list(p.iterdir())
           assert files and len(files)<=len(names)
           for f in files:

@@ -25,6 +25,19 @@ def unexpected_method(value):
         typename="other"
     return f"unexpected resample method type={typename}"
 
+def inspect_latencies(item, endpoint):
+    """Informational bounded pactl microseconds; invalid/missing not inferred zero."""
+    if endpoint not in ("sink","source"):
+        raise ValueError("unexpected latency endpoint")
+    result={}
+    for key in ("buffer_latency_usec",endpoint+"_latency_usec"):
+        v=item.get(key)
+        if type(v) in (int,float) and 0<=v<=60_000_000:
+            result[key]=f"{v:.2f}"
+        else:
+            result[key]="unreported"
+    return result
+
 def inspect_metadata(item, include_method=False):
     spec = item.get("sample_specification")
     cmap = item.get("channel_map")
@@ -80,4 +93,9 @@ if __name__=="__main__":
                 assert token not in reason
             continue
         raise AssertionError("metadata accepted unexpected method")
-    print(f"metadata controls PASS: 3 unreported forms, {len(METHODS)} recognized methods, 10 negative token/spec/map controls")
+    assert inspect_latencies({"buffer_latency_usec":1234.5,"sink_latency_usec":0},"sink")=={
+        "buffer_latency_usec":"1234.50","sink_latency_usec":"0.00"}
+    for bad in (None,-1,float("nan"),float("inf"),True,"123",10**100):
+        assert inspect_latencies({"source_latency_usec":bad},"source")=={
+            "buffer_latency_usec":"unreported","source_latency_usec":"unreported"}
+    print(f"metadata and latency controls PASS: 3 unreported forms, {len(METHODS)} recognized methods, 10 negative token/spec/map controls; latency positive + 7 invalid controls")

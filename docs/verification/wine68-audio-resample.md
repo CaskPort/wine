@@ -124,3 +124,96 @@ remain byte-identical, with no crop, tolerance widening, replacement
 data, or weaker route witness. Retry modifies only the workflow parent
 scope/pin, metadata parser and these notes; same sealed candidate and
 same eight lanes, no Wine build.
+
+## Actual guarded discriminator: run 51965482759
+
+[Run 51965482759](https://github.com/CaskPort/wine/actions/runs/51965482759)
+was red under the unchanged strict oracle. Exact artifact 17918723220,
+ZIP 9472 bytes SHA-256
+`eca1174b8c6de987646f79129bd91362dd74978fc4c3408d8b8f6d183a21a1ba`.
+All eight actual lanes ran, each using 48000 Hz stereo S16LE throughout
+the observed sink, monitor, recorder and playback path; four PE prefix
+quiescence receipts are QUIESCED. Native fixed auto and trivial both
+reported the method unreported (empty) and had zero bad frames, zero
+spill and zero RMS error. Native variable auto, PE32 guard auto and
+PE64 guard auto all reported **speex-float-1**, the same seven bad edge
+frames, four pre-reference and one post-reference active frames, relative
+RMS 0.000126/0.000135 and worst 5 ms block 0.001236. All three failed
+because of extra audio outside the reference. Native variable trivial,
+PE32 guard trivial and PE64 guard trivial all reported actual **trivial**
+and zero bad frames, zero spill and zero RMS error. Five of eight passed;
+the three original strict failures remain red. The native variable-rate
+control reproduces the guarded error with no Wine binary, and isolated
+method change removes the same defect for native and both Wine ABIs.
+This establishes the guarded edge witness as a host PulseAudio
+variable-rate Speex effect, not a Wine-specific defect. No production
+resampler setting is changed; forcing a low-quality method globally
+would risk a different actual rate-conversion regression.
+
+## Separate cold/close/prime loss: next no-build discriminator
+
+The hundreds-of-frames losses from historical #65 cold/close/hold/prime
+were not resolved by the guarded run. New run uses **only** the original
+unguarded close and hold input, or 200 ms leading silence for prime
+(no trailing guard in any new row). The old exact stimulus waveform,
+PE player, PCM oracle, sealed Wine archive, startup provenance and
+source-backed independent prefix cleanup are unchanged.
+
+Twenty-four actual rows, twelve per isolated daemon method setting
+(trivial first, then auto):
+
+| Path | Modes |
+|---|---|
+| Original #65 native pacat CLI (same raw format/latency/file) | close, prime |
+| Independent native libpulse, fixed-rate | close, prime |
+| Independent native libpulse, variable-rate | close, prime |
+| Original PE32 WaveOut | close, hold, prime |
+| Original PE64 WaveOut | close, hold, prime |
+
+The native pacat route retains the exact old CLI and records successful
+process exit, not a direct observation of its internal drain callback.
+The paired native libpulse controls use identical sample format, buffer
+attributes, prefill/uncork/chunk policy and explicit successful drain
+callback, differing only in variable-rate flag. Their new receipt
+records frames submitted, prefill frames, uncork, final write and drain
+elapsed milliseconds, without requesting new stream timing APIs.
+The explicit native drain means a separate native hold is redundant
+for this discriminator; Wine hold is retained because the unchanged
+PE fixture uses WOM_DONE/WHDR_DONE as its completion indication before
+sleeping 500 ms then unpreparing/closing. No additional Wine API call or
+debug traces are inserted before close. The PE receipt retains the
+original GetTickCount64 duration and successful close indication.
+
+Capture receipt records monitor bytes before player launch, at first
+identified playback route, at player exit, and after the existing
+post-roll, plus monotonic elapsed milliseconds. These observed buffer
+counts and clocks are asynchronous observations, not exact playback
+positions. PulseAudio v16.1
+[pactl.c](https://github.com/pulseaudio/pulseaudio/blob/v16.1/src/utils/pactl.c#L1356)
+(blob 2761ebaaff366bd7a45a056fc9f9cc0e2b9de374) exports buffer, sink and
+source latency microseconds; the receipt includes the actual bounded
+numeric values or "unreported", never an invented zero. No new polling
+or logging inside the real-time playback loop.
+
+Interpretation is deliberately split: matching leading losses on native
+cold but not primed rows would implicate common monitor/client startup
+scheduling. Losses exclusive to the PE rows in **actual trivial**
+same-format lanes, with native explicit-drain rows complete, would narrow
+a Wine-specific playback timing/close issue independent of the guarded
+Speex edge effect. A PE trailing loss reduced by hold would further
+localize completion/teardown timing; prime removes startup loss only
+if the actual witness does so. If native controls also lose frames,
+that is not evidence of a Wine-specific defect. Actual negotiated
+method and rate/map determine whether a method comparison is usable.
+No tolerance change, no crop, no synthetic completion insertion, no
+guarded repeats, and no product patch/release. Any strict failure
+still makes the diagnostic red. Cleanly quiesced failures continue;
+unknown cleanup retains the lane and stops. Only bounded text evidence
+is uploaded, never PCM, raw command output, prefix or PID.
+
+Local fixture inventory/payload and native-drain receipt parser controls
+plus prior cleanup suite passed, as did the unchanged PCM oracle, seal
+controls and extended bounded latency metadata controls. New native C
+requires actual hosted libpulse-dev compilation/run; local Dot sandbox
+has no headers and denies native Pulse sockets. No actual cold/hold/prime
+result is claimed yet.

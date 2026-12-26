@@ -151,7 +151,7 @@ class Controls(unittest.TestCase):
                 retained=list(root.glob('audio-fixture.*'))
                 self.assertEqual(len(retained),1)
                 self.assertTrue((retained[0]/'capture.pcm').is_file())
-                self.assertIn('private_work_retained',(root/'results'/'pe0-fixed-auto-audio.log').read_text())
+                self.assertIn('private_work_retained',(root/'results'/'pe0-pacat-close-trivial-audio.log').read_text())
 
     def test_clean_oracle_red_preserved_but_lanes_continue(self):
         with tempfile.TemporaryDirectory() as d:
@@ -168,10 +168,38 @@ class Controls(unittest.TestCase):
                             GITHUB_STEP_SUMMARY=str(summary)),patch.object(capture,'capture',side_effect=run):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(capture.main(),1)
-                self.assertEqual(count,8)
-                self.assertEqual(len(list((root/'results').iterdir())),8)
+                self.assertEqual(count,24)
+                self.assertEqual(len(list((root/'results').iterdir())),24)
                 self.assertFalse(list(root.glob('audio-fixture.*')))
-                self.assertIn('NOT_VERIFIED',(root/'results'/'pe0-fixed-auto-audio.log').read_text())
+                self.assertIn('NOT_VERIFIED',(root/'results'/'pe0-pacat-close-trivial-audio.log').read_text())
+
+    def test_edge_inventory_and_original_payload(self):
+        trials=capture.trials()
+        self.assertEqual(len(trials),24)
+        self.assertEqual(len(set(trials)),24)
+        for method in ("trivial","auto"):
+            for bits in (32,64):
+                self.assertEqual({mode for b,mode,m in trials if b==bits and m==method},
+                                 {"close","hold","prime"})
+            self.assertEqual({mode for b,mode,m in trials if b==0 and m==method},
+                             {r+"-"+e for r in ("pacat","fixed","variable") for e in ("close","prime")})
+        signal=capture.stimulus().tobytes()
+        self.assertEqual(capture.hashlib.sha256(signal).hexdigest(),
+                         "8e7bdb4a6187e443f5967b8d3101081ee555d9c23b79c14bf2285b06de63ed6a")
+        self.assertEqual(capture.input_payload("close",signal),signal)
+        self.assertEqual(capture.input_payload("hold",signal),signal)
+        self.assertEqual(capture.input_payload("prime",signal),bytes(4*(48000//5))+signal)
+        with self.assertRaises(ValueError): capture.input_payload("guard",signal)
+
+    def test_native_drain_receipt(self):
+        good=("NATIVE_EDGE rate_mode=variable input=prime frames=153600 drained=1 "
+              "prefill_frames=2000 uncork_ms=2 last_write_ms=3150 drain_wait_ms=50 total_ms=3200")
+        self.assertEqual(capture.native_receipt(good,"variable","prime",153600),good)
+        for bad in (good.replace("drained=1","drained=0"),good.replace("prefill_frames=2000","prefill_frames=0"),
+                    good.replace("last_write_ms=3150","last_write_ms=0"),
+                    good.replace("drain_wait_ms=50","drain_wait_ms=51"),
+                    good.replace("input=prime","input=close"),good+" extra"):
+            with self.assertRaises(ValueError): capture.native_receipt(bad,"variable","prime",153600)
 
 if __name__=='__main__':
     unittest.main()
