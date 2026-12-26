@@ -55,5 +55,5 @@ else
   export WINEPREFIX="$work/prefix-matrix" WINEDEBUG=-all,+seh,+waylanddrv,+rawinput WAYLAND_DEBUG=client
   # Bound even pathological raw debug output; no truncated trace is a pass.
   ulimit -f 65536
-  timeout -k 5 300 python3 -Bu "$here/focused-matrix.py" "$work" "$logs" "$abi" | tee "$logs/host.log"
+  timeout -k 5 300 python3 -Bu "$here/focused-matrix.py" "$work" "$logs" "$abi" 2>&1 | tee "$logs/host.log"
 fi

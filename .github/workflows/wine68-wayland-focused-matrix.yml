@@ -1,7 +1,7 @@
-name: Wine 68 sealed Wayland focused 23-case mouse replay
+name: Wine 68 sealed Wayland focused mouse replay v2
 on:
   push:
-    branches: [dot/diag-wine68-wayland-focused-matrix]
+    branches: [dot/diag-wine68-wayland-focused-matrix-v2]
 permissions:
   contents: read
   actions: read
@@ -27,16 +27,17 @@ jobs:
           EXPECTED_INNER: "e5bd488ef3bd1cce93eeadbe176ef8d29aa95844186419db8f995b81ae29f70f"
         run: |
           set -euo pipefail
-          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-wayland-focused-matrix && "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == b73093f0b123ffdb8e0b06226a0ce18c1cdcf685 && "$(git rev-parse b73093f0b123ffdb8e0b06226a0ce18c1cdcf685^{tree})" == 05dcf83de0eb3510a1ea569a521595386917b187 ]]
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-wayland-focused-matrix-v2 && "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == 8828b44ab1c5a3640ee8b81256f49528bab11e2b ]]
           [[ "$(git rev-parse HEAD:patches)" == dd5267a4c607540d8df4409f2e1166dd112ad852 && "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/seat.py)" == 93f00a0b7de30be1fa0758436fd8645b7521d05a ]]
           git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
           printf '%s\n' .github/workflows/wine68-wayland-focused-matrix.yml diagnostics/wine68-wayland-unlock/{focused-matrix.py,focused-lane.sh} | sort | cmp - "$RUNNER_TEMP/changed"
           [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/raw-observer.cpp)" == 7905c3cf5c31db61f2f1c4d0ea8fed6c7778d355 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/focused-matrix.py)" == 4998e6d74951110df727ec85ef4ecea0ba5e5f04 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/focused-lane.sh)" == c5660ac6e424f8060c3787aef08e3126d9aed141 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/focused-matrix.py)" == bffab3ceae4fcb96f3a2872b07db4d26a6b8d0c6 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/focused-lane.sh)" == e9a7fc02cc3a816f637274741d11d32cb61ea65a ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-wayland-unlock/verify.py)" == 99378ed1534c03478dd3cf1b056bed4c14cbfce5 ]]
           mkdir -m 700 "$RUNNER_TEMP/runtime-evidence"
           mkdir "$RUNNER_TEMP/runtime-evidence/startup" "$RUNNER_TEMP/runtime-evidence/matrix"
+          python3 -B diagnostics/wine68-wayland-unlock/focused-matrix.py --self-test | tee "$RUNNER_TEMP/runtime-evidence/keyboard-self-test.txt"
           printf 'NOT_RUN: startup gate not passed\n' > "$RUNNER_TEMP/runtime-evidence/matrix/status.txt"
           r="$RUNNER_TEMP/runtime-evidence"
           timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$EXPECTED_ARTIFACT_ID" > "$r/artifact.json"
@@ -85,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: wine68-wayland-focused-matrix-pe${{ matrix.abi }}-${{ github.sha }}
+          name: wine68-wayland-focused-matrix-v2-pe${{ matrix.abi }}-${{ github.sha }}
           path: ${{ runner.temp }}/runtime-evidence/
           if-no-files-found: error
           retention-days: 7

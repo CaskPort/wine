@@ -15,6 +15,7 @@ from seat import Pointer
 Event = namedtuple("Event", "name stamp keys mask x y value capture")
 BITS = dict(L=1, R=2, M=16, X=32, Y=64)
 BUTTONS = {k+s for k in BITS for s in "du2"}
+KEYBOARD_ENTER = re.compile(r"wl_keyboard[#@]\d+\.enter\(")
 
 
 def check(test, detail):
@@ -169,7 +170,7 @@ class Matrix:
                           "no native keyboard",4)
                 self.wait(lambda:self.event("foreground") and self.event("foreground").x==1,
                           "no true Win32 foreground after native keyboard enter",4)
-                self.wait(lambda:re.search(r"wl_keyboard[#@]\\d+\\.enter\\(",(logs/"wine.log").read_text()),
+                self.wait(lambda:KEYBOARD_ENTER.search((logs/"wine.log").read_text()),
                           "missing native keyboard enter",4)
                 self.focus_witness("startup",pointer_only)
                 continue
@@ -411,7 +412,22 @@ class Matrix:
         (self.logs/"close.txt").write_text("OBSERVER_COMPOSITOR_CLOSE_PASS\n")
 
 
+def test_keyboard_wire():
+    for line in ("[1947248.940] wl_keyboard#31.enter(15, wl_surface#3, array[0])",
+                 "[1930026.680] wl_keyboard#37.enter(15, wl_surface#3, array[0])",
+                 "wl_keyboard@42.enter(1, wl_surface@7, array[0])"):
+        check(KEYBOARD_ENTER.search(line),("valid native keyboard enter rejected",line))
+    for line in ("wl_keyboard#31.leave(17, wl_surface#3)",
+                 "wl_pointer#24.enter(13, wl_surface#3, 250, 113)",
+                 "wl_keyboard#x.enter(15, wl_surface#3, array[0])",
+                 "wl_keyboard#31xenter(15, wl_surface#3, array[0])"):
+        check(not KEYBOARD_ENTER.search(line),("invalid native keyboard enter accepted",line))
+    print("KEYBOARD_WIRE_SELF_TEST 7/7 PASS")
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        test_keyboard_wire()
+        sys.exit(0)
     if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         sys.exit("hosted CI only")
     work,logs,bits=Path(sys.argv[1]),Path(sys.argv[2]),int(sys.argv[3])
