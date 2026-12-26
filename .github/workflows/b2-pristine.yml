@@ -1,0 +1,185 @@
+name: B2 pristine upstream evidence (diagnostic; not nightly or release)
+'on':
+  push:
+    branches: [dot/diag-wine30-b2-pristine]
+    paths: [.github/workflows/b2-pristine.yml]
+permissions:
+  contents: read
+concurrency:
+  group: b2-pristine-diagnostic
+  cancel-in-progress: false
+jobs:
+  pristine:
+    name: Build and test pristine Wine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      subject-sha: ${{ steps.bundle.outputs.sha }}
+    steps:
+      - name: Checkout reviewed B2 instructions
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: control
+          fetch-depth: 2
+      - name: Checkout immutable WineHQ source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: wine-mirror/wine
+          ref: 9375e13e1e0d25bed4aa7b3eaf318def8bcc74bd
+          persist-credentials: false
+          path: upstream
+      - name: Check attestation tooling availability (read-only)
+        run: |
+          set -euo pipefail
+          gh attestation verify --help > "$RUNNER_TEMP/attestation-help.txt"
+          grep -qF -- '--signer-digest' "$RUNNER_TEMP/attestation-help.txt"
+          grep -qF -- '--deny-self-hosted-runners' "$RUNNER_TEMP/attestation-help.txt"
+      - name: Check immutable pristine checkout
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          bash control/scripts/ci/wine30-b2/check-scope.sh control
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine &&
+             "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_REF" == refs/heads/dot/diag-wine30-b2-pristine &&
+             "$GITHUB_EVENT_NAME" == push && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$(git -C control rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git -C upstream rev-parse HEAD)" == 9375e13e1e0d25bed4aa7b3eaf318def8bcc74bd &&
+             "$(git -C upstream rev-parse 'HEAD^{tree}')" == d7b6571c0ca8736590d5d74e84922d2b3ce32201 &&
+             -z "$(git -C upstream status --porcelain --untracked-files=all)" ]]
+          mkdir -m 700 "$RUNNER_TEMP/b2-evidence"
+          curl --fail --location --max-time 180 https://codeload.github.com/wine-mirror/wine/tar.gz/9375e13e1e0d25bed4aa7b3eaf318def8bcc74bd -o "$RUNNER_TEMP/stock.tar.gz"
+          echo '6d3e6eb73c50318f516d559bc47bfb30226fceaba43e63a8154522fc63368260  stock.tar.gz' | (cd "$RUNNER_TEMP"; sha256sum -c -)
+          python3 - "$RUNNER_TEMP/stock.tar.gz" <<'PY'
+          import tarfile,sys
+          with tarfile.open(sys.argv[1]) as t:
+              next(iter(t))
+              if t.pax_headers.get("comment") != "9375e13e1e0d25bed4aa7b3eaf318def8bcc74bd":
+                  raise SystemExit("wrong archive commit")
+          PY
+          rm "$RUNNER_TEMP/stock.tar.gz"
+          python3 -B control/scripts/tests/test_compare_winetest.py
+          python3 control/scripts/ci/wine30-b2/test-runtime.py
+          python3 control/scripts/ci/wine30-b2/test-verify-attestation.py
+      - name: Install identical B2 dependencies
+        timeout-minutes: 40
+        run: bash control/scripts/ci/wine30-b2/deps.sh
+      - name: Build unpatched WOW64
+        timeout-minutes: 150
+        run: |
+          set -euo pipefail
+          base=control/scripts/ci/wine30-b2
+          bash "$base/build-pristine.sh" upstream "$RUNNER_TEMP/stock-build" "$RUNNER_TEMP/stock-output"
+          out="$RUNNER_TEMP/stock-output"
+          i686-w64-mingw32-gcc -Werror -Wall -Wextra -DEXPECTED_BITS=32 "$base/boot-probe.c" -o "$out/oracle/boot-32.exe"
+          x86_64-w64-mingw32-gcc -Werror -Wall -Wextra -DEXPECTED_BITS=64 "$base/boot-probe.c" -o "$out/oracle/boot-64.exe"
+          python3 "$base/bundle.py" install "$out/stage/usr" "$out/metadata/install-tree.json"
+          python3 "$base/bundle.py" environment "$out/metadata/environment.json"
+          python3 "$base/bundle.py" context "$out/metadata/producer-context.json"
+          printf '%s\n' 6d3e6eb73c50318f516d559bc47bfb30226fceaba43e63a8154522fc63368260 > "$out/metadata/archive-sha256.txt"
+          mv "$out/metadata" "$out/oracle" "$RUNNER_TEMP/b2-evidence/"
+      - name: Run pristine JUnit reports
+        timeout-minutes: 64
+        run: |
+          set -euo pipefail
+          base=control/scripts/ci/wine30-b2
+          root="$RUNNER_TEMP/b2-evidence"
+          install="$RUNNER_TEMP/stock-output/stage/usr"
+          failed=0
+          for pair in 32:i386 64:x86_64; do
+            bits=${pair%%:*}; arch=${pair#*:}
+            python3 "$base/runtime.py" "$install" "$root/oracle/winetest-$arch.exe" "$root/oracle/boot-$bits.exe" "$RUNNER_TEMP/stock-pe$bits" "$root/pe$bits" "$bits" || failed=1
+          done
+          exit "$failed"
+      - name: Verify complete pristine evidence and package
+        id: bundle
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          base=control/scripts/ci/wine30-b2
+          mkdir -m 700 "$RUNNER_TEMP/b2-sealed"
+          python3 "$base/bundle.py" create "$RUNNER_TEMP/b2-evidence" "$RUNNER_TEMP/b2-sealed/baseline.tar.gz"
+          echo "sha=$(sha256sum "$RUNNER_TEMP/b2-sealed/baseline.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Upload pristine bundle
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: b2-pristine-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/b2-sealed/baseline.tar.gz
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - name: Record artifact ID and digest
+        env:
+          ID: ${{ steps.upload.outputs.artifact-id }}
+          SHA: ${{ steps.bundle.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$ID" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{64}$ ]]
+          printf 'B2_BUNDLE artifact_id=%s sha256=%s\n' "$ID" "$SHA"
+      - name: Save incomplete evidence (never a baseline)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: b2-pristine-INCOMPLETE-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/b2-evidence/pe32
+            ${{ runner.temp }}/b2-evidence/pe64
+            ${{ runner.temp }}/stock-build/config.log
+          if-no-files-found: warn
+          retention-days: 7
+  attest:
+    name: Attest pristine bundle
+    needs: pristine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout only reviewed validation code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: control
+          fetch-depth: 2
+      - name: Download exact producer artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.pristine.outputs.artifact-id }}
+          path: ${{ runner.temp }}/b2-download
+          merge-multiple: true
+      - name: Check sealed pristine bundle
+        id: check
+        timeout-minutes: 15
+        env:
+          ID: ${{ needs.pristine.outputs.artifact-id }}
+          SHA: ${{ needs.pristine.outputs.subject-sha }}
+        run: |
+          set -euo pipefail
+          bash control/scripts/ci/wine30-b2/check-scope.sh control
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_REF" == refs/heads/dot/diag-wine30-b2-pristine &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$GITHUB_EVENT_NAME" == push && "$(git -C control rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$ID" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{64}$ ]]
+          mapfile -t files < <(find "$RUNNER_TEMP/b2-download" -mindepth 1 -maxdepth 1 -printf '%f\n')
+          [[ "${#files[@]}" == 1 && "${files[0]}" == baseline.tar.gz ]]
+          archive="$RUNNER_TEMP/b2-download/baseline.tar.gz"
+          [[ -f "$archive" && ! -L "$archive" ]]
+          [[ "$(sha256sum "$archive" | cut -d' ' -f1)" == "$SHA" ]]
+          # Validates only data, never runs Wine or any extracted executable.
+          python3 control/scripts/ci/wine30-b2/bundle.py verify-current "$archive" "$RUNNER_TEMP/b2-reviewed"
+          echo "digest=sha256:$SHA" >> "$GITHUB_OUTPUT"
+      - name: Attest pristine bundle
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: baseline.tar.gz
+          subject-digest: ${{ steps.check.outputs.digest }}
+          push-to-registry: false
+          create-storage-record: false
