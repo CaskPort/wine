@@ -3,6 +3,7 @@
 import argparse,contextlib,importlib.util,json,os,re,shutil,subprocess,sys
 from pathlib import Path
 import partial,replay,bundle,runtime
+import focus_observation
 cmp=runtime.cmp
 HERE=Path(__file__).resolve().parent
 BRANCH="refs/heads/dot/diag-wine77-78-focus"
@@ -23,7 +24,7 @@ def scoped(filters=FILTERS):
     """Only this subprocess diagnostic uses a reviewed subset. Full embedded
     module inventories stay checked under original wine30-b2 policy."""
     req(bool(filters) and len(filters)==len(set(filters)) and set(filters)<=set(FILTERS),"unreviewed focused filters")
-    old=(runtime.FILTERS,runtime.MODULES,cmp.EXPECTED,runtime.inventory)
+    old=(runtime.FILTERS,runtime.MODULES,cmp.EXPECTED,runtime.inventory,partial.observation)
     def original_full_inventory(path,module):
         saved=cmp.EXPECTED
         try:
@@ -32,8 +33,9 @@ def scoped(filters=FILTERS):
         finally:cmp.EXPECTED=saved
     runtime.FILTERS=list(filters);runtime.MODULES={x.split(":")[0] for x in filters}
     cmp.EXPECTED=frozenset(filters);runtime.inventory=original_full_inventory
+    partial.observation=focus_observation.observation
     try:yield
-    finally:runtime.FILTERS,runtime.MODULES,cmp.EXPECTED,runtime.inventory=old
+    finally:runtime.FILTERS,runtime.MODULES,cmp.EXPECTED,runtime.inventory,partial.observation=old
 
 def stock_evidence(stock):
     # The sealed stock install was verified before removal. Stock runtime is
@@ -136,6 +138,11 @@ def run(work,out):
                 isolated_source_delta="#78 atop exact #77, not causal proof",focused_filters=list(FILTERS),
                 paired_environment_checks="all pre/post snapshots identical",
                 stock_producer_environment_matches=d["producer_environment_matches"])
+            report["source_child_exit_accounting"]={side:{key:{
+                "declared_failures":row["failures"], "emitted_failures":row["emitted_failures"],
+                "raw_status":row["raw_status"], "matched_child_recount":row["source_child_exit_accounting"]}
+                for key,row in value["rows"].items() if "source_child_exit_accounting" in row}
+                for side,value in rows.items()}
             (out/f"focus-pe{bits}.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
             # Trace head only for reproduced abnormalities, separately after
             # both ABI no-debug observations; prior red history is preserved.

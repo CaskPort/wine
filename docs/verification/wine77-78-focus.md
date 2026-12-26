@@ -65,3 +65,40 @@ changed environment stops further work. The enclosing workflow runtime
 budget is 90 minutes, job budget 180 minutes, allowing the extra suites
 and bounded trace lanes without relaxing the individual suite deadline.
 User32:msg overflow remains separate.
+
+## Focus-only child-exit re-count diagnostic
+
+First six-suite paired run 51996600745, job 160766799164 stopped after
+both PE32 raw/XML files, before PE64, on `normal suite missing summary or
+assertion coverage`. Preserve historical artifact 17930673754, outer
+SHA-256 e32467ed2b8522048031920d55c0bc2598bd4fad594443872e9cfeff3dadabb7.
+Head78 PE32 `user32:input` declared 63,132 assertions, 14 failures and
+1 skip, but included 12 explicit failure rows and direct suite exit 12.
+The raw child PID 01ec summary reported 2 failures, immediately followed
+by `input.c:525:6.381 2 failures in child process`; final parent PID 01e4
+summary included 12 failures. Thus the source explains the duplicate child
+failure count, not an omitted/unproven assertion.
+
+Pinned pristine oracle source 9375e13e1e0d25bed4aa7b3eaf318def8bcc74bd:
+`include/wine/test.h` blob 0bc361ebf0ceec73e327c609cdcbac8842b64190
+lines 696–728 (wait_child re-increments parent failures), 791–802 (summary
+and exit, flaky report explicitly disabled); `dlls/user32/tests/input.c`
+blob 7a352639a8998f9599031ac5af83869ea87ab4b2 wrapper sites 495/525;
+`programs/winetest/main.c` blob 859ab87546bfa2b26afbf76b66324c20790b9731
+lines 959–977 (sum all child/parent summaries), 983–1018 (emit assertion
+patterns), 1034–1039 (compare suite exit to emitted count).
+
+The separate `focus_observation.py` copies the exact B2 diagnostic parser
+and only extends its normal failure-count mismatch handling for user32
+input.c. Adjacent matching child summary and pinned wait site, unique
+non-parent PID, positive exact count, all nonzero children matched, exact
+aggregate arithmetic and final parent summary / direct exit are required.
+Unrelated or ambiguous markers still fail, along with every original raw,
+XML, cleanup and environment guard. The original declared 14, explicit 12,
+status12 and matched child2 are recorded separately, never normalized to a
+smaller total or promoted to complete. Original comparator, runtime,
+partial.py, stock, archive and boot pins remain unchanged. Focus local
+parser is restored on scope exit, even after exceptions. The source-backed
+re-count remains explicitly incomplete; six-suite paired PE64 can run only
+after the unchanged clean-host/tree/oracle controls succeed. Overall red
+exit 2 remains mandatory, not an equivalence or official B2 claim.

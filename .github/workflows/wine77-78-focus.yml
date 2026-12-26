@@ -18,20 +18,22 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Exact latest B2 diagnostic parent and scoped additions
+      - name: Exact failed focus parent and scoped child-accounting diagnostic
         run: |
           set -euo pipefail
-          parent=e2d3bfaad065203ae9c6b8174025abd1f99e4def
+          parent=37022aa9142ae515e0a20bdbca94fd2965d5351e
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$GITHUB_REF" == refs/heads/dot/diag-wine77-78-focus && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 8b0f3d88d981c78986e33ea3c8175171e648493f ]]
+             "$(git rev-parse "$parent^{tree}")" == 5fb2abf03f408a9bcaddc64dcb60b1e4a2d0e7d5 ]]
           git diff --name-status --no-renames "$parent" HEAD | LC_ALL=C sort |
-            cmp - <(printf 'A\t%s\n' .github/workflows/wine77-78-focus.yml docs/verification/wine77-78-focus.md \
-              scripts/ci/wine30-b2/{focus.py,test-focus.py,seal-product77.py,product77-pins.json} | LC_ALL=C sort)
+            cmp - <({ printf 'M\t%s\n' .github/workflows/wine77-78-focus.yml docs/verification/wine77-78-focus.md \
+              scripts/ci/wine30-b2/{focus.py,test-focus.py}; printf 'A\t%s\n' \
+              scripts/ci/wine30-b2/focus_observation.py; } | LC_ALL=C sort)
           cd scripts/ci/wine30-b2
           printf '%s\n' 'ad43dc092694e31f5e1a8671f0e3f507190e409d2195b3e3e8c7c023d7d7b82f  runtime.py' '85933bf8c9093860b814eabbbcd303b26d09c2ea069c14eda31a213b8fc163aa  bundle.py' '93cfcc5a0a549727f2ecb98edf9a6375892c8a8b3372d3dbbcdf24ae42cc1428  partial.py' 'ea0f50ed668840e26ed4266ec67b6d60e97e7f1503aed318de9a2eae4ab76b27  test-partial.py' '890327f77cfe20bc80c75dbfc098e09c3198b3955ff689a4f786d8fed5b06835  seal-product78.py' '534973a8acb786057686cfc57b494678bbac80388b6a756be70e5ce18f559e42  product78-pins.json' | sha256sum -c -
+          printf '%s\n' '9f28dc22fdb524348ecf43edc6f98cde62a5a3f22936bcdf130dc8cf5cd67a19  product77-pins.json' '8bc46eaec9f16dea1e27c8f5a04f413896fe7df043dfb7cd15d35f71fb65b2a1  seal-product77.py' | sha256sum -c -
           python3 -B test-runtime.py
           python3 -B test-partial.py
           python3 -B test-focus.py
