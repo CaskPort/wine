@@ -1,0 +1,43 @@
+{
+  "baseline": {
+    "artifact": 17658396706,
+    "run": 51321214284,
+    "head": "fa2fa9d5d0ebe5c736ab2aa2bce5697ecfe7281c",
+    "branch": "dot/wine59-mpeg1-parser-eos",
+    "merge": "4656c10125e51322945ac11eee74bf42f91806e8",
+    "pr": 68,
+    "patch_tree": "ce74dd809a27434f04b3b984e95df94751a2fcdd",
+    "series_sha": "4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3",
+    "outer_size": 521234170,
+    "outer_sha": "98476603b5a6dfbeb38ddcdd24ee3b8b1d7972421b041c2546b9e98eed45decf",
+    "inner_size": 521233337,
+    "inner_sha": "ae68aec21dbb250d9342203fa31dce4a6e2e6339d96977d21e5ef5b5b30dd026",
+    "applied_sysparams_sha": "a057fd177e1a8380c576ab9265681372ab8ef36ddba619bcf774240ddbfa2389",
+    "boot": {
+      "artifact": 17657603466,
+      "size": 8938,
+      "sha": "b58c6535f62d7ac6ddcc137ade224b94e031e4ec26261e76626083747e9dca5f"
+    },
+    "applied_winstation_sha": "ad1b0cf08ffd368ccf4700d5d79b5652600149171cf843ee596ec763cf8404d4"
+  },
+  "candidate": {
+    "artifact": 17934474924,
+    "run": 52003188377,
+    "head": "7929f9d32999fb91ca1efdf96ad261f3f6d1da67",
+    "branch": "dot/fix-wine59-desktop-close-timeout",
+    "merge": "fce0a98aeffcc140f8e3ae2ba3f9cfd39e9200c0",
+    "pr": 84,
+    "patch_tree": "8400ec17c25f3fa505f28e3d8b943c3627ae55ef",
+    "series_sha": "92deba7fd6657a096df6594c521347c6613c68c48094e22d9b1704c0a75d3ae6",
+    "outer_size": 521554915,
+    "outer_sha": "f810392cfd0f5418eac6ab566fc971187c6c78f8981eeb77e485f51f1ae14caf",
+    "inner_size": null,
+    "inner_sha": "23b644930958b1f93d4c256c1d22bfef3de7ba74cc92ca5a4c1afaab1c3246ec",
+    "applied_winstation_sha": "a23305590b4bd1ade4ead648e7446e852ec78f65a580ba2582e62f287c036e80",
+    "boot": {
+      "artifact": 17935732473,
+      "size": 858,
+      "sha": "a06e48233f8168b6fa28b29ffcc5ec86d04bcbba14949897db5b71dddc8790ff"
+    }
+  }
+}

@@ -1,0 +1,105 @@
+# #84 affected-source named desktop idle close witness
+
+Diagnostic add-only child of parent 796379ad76386c655020f6c5f7d2a68866a84c81
+tree 7d27febcfbdddf649f07b23f58a6aec8e51148b2. Normal #84 product
+head 7929f9d32999fb91ca1efdf96ad261f3f6d1da67/tree
+6fbca10aaeb784642859f21b330d3087265a8733, direct clean #59 base
+6412bf8f4074ee229683e0c9d69ae3b42361cbda. Normal build 52003188377/job 160788023734 completed successfully;
+the separate patch-check 52003188376 also succeeded. This witness
+never rebuilds Wine. GitHub still reports open draft #84 with exact
+base/head and synthetic merge fce0a98aeffcc140f8e3ae2ba3f9cfd39e9200c0.
+Actual merge object independently retrieved: parents 6412bf8… and
+7929f9d…, tree 6fbca10… and patch subtree
+8400ec17c25f3fa505f28e3d8b943c3627ae55ef. The exact merge series
+bytes have SHA256 92deba7fd6657a096df6594c521347c6613c68c48094e22d9b1704c0a75d3ae6
+and match the product payload. Candidate package 17934474924
+(521,554,915 bytes, outer SHA256
+f810392cfd0f5418eac6ab566fc971187c6c78f8981eeb77e485f51f1ae14caf,
+expires 2027-01-02 21:10:36 UTC), same-package boot 17935732473
+(858 bytes, SHA256
+a06e48233f8168b6fa28b29ffcc5ec86d04bcbba14949897db5b71dddc8790ff,
+expires 2027-01-02 21:12:07 UTC). Small boot ZIP independently
+verified both actual PE32/PE64 success markers and tested inner SHA256
+23b644930958b1f93d4c256c1d22bfef3de7ba74cc92ca5a4c1afaab1c3246ec.
+Old #68 metadata and same-package boot independently reverified.
+
+Package outer metadata is authenticated but large package bytes are
+not downloaded locally. Hosted workflow verifies actual merge ancestry,
+tree, patch subtree, both complete archive seals and manifests. Candidate
+inner byte count is not independently available in the boot receipt;
+the exact outer seal binds the unique member's size, so hosted extraction
+derives it under positive bounded size and exact existing manifest,
+streaming-copy and inner digest checks, reporting count and provenance.
+A null candidate object would still fail before package download.
+Old #68 17658396706 uses identical affected applied server/winstation.c
+preimage SHA256 ad1b0cf08ffd368ccf4700d5d79b5652600149171cf843ee596ec763cf8404d4,
+not clean #59 full-product baseline; candidate postimage
+a23305590b4bd1ade4ead648e7446e852ec78f65a580ba2582e62f287c036e80.
+
+## Real named desktop sequence
+
+Same authenticated archives each extracted privately, same synthetic
+home/prefix and Xvfb in a loopback-only runner namespace, no user files.
+Use the validated foreground server fixture (only empty drive_c before
+server; actual server creates Windows/system32/syswow64; no hives or
+dosdevices before boot). Exact server PID/starttime/F_GETLK throughout.
+Direct server -f -d1 -p45 is an instrumented launch, not normal boot
+equivalence. No extra boot controls or full Wine build.
+
+Three distinct named virtual desktop cases per archive: explicit
+2500 ms, explicit 0 ms, then default (old held default does not affect
+prior explicit controls). Invoke real explorer.exe /desktop=name,800x600
+with a disposable PE64 child command. Actual Explorer source creates
+and selects named desktop, creates desktop manager window, then launches
+the child and enters its message loop. The named desktop is not
+Default, so GetDesktopWindow (not GetShellWindow) identifies its owner.
+The child requires exact desktop name, real desktop window class,
+different owner PID and actual explorer.exe image, then creates/shows
+its own window and verifies window ownership and no other visible
+desktop window owner. The child stays alive two seconds, checking both
+windows and manager survival. Explicit controls call private Wine
+SetUserObjectInformationW(index1000) with exact ms; default never
+invokes that setter. Destroy only child's own window; child returns
+normally, with a separate flushed bounded report file. The child
+does not post WM_CLOSE to the desktop manager or make any system
+shutdown/flush request.
+
+Exact server trace request/reply mappings tie Windows first-thread
+PID/TID to actual independent staged OS PID. Manager PID must also
+equal the direct launcher PID and host explorer.exe comm. Exact
+PID/starttime active state of both while the child READY receipt is
+present, independent child disappearance plus server self-exit code0
+and process-death trace, and independent owner death/rc0 are required.
+Explicit setter request successful reply must originate from the child's
+first thread and use the exact relative timeout display (+2.5000000,
+0), or no setter for default. Host observes every 50 ms; allow
+bounded scheduling tolerance ([-0.35,0.7]s immediate, [0.45,3]s default,
+[1.75,5]s explicit 2500). The immediate timer may close the manager after the last Wine
+thread leaves but before the child Unix PID disappears; only with the
+finished child report, actual normal self-exit requests in order, and
+both death witnesses is that bounded negative host skew admitted.
+Candidate three real manager exits required.
+Old expected default is same-manager still alive through 8s after
+normal child exit; explicit controls must still exit. If old also
+exits in expected default window, preserve baseline-red-not-reproduced
+rather than manufacture a red. Desktop windows enumeration is not a
+complete proof no invisible thread ever attached; the separate real
+named desktops and explicit controls give additional discrimination.
+No claim that the global server exited or all service apps exited.
+
+Only exact lifecycle lines and sanitized numeric request/reply/exit
+events retained from the existing bounded streaming filter. Complete
+raw request trace is not uploaded. Any stream errors, source crash
+signature, ambiguous mapping, invalid lifetime evidence or time
+bounds fail closed. Freeze per-case selected events and role receipt
+before exact-prefix cleanup; cleanup is separate and never counts
+as desktop close. No historical SIGSEGV cause claim. Previous
+ordinary/foreground held and startup fixture results unchanged.
+PE32 named desktop runtime and actual candidate runtime not yet run.
+
+Local synthetic oracle tests exercise true paths and reject wrong
+process/window/timeout/exit/case receipts. Exact authenticated old
+instrumented fixture raw log provided real first-thread request/reply
+and self-exit/death parser controls without downloading large archive.
+Strict host GCC syntax against real candidate Wine headers also passed.
+Real PE64 compile and actual Wine runtime gated to hosted workflow.
