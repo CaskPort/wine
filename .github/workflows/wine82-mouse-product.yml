@@ -1,0 +1,137 @@
+name: Wine 82 exact archived product Sway mouse and root focus replay (no rebuild)
+'on':
+  push:
+    branches: [dot/diag-wine82-mouse-product]
+    paths: [.github/workflows/wine82-mouse-product.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine82-mouse-product
+  cancel-in-progress: false
+jobs:
+  wayland:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [32,64]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact #82 product parent and diagnostic-only additions
+        run: |
+          set -euo pipefail
+          parent=1825f3ee53fd7cc9eded1bc8cfdb038dea3c2f01
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine82-mouse-product &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == a6d9d8cae37d86792ff6ef4e5856c49956573f58 &&
+             "$(git rev-parse HEAD:patches)" == 2a533de77032b41ce818ed725266a5365f791165 &&
+             "$(git rev-parse HEAD:patches/series.conf)" == ef23c1d7996cc2fe9cbbc2e966bab671c475cf77 ]]
+          git diff --name-status --no-renames "$parent" HEAD | LC_ALL=C sort |
+            cmp - <(printf 'A\t%s\n' .github/workflows/wine82-mouse-product.yml \
+              docs/verification/wine82-mouse-product-replay.md \
+              scripts/ci/wine82-mouse-product/{seal.py,test-seal.py,gate.py,runtime.py,test-runtime.py,producer-pins.json} | LC_ALL=C sort)
+          mkdir -m 700 "$RUNNER_TEMP/runtime-evidence"
+          mkdir "$RUNNER_TEMP/runtime-evidence/"{startup,matrix,tracking}
+          printf 'NOT_RUN: startup gate pending\n' > "$RUNNER_TEMP/runtime-evidence/matrix/status.txt"
+          printf 'NOT_RUN: startup gate pending\n' > "$RUNNER_TEMP/runtime-evidence/tracking/status.txt"
+          cd scripts/ci/wine82-mouse-product
+          printf '%s\n' '7a328d5aa93fd46ca15fb8b882a04eee88b2b375870df972fa4c9bcf2fb05672  producer-pins.json' | sha256sum -c -
+          python3 -B test-seal.py | tee "$RUNNER_TEMP/runtime-evidence/seal-selftest.log"
+          python3 -B test-runtime.py | tee "$RUNNER_TEMP/runtime-evidence/lifecycle-selftest.log"
+      - name: Seal exact completed PR merge package and both ABI boot receipt
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=scripts/ci/wine82-mouse-product
+          r="$RUNNER_TEMP/runtime-evidence"; q="$RUNNER_TEMP/mouse82-meta"; d="$RUNNER_TEMP/mouse82-download"
+          mkdir -m 700 "$q" "$d"
+          phase=validate-measured-pins
+          trap 'echo "MOUSE82_SEAL_FAIL phase=$phase" | tee -a "$r/seal-phase.log"' ERR
+          mark() { phase="$1"; printf 'MOUSE82_SEAL phase=%s\n' "$phase" | tee -a "$r/seal-phase.log"; }
+          mapfile -t ids < <(python3 -B "$base/seal.py" --print-ids "$base/producer-pins.json")
+          [[ "${#ids[@]}" == 2 && "${ids[0]}" =~ ^[0-9]+$ && "${ids[1]}" =~ ^[0-9]+$ ]]
+          mark producer-run
+          timeout 30s gh api repos/CaskPort/wine/actions/runs/51977088786 > "$q/run.json"
+          mark producer-job
+          timeout 30s gh api repos/CaskPort/wine/actions/jobs/160704829091 > "$q/job.json"
+          mark producer-merge
+          timeout 30s gh api repos/CaskPort/wine/git/commits/a4bd83d872ce880461da0d3ae11720ca5f9e0f9d > "$q/merge.json"
+          for id in "${ids[@]}"; do
+            mark "metadata-$id"
+            timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$id" > "$q/$id.json"
+            mark "download-$id"
+            timeout 240s gh api "repos/CaskPort/wine/actions/artifacts/$id/zip" > "$d/$id.zip"
+          done
+          unset GH_TOKEN GITHUB_TOKEN
+          mark exact-archive-and-boot
+          python3 -B "$base/seal.py" "$base/producer-pins.json" "$q" "$d" "$RUNNER_TEMP/package" "$r" | tee "$r/seal.log"
+          cp "$RUNNER_TEMP/package/"{BUILD-INFO.txt,SHA256SUMS} "$r/"
+          rm -- "$d/${ids[0]}.zip"
+          mark complete
+      - name: Install only exact headless compositor and probes
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 g++-mingw-w64-x86-64 g++-mingw-w64-i686 sway wtype zstd libfreetype6 libwayland-client0 libwayland-cursor0 libxkbcommon0 libxkbregistry0 libgnutls30t64 libvulkan1 libasound2t64 libpulse0 libfontconfig1 libdbus-1-3 libgl1
+          sway --version | tee "$RUNNER_TEMP/runtime-evidence/sway-version.txt"
+          grep -qx "sway version 1.11" "$RUNNER_TEMP/runtime-evidence/sway-version.txt"
+      - name: Unpack authenticated product package
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/install"
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/install.tar" "$RUNNER_TEMP/package/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/install.tar" "$RUNNER_TEMP/install" <<'PY'
+          import sys,tarfile,pathlib
+          p=pathlib.Path(sys.argv[1])
+          if p.stat().st_size>4*1024**3:raise SystemExit("unpacked archive bound")
+          with tarfile.open(p,"r:") as t:
+              total=0
+              names=set()
+              for m in t:
+                  if m.name in names or not (m.isfile() or m.isdir() or m.issym() or m.islnk()):
+                      raise SystemExit("unexpected archive entry")
+                  names.add(m.name)
+                  total+=m.size
+                  if total>4*1024**3:raise SystemExit("archive expansion bound")
+              t.extractall(sys.argv[2],filter="data")
+          PY
+          rm "$RUNNER_TEMP/install.tar"
+          [[ -x "$RUNNER_TEMP/install/bin/wine" && -x "$RUNNER_TEMP/install/bin/wineserver" ]]
+      - name: Checkout exact unchanged observed 0097 fixture
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: a9ca593c2ab1b06c08e94f7469372948b9f39dce
+          path: .mouse-fixture
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Exact unchanged native fixture source controls
+        run: |
+          set -euo pipefail
+          python3 -B scripts/ci/wine82-mouse-product/runtime.py --check-fixture "$GITHUB_WORKSPACE/.mouse-fixture"
+      - name: Exact Sway startup, all 23 native seat cases, focused witnesses and tracking
+        timeout-minutes: 30
+        env:
+          ABI: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          base=scripts/ci/wine82-mouse-product
+          python3 -B "$base/runtime.py" "$base/producer-pins.json" "$RUNNER_TEMP/install" \
+            "$GITHUB_WORKSPACE/.mouse-fixture" "$RUNNER_TEMP/runtime-evidence" "$ABI"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wine82-mouse-product-pe${{ matrix.abi }}-${{ github.sha }}
+          path: ${{ runner.temp }}/runtime-evidence/
+          retention-days: 7
+          if-no-files-found: error

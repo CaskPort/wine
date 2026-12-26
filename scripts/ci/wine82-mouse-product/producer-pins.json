@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "repository": "CaskPort/wine",
+  "repository_id": 1389904798,
+  "pr": 82,
+  "head": "1825f3ee53fd7cc9eded1bc8cfdb038dea3c2f01",
+  "head_branch": "dot/fix-wayland-mouse-native-root-focus",
+  "base": "e68c2e92e578c27aaa168d58a0693e8e2fa18b2b",
+  "base_branch": "dot/fix-wayland-state-unlock",
+  "merge": "a4bd83d872ce880461da0d3ae11720ca5f9e0f9d",
+  "merge_tree": "a6d9d8cae37d86792ff6ef4e5856c49956573f58",
+  "patch_tree": "2a533de77032b41ce818ed725266a5365f791165",
+  "series_sha256": "4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3",
+  "run_id": 51977088786,
+  "job_id": 160704829091,
+  "workflow_id": 400219039,
+  "run_attempt": 1,
+  "inner_sha256": "db6344030bca8972fc7237062803e4d7f7ec95a3b8cdb2a7eacbe9d677297cee",
+  "artifacts": {
+    "candidate": {
+      "id": 17925703157,
+      "name": "wow64-candidate-a4bd83d872ce880461da0d3ae11720ca5f9e0f9d-1",
+      "bytes": 521744636,
+      "sha256": "97e471e46bce6f5cb071ef54166535add579bc7295b5c36c6b8eb78475731f08",
+      "expires_at": "2027-01-02T17:33:59Z"
+    },
+    "boot": {
+      "id": 17925094136,
+      "name": "wow64-boot-log-a4bd83d872ce880461da0d3ae11720ca5f9e0f9d-1",
+      "bytes": 864,
+      "sha256": "aae3aaef174e14acc40c2dc6e38b4e08c7edff376f9842a928c13c5b4c50e621",
+      "expires_at": "2027-01-02T17:34:34Z"
+    }
+  }
+}
