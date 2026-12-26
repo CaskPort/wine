@@ -71,9 +71,26 @@ def native_receipt(out, rate_mode, edge, frames):
             total==last_write+drain_wait,"native drain timing invalid")
     return out
 
-def capture(bits, mode, method, root, work, trace):
+def require_comparison_metadata(row,label,bits,rate_mode,method):
+    """Only compare actual equivalent PCM format and named variable routes."""
+    require(row["same_rate_s16_stereo"]=="true","unexpected negotiated PCM format")
+    if label in ("playback","recorder"):
+        variable=label=="playback" and (bits or rate_mode=="variable")
+        # Unknown is not copy. Variable routes require the actual method
+        # measured in the previous run; another method is not equivalent.
+        expected=("trivial",) if method=="trivial" else ("speex-float-1",)
+        if not variable: expected=("unreported","copy")
+        require(row["resample"] in expected,"unexpected actual resampler for comparison")
+
+
+def capture(bits, mode, method, root, work, trace, rewind=None):
     base=Path(__file__).resolve().parent
+    method_name=method
     rate_mode,edge=(None,mode) if bits else mode.split("-",1)
+    sink_args=f"sink_name=gate format=s16le rate={RATE} channels=2"
+    if rewind is not None:
+        from rewind_capture import module_args,module_witness
+        sink_args=module_args(rewind)
     wine=root/"install68"
     driver=(wine/"lib/wine/x86_64-unix/winepulse.so").resolve()
     net=work/"pulse.sock"
@@ -93,6 +110,8 @@ def capture(bits, mode, method, root, work, trace):
         if label in ("playback","recorder"):
             row.update(inspect_latencies(item,"sink" if label=="playback" else "source"))
         trace.append(label+" "+" ".join(f"{k}={v}" for k,v in row.items()))
+        if rewind is not None:
+            require_comparison_metadata(row,label,bits,rate_mode,method_name)
     def stream_witness():
         active=[i for i in pactl("sink-inputs")
                 if i["sink"]==sink and not i.get("corked",True) and not i.get("mute",True)]
@@ -113,7 +132,7 @@ def capture(bits, mode, method, root, work, trace):
             server=sp.Popen(["pulseaudio","--daemonize=no","--exit-idle-time=-1","--use-pid-file=no",
                 "--log-target=stderr","-n",f"--resample-method={method}",
                 "-L",f"module-native-protocol-unix socket={net}",
-                "-L",f"module-null-sink sink_name=gate format=s16le rate={RATE} channels=2"],
+                "-L","module-null-sink "+sink_args],
                 cwd=work,env=env,stdout=logs,stderr=logs)
             wait_for(net.is_socket,8,"private Pulse socket unavailable")
             wait_for(lambda:any(s["name"]=="gate" for s in pactl("sinks")),6,"null sink unavailable")
@@ -122,6 +141,8 @@ def capture(bits, mode, method, root, work, trace):
             require(len(sinks)==1 and sinks[0]["name"]=="gate","unexpected sinks")
             require(len(sources)==1 and sources[0]["name"]=="gate.monitor","unexpected sources")
             sink=sinks[0]["index"]
+            if rewind is not None:
+                trace.append(module_witness(pactl("modules"),rewind))
             meta("sink",sinks[0]);meta("monitor",sources[0])
             if bits:
                 (work/"unknown-server-state").touch(exist_ok=False)
@@ -219,19 +240,21 @@ def capture(bits, mode, method, root, work, trace):
                 (work/"unknown-lane-state").unlink()
             require(cleanup_ok,"private lane cleanup unproven; stop and retain")
 
-def main():
+def main(trial_set=None,rewind=None):
     require(os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and
             os.environ.get("GITHUB_REPOSITORY")=="CaskPort/wine","runner scope")
     root=Path(os.environ["RUNNER_TEMP"])
     require(root.resolve()==root and root.is_dir(),"unsafe runner temp")
     ok=True
-    for bits,mode,method in trials():
+    for bits,mode,method in (trials() if trial_set is None else trial_set):
         lane=(f"PE{bits}_WAVEOUT_{mode.upper()}" if bits else "PULSE_"+mode.upper().replace("-","_"))+"_"+method.upper()
         trace=["lane="+lane,"configured_resample_method="+method]
+        if rewind is not None: trace.append("configured_rewind="+rewind)
         work=Path(tempfile.mkdtemp(dir=root,prefix="audio-fixture."))
         (work/"unknown-lane-state").touch(exist_ok=False)
         try:
-            capture(bits,mode,method,root,work,trace)
+            if rewind is None: capture(bits,mode,method,root,work,trace)
+            else: capture(bits,mode,method,root,work,trace,rewind=rewind)
             verdict=lane+"_STEREO_MATCH"
         except Exception as exc:
             ok=False

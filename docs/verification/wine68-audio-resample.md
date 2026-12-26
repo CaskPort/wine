@@ -301,3 +301,61 @@ been verified, and no substitute is represented here as a PipeWire
 runtime result. Local socket restrictions still prevent actual Pulse
 execution. Only native probe compilation and actual hosted five-lane
 results remain pending.
+
+## Actual native rewind A/B: run 51968267747
+
+[Run 51968267747](https://github.com/CaskPort/wine/actions/runs/51968267747)
+is red because its strict oracle deliberately retains the failing default
+controls. ZIP artifact 17919528502 SHA-256
+`121389986fa9dd08d707034c3423c90a4cbd1efbb4fb15a3dd49ca4ebc8d756e`.
+All five native lanes witnessed the exact requested sink module argument,
+route, S16LE 48000 Hz stereo and original waveform/payload. Three
+no-rewind lanes were exact, both default cold lanes lost leading samples:
+
+| Client and input | Actual module setting | Bad frames | Leading/trailing quiet | Active pre/post |
+|---|---|---:|---:|---:|
+| pacat cold | default | 360 | 360/0 | 0/0 |
+| pacat cold | norewinds=true | 0 | 0/0 | 0/0 |
+| fixed-rate libpulse cold | default | 720 | 720/0 | 0/0 |
+| fixed-rate libpulse cold | norewinds=true | 0 | 0/0 | 0/0 |
+| fixed-rate libpulse prime | norewinds=true | 0 | 0/0 | 0/0 |
+
+The cold-loss artifact therefore depends on the virtual null sink's
+rewind setting under these measured native conditions. This does not
+prove a specific rewind event sequence; no event trace was taken. It
+does not justify disabling rewinds in Wine or in a user's audio server.
+Fixed/recorder resampler fields were unreported, not inferred copy.
+No Wine process was involved and the historic #65 result is unchanged.
+
+## Follow-up: sealed Wine and native variable-rate no-rewind comparison
+
+Reuse the exact producer archive and independently verified PE32/PE64
+startup witnesses from run 51966914608. Compile only the existing native
+and PE diagnostic probes, not Wine. Keep the original oracle, waveform,
+playback callback and all seal/quiescence fixtures unchanged. All lanes
+now require the actual single null sink to report `norewinds=true`;
+the known fixed-rate cold native/trivial positive control plus native
+variable-rate close/prime and both Wine ABIs close/hold/prime, under
+trivial and auto (17 rows). Each uses a fresh sink, monitor, private
+Pulse socket, exact route and same original input; actual same rate and
+format are required. A variable playback route must report the same
+named resampler actually measured previously (trivial or speex-float-1);
+a different or unknown method cannot establish an equivalent comparison.
+An unreported fixed/recording method is retained as unreported, not copy.
+
+The native fixed positive should remain exact. The native variable-rate
+trivial/auto rows isolate the host resampler after removing the
+rewind-dependent cold artifact. If both Wine trivial ABIs have no
+leading or trailing loss but auto differs in tail/spill, compare actual
+native variable auto direct-drain receipts. If Wine trivial still loses
+samples while native trivial is exact, this is a genuine residual in
+the measured Wine path requiring targeted investigation; it is not by
+itself proof of a particular WinMM/Pulse drain bug. If native control
+fails or a setup/route/cleanup/recognition check fails, the associated
+comparison is inconclusive. A repeat of historic strict auto failure
+remains red; no changed tolerance, recovery crop, product configuration,
+or global resampler setting. No raw PCM or Wine prefixes are uploaded;
+unknown cleanup stops all subsequent rows and retains only private
+runner-local files. Actual 17-lane result pending; local synthetic
+inventory/metadata/cleanup controls plus the existing fixture and seal
+tests passed. No physical audio or PipeWire runtime claim.
