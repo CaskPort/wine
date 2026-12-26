@@ -24,16 +24,16 @@ jobs:
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-x11-owner-fence &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git show -s --format=%P HEAD)" == c7a621cd49144366674d8cad9b41e747ec737247 &&
-             "$(git rev-parse HEAD^1^{tree})" == e891903cb1b057adf5d60e7679b1c14bc01145d5 ]]
+             "$(git show -s --format=%P HEAD)" == fc0488eb760e19c070d1f4c65aac09430f8c7fb9 &&
+             "$(git rev-parse HEAD^1^{tree})" == be4ea7bc832bee2b5c53dcc56e9b886dcb4c00c8 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
           [[ "$(git rev-parse HEAD:patches/series.conf)" == ef23c1d7996cc2fe9cbbc2e966bab671c475cf77 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-owner-state.c)" == 13d0e4a538c8e0ddaf4c395b2ab7659894d39b78 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-owner-fence.py)" == bed0c8cf5cef803335ac36c62515c829725f1c0d ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-owner-fence.py)" == f349ef46a1f9288b1f06f88f4ec332490265d538 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-raw-owner-source.py)" == a3b78e53ca8257b68c927ae61a44326ba30677b3 ]]
-          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-raw-owner-fence.md)" == 1f28e1f088d851eb2404de2ce248196cc7b04c81 ]]
+          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-raw-owner-fence.md)" == 1cfd401276fa97f3297d716c7a77f0d5e8071244 ]]
           git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-x11-owner-fence.yml | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' diagnostics/wine68-xorg-mouse/native-owner-fence.py docs/patches/wine68-x11-raw-owner-fence.md .github/workflows/wine68-x11-owner-fence.yml | sort | cmp - "$RUNNER_TEMP/changed"
           mkdir -m 700 "$RUNNER_TEMP/evidence"
       - name: Strict source assumptions (apply source only, never build Wine)
         run: |
@@ -61,9 +61,14 @@ jobs:
         timeout-minutes: 3
         run: |
           set -euo pipefail
+          python3 -B diagnostics/wine68-xorg-mouse/native-owner-fence.py --self-test | tee "$RUNNER_TEMP/evidence/client-pointer-inventory.log"
+          grep -Fx 'NATIVE_CLIENT_POINTER_INVENTORY_SELFTEST_PASS 7 controls' "$RUNNER_TEMP/evidence/client-pointer-inventory.log"
           env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C TMPDIR="$RUNNER_TEMP" \
             timeout --kill-after=5s 60s python3 -B diagnostics/wine68-xorg-mouse/native-owner-fence.py diagnostics/wine68-xorg-mouse/xorg-dummy.conf \
             |& tee "$RUNNER_TEMP/evidence/native-fence.log"
+          for name in owner peer injector; do
+            [[ "$(grep -Fc "NATIVE_CLIENT_POINTER_BOOTSTRAP $name " "$RUNNER_TEMP/evidence/native-fence.log")" == 1 ]]
+          done
           grep -Fq 'NATIVE_CONNECTION_PROOF_PASS' "$RUNNER_TEMP/evidence/native-fence.log"
           grep -Fq 'NATIVE_DELAYED_DESELECT_FENCE ' "$RUNNER_TEMP/evidence/native-fence.log"
           grep -Fq 'NATIVE_RESERVATION_ACTIVATION ' "$RUNNER_TEMP/evidence/native-fence.log"

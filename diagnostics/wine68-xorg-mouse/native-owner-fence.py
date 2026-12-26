@@ -36,6 +36,7 @@ processed=fn(X,'XLastKnownRequestProcessed',[P],L)
 query_extension=fn(X,'XQueryExtension',[P,C.c_char_p,C.POINTER(I),C.POINTER(I),C.POINTER(I)],I)
 xi_version=fn(Xi,'XIQueryVersion',[P,C.POINTER(I),C.POINTER(I)],I)
 client_pointer=fn(Xi,'XIGetClientPointer',[P,L,C.POINTER(I)],I)
+query_pointer=fn(X,'XQueryPointer',[P,L,C.POINTER(L),C.POINTER(L),C.POINTER(I),C.POINTER(I),C.POINTER(I),C.POINTER(I),C.POINTER(U)],I)
 query_devices=fn(Xi,'XIQueryDevice',[P,I,C.POINTER(I)],C.POINTER(Device))
 free_devices=fn(Xi,'XIFreeDeviceInfo',[C.POINTER(Device)],None)
 select=fn(Xi,'XISelectEvents',[P,L,C.POINTER(Mask),I],I)
@@ -61,18 +62,60 @@ def on_error(display,error):
     errors.append((e.serial,e.error_code,e.request_code,e.minor_code))
     return 0
 set_error(on_error)
-def query(d):
-    v=I(2);m=I(2);opcode=I();base=I();err=I();pointer=I()
-    req(query_extension(d,b'XInputExtension',C.byref(opcode),C.byref(base),C.byref(err)),'XI extension')
-    req(xi_version(d,C.byref(v),C.byref(m))==0 and v.value==2 and m.value>=1,('XI2 >=2.1',v.value,m.value))
-    req(client_pointer(d,0,C.byref(pointer)) and pointer.value>0,'master pointer')
-    return opcode.value,pointer.value
-def xtest_source(d,master):
+def device_inventory(d):
     count=I();rows=query_devices(d,0,C.byref(count));req(bool(rows),'XIQueryDevice')
     try:
-        ids=[rows[i].deviceid for i in range(count.value) if rows[i].name==b'Virtual core XTEST pointer' and rows[i].enabled and rows[i].attachment==master]
-        req(len(ids)==1 and ids[0]!=master,('actual XTEST source device',ids,master));return ids[0]
+        return [(r.deviceid,r.name,r.use,r.attachment,bool(r.enabled)) for r in rows[:count.value]]
     finally:free_devices(rows)
+def choose_master(rows):
+    # Only the private, single-master dummy server. XI2 hierarchy use values:
+    # XIMasterPointer=1, XISlavePointer=3.
+    masters=[r for r in rows if r[2]==1]
+    req(len(masters)==1 and masters[0][0]>0 and masters[0][1]==b'Virtual core pointer'
+        and masters[0][4],('exact enabled single master pointer',masters))
+    master=masters[0][0]
+    xtest=[r for r in rows if r[1]==b'Virtual core XTEST pointer']
+    req(len(xtest)==1 and xtest[0][0]>0 and xtest[0][0]!=master and xtest[0][2]==3
+        and xtest[0][3]==master and xtest[0][4],('attached enabled XTEST slave',xtest,master))
+    return master,xtest[0][0]
+def query(d,label):
+    v=I(2);m=I(2);opcode=I();base=I();err=I();pointer=I(-1)
+    req(query_extension(d,b'XInputExtension',C.byref(opcode),C.byref(base),C.byref(err)),'XI extension')
+    req(xi_version(d,C.byref(v),C.byref(m))==0 and v.value==2 and m.value>=1,('XI2 >=2.1',v.value,m.value))
+    master,source=choose_master(device_inventory(d))
+    # XIGetClientPointer returns False legitimately before a core request needs
+    # a pointer. Xorg ProcQueryPointer calls PickPointer, which implicitly
+    # assigns the first master on a client with no pointer. Do not force a
+    # selection with XISetClientPointer or guess a numeric device identifier.
+    req(not errors,('query precondition X error',errors))
+    initially_set=bool(client_pointer(d,0,C.byref(pointer)))
+    req(not errors,('initial pointer query error',errors))
+    if not initially_set:
+        w=root(d);rr=L();child=L();rx=I();ry=I();wx=I();wy=I();buttons=U()
+        req(query_pointer(d,w,C.byref(rr),C.byref(child),C.byref(rx),C.byref(ry),
+                          C.byref(wx),C.byref(wy),C.byref(buttons)) and rr.value==w,
+            ('implicit core pointer query',label,w,rr.value))
+        req(not errors,('core pointer query error',errors))
+        pointer=I(-1)
+        req(client_pointer(d,0,C.byref(pointer)),('implicit ClientPointer not established',label))
+    req(not errors and pointer.value==master,('verified actual ClientPointer differs from unique queried master',label,pointer.value,master,errors))
+    print('NATIVE_CLIENT_POINTER_BOOTSTRAP',label,'initially_set',int(initially_set),'master',master,'source',source,flush=True)
+    return opcode.value,master,source
+def selftest():
+    good=[(17,b'Virtual core pointer',1,18,True),(18,b'Virtual core keyboard',2,17,True),
+          (23,b'Virtual core XTEST pointer',3,17,True)]
+    req(choose_master(good)==(17,23),'device IDs must come from inventory')
+    bads=[good+[(40,b'Other pointer',1,41,True)],
+          [(17,b'Virtual core pointer',1,18,False),*good[1:]],
+          [(17,b'Unidentified pointer',1,18,True),*good[1:]],
+          [*good[:2],(23,b'Virtual core XTEST pointer',3,99,True)],
+          [*good[:2],(23,b'Virtual core XTEST pointer',3,17,False)],
+          [*good[:2],(23,b'Virtual core XTEST pointer',4,17,True)]]
+    for bad in bads:
+        try:choose_master(bad)
+        except AssertionError:pass
+        else:raise AssertionError(('invalid synthetic device inventory accepted',bad))
+    print('NATIVE_CLIENT_POINTER_INVENTORY_SELFTEST_PASS 7 controls',flush=True)
 def mask_witness(d,w):
     count=I();rows=selected(d,w,C.byref(count));seen=False
     try:
@@ -139,9 +182,9 @@ def exercise(display):
     req(all(ds),'private Xorg display connection')
     try:
         owner,peer,inject=ds
-        qo,master=query(owner);qp,mp=query(peer)
-        req(master==mp and root(owner)==root(peer),'same X server root/master')
-        source=xtest_source(owner,master);req(xtest_source(peer,mp)==source,'same XTEST source')
+        qo,master,source=query(owner,'owner');qp,mp,ps=query(peer,'peer');qi,mi,ins=query(inject,'injector')
+        req(master==mp==mi and source==ps==ins and qo==qp==qi and root(owner)==root(peer)==root(inject),
+            ('same X server root/master/XTEST source',master,mp,mi,source,ps,ins))
         w=create_window(owner,root(owner),0,0,1,1,0,0,0)
         req(w,'private proof window')
         proof(owner,peer,w)
@@ -252,4 +295,6 @@ def main():
             # Only verify our display is gone; never unlink another process's
             # lock/socket. A failed cleanup is not a valid native result.
             req(vacant(num),'private display cleanup not established')
-if __name__=='__main__':main()
+if __name__=='__main__':
+    if sys.argv[1:]==['--self-test']:selftest()
+    else:main()
