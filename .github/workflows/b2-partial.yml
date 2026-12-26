@@ -1,0 +1,64 @@
+name: B2 same-host stock and exact #78 archived diagnostic (incomplete only)
+'on':
+  push:
+    branches: [dot/diag-wine30-b2-partial]
+    paths: [.github/workflows/b2-partial.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: b2-partial-diagnostic
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact reviewed producer policy and diagnostic-only paths
+        run: |
+          set -euo pipefail
+          parent=ec90e6d7b93be0590bf2c57b8c10f31ad4c56f84
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$GITHUB_REF" == refs/heads/dot/diag-wine30-b2-partial && "$RUNNER_ENVIRONMENT" == github-hosted &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == 7e3dd193c19d8e80e374b346ae02e2f301a54c9c ]]
+          git diff --name-status --no-renames "$parent" HEAD | LC_ALL=C sort |
+            cmp - <(printf 'A\t%s\n' .github/workflows/b2-partial.yml docs/verification/winetest-b2-partial.md \
+              scripts/ci/wine30-b2/{partial.py,test-partial.py,replay.py,stock-pins.json,seal-product78.py,product78-pins.json} | LC_ALL=C sort)
+          cd scripts/ci/wine30-b2
+          printf '%s\n' 'ad43dc092694e31f5e1a8671f0e3f507190e409d2195b3e3e8c7c023d7d7b82f  runtime.py' '85933bf8c9093860b814eabbbcd303b26d09c2ea069c14eda31a213b8fc163aa  bundle.py' '34f4bccda671679008a9eae77f17ceb52bd9238f420f262055b8a086b2b012f5  test-runtime.py' '890327f77cfe20bc80c75dbfc098e09c3198b3955ff689a4f786d8fed5b06835  seal-product78.py' '534973a8acb786057686cfc57b494678bbac80388b6a756be70e5ce18f559e42  product78-pins.json' | sha256sum -c -
+          python3 -B test-runtime.py
+          python3 -B test-partial.py
+      - name: Install identical B2 dependencies
+        timeout-minutes: 40
+        run: bash scripts/ci/wine30-b2/deps.sh
+      - name: Authenticate exact completed stock build archive and incomplete history and #78 package
+        timeout-minutes: 28
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/ci/wine30-b2/partial.py seal "$RUNNER_TEMP/b2-input"
+      - name: Actual same-host stock and candidate PE32 and PE64 comparison (never a complete baseline)
+        timeout-minutes: 36
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          python3 -B scripts/ci/wine30-b2/partial.py run "$RUNNER_TEMP/b2-input" "$RUNNER_TEMP/b2-partial"
+      - name: Preserve unsigned diagnostic reports and authenticated historical red
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: b2-partial-unsigned-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/b2-partial
+            ${{ runner.temp }}/b2-input/seal.json
+            ${{ runner.temp }}/b2-input/incomplete.zip
+            ${{ runner.temp }}/b2-input/candidate/producer-*.log
+          retention-days: 7
+          if-no-files-found: warn

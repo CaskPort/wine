@@ -1,0 +1,13 @@
+{
+  "repository_id": 1389904798,
+  "workflow_id": 469327525,
+  "head": "ec90e6d7b93be0590bf2c57b8c10f31ad4c56f84",
+  "tree": "7e3dd193c19d8e80e374b346ae02e2f301a54c9c",
+  "run": 51980739450,
+  "job": 160716367240,
+  "attempt": 1,
+  "artifacts": {
+    "stock": {"id": 17926603445, "name": "b2-stock-runtime-ec90e6d7b93be0590bf2c57b8c10f31ad4c56f84-1", "bytes": 678841841, "sha256": "13648208c9360e330bfd4f2f2a3a66a34f605a668103d8f57d25c9b46f9a047a", "expires_at": "2027-01-02T18:06:27Z"},
+    "incomplete": {"id": 17927357234, "name": "b2-pristine-INCOMPLETE-ec90e6d7b93be0590bf2c57b8c10f31ad4c56f84-1", "bytes": 112729, "sha256": "1236841177a68c58088971166c0146513e1ba77695fece4cc0a654221481e249", "expires_at": "2027-01-02T18:11:32Z"}
+  }
+}
