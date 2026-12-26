@@ -9,6 +9,31 @@ static HWND target;
 static char command[2048], last[128];
 static int ending, background_mode;
 static void logmsg(const char *s, unsigned n) { fprintf(out,"%s %u\n",s,n); fflush(out); }
+/* Hex encoding keeps class identity unambiguous even for arbitrary windows.
+ * Only the exact Win32 desktop identity may justify a nonzero external host. */
+static void print_class(HWND hwnd)
+{
+    char name[256];
+    int count=hwnd?GetClassNameA(hwnd,name,sizeof(name)):0;
+    if(count<=0){fputc('-',out);return;}
+    for(int i=0;i<count;i++)fprintf(out,"%02x",(unsigned)(unsigned char)name[i]);
+}
+static void probe(HWND h,const char *id,unsigned buttons)
+{
+    HWND fg=GetForegroundWindow(),desktop=GetDesktopWindow(),shell=GetShellWindow();
+    DWORD fg_pid=0,desktop_pid=0;
+    DWORD fg_tid=fg?GetWindowThreadProcessId(fg,&fg_pid):0;
+    DWORD desktop_tid=desktop?GetWindowThreadProcessId(desktop,&desktop_pid):0;
+    fprintf(out,"STATE %s %d %d %u %llu\n",id,GetFocus()==h,fg==h,buttons,(unsigned long long)(uintptr_t)fg);
+    fprintf(out,"HOST %s %llu %llu %llu %lu %lu %d %d ",id,
+        (unsigned long long)(uintptr_t)fg,(unsigned long long)(uintptr_t)desktop,
+        (unsigned long long)(uintptr_t)shell,(unsigned long)fg_pid,(unsigned long)fg_tid,
+        !!IsWindow(fg),!!IsWindowVisible(fg));
+    print_class(fg);
+    fprintf(out," %lu %lu %d ",(unsigned long)desktop_pid,(unsigned long)desktop_tid,!!IsWindowVisible(desktop));
+    print_class(desktop);
+    fprintf(out," %d\n",GetForegroundWindow()==fg&&GetDesktopWindow()==desktop);
+}
 static LRESULT CALLBACK wnd(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     switch(m) {
@@ -43,7 +68,7 @@ static LRESULT CALLBACK wnd(HWND h, UINT m, WPARAM w, LPARAM l)
           } else {
             unsigned buttons=(unsigned)((GetAsyncKeyState(VK_LBUTTON)&0x8000?1:0)|(GetAsyncKeyState(VK_MBUTTON)&0x8000?2:0)|(GetAsyncKeyState(VK_RBUTTON)&0x8000?4:0));
             if(background_mode && !strncmp(s,"PROBE ",6))
-              fprintf(out,"STATE %s %d %d %u %llu\n",s+6,GetFocus()==h,GetForegroundWindow()==h,buttons,(unsigned long long)(uintptr_t)GetForegroundWindow());
+              probe(h,s+6,buttons);
             else {
               fprintf(out,"PHASE %s %d %u\n",s,GetFocus()==h,buttons);
               if(background_mode)fprintf(out,"FOREGROUND %s %d\n",s,GetForegroundWindow()==h);

@@ -26,23 +26,23 @@ jobs:
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine68-x11-wine-fanout &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git show -s --format=%P HEAD)" == 3f2f7191606213b693c27187f9943a9ba9642b63 &&
-             "$(git rev-parse HEAD^1^{tree})" == 21e691ef7366136560aef1fe454ab707cf053aaa ]]
+             "$(git show -s --format=%P HEAD)" == 28a874564b742a1c6a18e50e92590e72aed7a38f &&
+             "$(git rev-parse HEAD^1^{tree})" == 6276f1463e16dafaaf2388bf866ca71f31f70e65 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal-historical.sh)" == 1c9912531fe130882d89ded8cf6a335e6211eb9b ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == 854242f96fa772b0b9c99a0c6ee798f578c91182 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/focus_gate.py)" == 921127306d3e48f29e943376635666f9eaa41ff4 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_focus_gate.py)" == a3df44e359de89f06c5f5e5b943104b0fc6f8a6a ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-observer.c)" == d23ab883f1059ed83dbff8525ad3fc7ad286df6d ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-run.py)" == a4ef29f52ff880c5964e355980190332fc6f0974 ]]
-          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-oracle.py)" == 482048a962a2702575e0f77fd04c609cfa9c704b ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-observer.c)" == bebce44bf8e2bfc0c8f1ee7606f7cef4c5887203 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-run.py)" == f628f814234a5448ca9c3c351cf5666317742cb0 ]]
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-oracle.py)" == cb09c081362474a92bc4d538925f2ae0d76835f6 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-lane.sh)" == 0f6d2222c6a772ca7ed2ad3dc871a0c070bf986d ]]
-          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-background-fanout-witness.md)" == b69f41c11f2690d26096aace930b5c34713c3f05 ]]
+          [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-background-fanout-witness.md)" == 793de66aae06d496feb5ce8fb41b52c55010a318 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-quiesce.py)" == 1a618c6488e64a7defc0cb1b167caa246e502050 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-fanout-quiesce.py)" == 09d2a0145ef2a1f35bca181404ddf644f799b7db ]]
           git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' .github/workflows/wine68-x11-wine-fanout.yml diagnostics/wine68-xorg-mouse/fanout-run.py | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-x11-wine-fanout.yml diagnostics/wine68-xorg-mouse/fanout-{observer.c,run.py,oracle.py} docs/patches/wine68-x11-background-fanout-witness.md | sort | cmp - "$RUNNER_TEMP/changed"
       - name: Install isolated Xorg and observer dependencies
         run: |
           set -euo pipefail
@@ -102,7 +102,7 @@ jobs:
             for f in Xorg.log Xorg.console.log fvwm.log; do
               if [[ -f "$lane/$f" && ! -L "$lane/$f" ]]; then cp "$lane/$f" "$out/$abi-fanout/"; fi
             done
-            for f in sink.log default.log receiver.log sink-driver.log default-driver.log receiver-driver.log xi2.log bootstrap.log bootstrap-cleanup.log cleanup.log away.log native-preflight.log native-preflight-witness.txt focus-witness.log pointer-witness.log xdpyinfo.txt xinput-list.txt xtest-id.txt; do
+            for f in sink.log default.log receiver.log sink-driver.log default-driver.log receiver-driver.log xi2.log bootstrap.log bootstrap-cleanup.log cleanup.log away.log native-preflight.log native-preflight-witness.txt focus-witness.log pointer-witness.log host-witness.log xdpyinfo.txt xinput-list.txt xtest-id.txt; do
               if [[ -f "$lane/probe/$f" && ! -L "$lane/probe/$f" ]]; then cp "$lane/probe/$f" "$out/$abi-fanout/"; fi
             done
             printf '%s fanout %s\n' "$abi" "$rc" | tee -a "$out/verdicts.txt"
@@ -123,6 +123,8 @@ jobs:
                ! grep -Fxq "NATIVE_XTEST_STIMULUS_EXACT $abi" "$out/$abi-fanout-result.txt" ||
                ! grep -Fq "WINE_FOREGROUND_FANOUT_PASS $abi WINE_A" "$out/$abi-fanout-result.txt" ||
                ! grep -Fq "WINE_FOREGROUND_FANOUT_PASS $abi WINE_B" "$out/$abi-fanout-result.txt" ||
+               ! grep -Eq "^NATIVE_HOST_CLASSIFICATION $abi NATIVE_(NULL|DESKTOP)_HOST " "$out/$abi-fanout-result.txt" ||
+               [[ "$(wc -l < "$out/$abi-fanout/host-witness.log")" != 18 ]] ||
                ! grep -Fq "NATIVE_EXTERNAL_INPUTSINK_PASS $abi" "$out/$abi-fanout-result.txt"; then
               failed=$((failed+1))
             fi

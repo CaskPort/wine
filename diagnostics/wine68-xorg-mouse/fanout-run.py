@@ -15,7 +15,8 @@ oracle=importlib.util.module_from_spec(oracle_spec)
 oracle_spec.loader.exec_module(oracle)
 verify=oracle.verify
 if sys.argv[1:]==['--import-check']:
-    assert callable(verify) and callable(managed_focus) and callable(direct_wine_focus)
+    assert callable(verify) and callable(oracle.parse_host) and callable(oracle.classify_host)
+    assert callable(managed_focus) and callable(direct_wine_focus)
     print('FANOUT_ENTRYPOINT_IMPORT_PASS')
     raise SystemExit(0)
 root,exe,work,abi,mode=sys.argv[1:]
@@ -63,24 +64,40 @@ actors=('sink','default','receiver')
 def send(name,line):
     cmd=work/(name+'.command')
     tmp=cmd.with_suffix('.new');tmp.write_text(line+'\n');tmp.replace(cmd)
-def phase(label,focused,global_hwnd):
+def phase(label,focused,expected_host=None):
     global probe_id
+    selected=expected_host
+    assert (focused=='receiver')==label.startswith('WINE')
     for name in actors:
         expected=int(name==focused)
-        stable=0; previous=None; deadline=time.monotonic()+12
+        stable=0; previous=None; deadline=time.monotonic()+12;reason='no observation'
         while time.monotonic()<deadline and stable<2:
             probe_id+=1
             send(name,f'PROBE {probe_id}')
             m=waitfor(lambda:re.search(rf'(?m)^STATE {probe_id} ([01]) ([01]) ([0-7]) (\d+)$',body(name)),5)
+            h=waitfor(lambda:re.search(rf'(?m)^HOST {probe_id} [^\r\n]+$',body(name)),5)
             observed=tuple(map(int,m.groups()))
-            valid=observed[1:]==(expected,0,global_hwnd) and (not expected or observed[0]==1)
-            stable=stable+1 if valid and observed==previous else int(valid)
-            previous=observed
-        assert stable==2,(name,label,m.groups())
+            try:
+                metadata=oracle.parse_host(h[0].split())
+                category=oracle.classify_host(observed,metadata,label,name,hwnds,pids)
+                candidate=(category,metadata)
+                valid=selected is None or selected==candidate
+                reason='host disagreement' if not valid else 'valid'
+            except (AssertionError,ValueError) as e:
+                candidate=None;valid=False;reason=str(e)
+            current=(observed,candidate)
+            stable=stable+1 if valid and current==previous else int(valid)
+            previous=current
+        assert stable==2,(name,label,m.groups(),h[0],reason)
+        if selected is None:selected=previous[1]
+        with (work/'host-witness.log').open('a') as f:
+            f.write(f'{label} {name} {selected[0]} probe {probe_id} {selected[1]}\n')
         send(name,label)
-        waitfor(lambda:re.search(rf'(?m)^PHASE {label} {previous[0]} 0$',body(name)),3)
+        waitfor(lambda:re.search(rf'(?m)^PHASE {label} {previous[0][0]} 0$',body(name)),3)
         waitfor(lambda:re.search(rf'(?m)^FOREGROUND {label} {expected}$',body(name)),3)
+    print('HOST_PHASE_WITNESSED',abi,label,selected[0],selected[1],flush=True)
     time.sleep(.3)
+    return selected
 def locate(title):
     def query():
         r=subprocess.run(['xdotool','search','--onlyvisible','--name','^'+title+'$'],text=True,capture_output=True,timeout=3,env=env)
@@ -221,12 +238,12 @@ try:
     def query(label,w,rect):
         result=native_query(w,rect)
         with (work/'pointer-witness.log').open('a') as f:f.write(label+' '+result+'\n')
-    def native_phase(label,w,rect,owner,global_hwnd):
+    def native_phase(label,w,rect,owner):
         if owner:wine_focus(w)
         else:focus(w)
         x,y,width,height=rect
         run('xdotool','mousemove','--sync',str(x+width//2),str(y+height//2))
-        query(label+'-before',w,rect);phase(label,owner,global_hwnd)
+        query(label+'-before',w,rect);host=phase(label,owner)
         for b in (1,3,2):
             query(label+f'-{b}-before-down',w,rect)
             run('xdotool','mousedown',str(b))
@@ -234,10 +251,10 @@ try:
                 time.sleep(.15);query(label+f'-{b}-held',w,rect)
             finally:run('xdotool','mouseup',str(b))
             time.sleep(.35);query(label+f'-{b}-after-up',w,rect)
-        phase(label+'_END',owner,global_hwnd)
-    native_phase('WINE_A',xwins['receiver'],receiver_rect,'receiver',hwnds['receiver'])
-    native_phase('NATIVE',aw,a_rect,None,0)
-    native_phase('WINE_B',xwins['receiver'],receiver_rect,'receiver',hwnds['receiver'])
+        phase(label+'_END',owner,host)
+    native_phase('WINE_A',xwins['receiver'],receiver_rect,'receiver')
+    native_phase('NATIVE',aw,a_rect,None)
+    native_phase('WINE_B',xwins['receiver'],receiver_rect,'receiver')
     for name in actors:send(name,'EXIT')
     for name,app in apps.items():assert app.wait(timeout=30)==0
     stop(xi)
