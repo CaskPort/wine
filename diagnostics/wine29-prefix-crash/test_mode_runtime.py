@@ -7,14 +7,16 @@ HERE=Path(__file__).resolve().parent
 PINS=json.loads((HERE/'mode_pins.json').read_text())
 BITS=64
 PID='b8'
-def value(w,h,r=0):
+def value(w,h,r=0,f=60):
     b=bytearray(148)
     struct.pack_into('<Iii',b,0,0x1c0020,0,0)
-    for o,v in [(96,32),(100,w),(104,h),(112,60)]:struct.pack_into('<I',b,o,v)
+    for o,v in [(96,32),(100,w),(104,h),(112,f)]:struct.pack_into('<I',b,o,v)
     b[116:]=bytes([r])*32
     return b
-def fixture(role='candidate'):
-    rows=[f'MODE_PID {BITS} {PID}',f'MODE_DISPLAY original {BITS} 1280 800 32 60 0 0',
+def fixture(role='candidate',original_frequency=60,restored_frequency=60):
+    rows=[f'MODE_PID {BITS} {PID}',f'MODE_DISPLAY original {BITS} 1280 800 32 {original_frequency} 0 0',
+          f'MODE_DISPLAY advertised_change {BITS} 800 600 32 60 0 0',
+          f'MODE_DISPLAY advertised_restore {BITS} 1280 800 32 60 0 0',
           f'MODE_DISPLAY changed {BITS} 800 600 32 60 0 0']
     for r in (1,2):
         old={'Current':value(800,600),'Registry':value(1280,800)}
@@ -31,7 +33,7 @@ def fixture(role='candidate'):
                      f'MODE_TAG REFRESH_END {BITS} {r}'])
         for key,a in post.items():rows.append(f'MODE_RECORD after {BITS} {r} {key} {a.hex()}')
         rows.append(f'MODE_DISPLAY refresh{r} {BITS} 800 600 32 60 0 0')
-    rows.extend([f'MODE_DISPLAY restored {BITS} 1280 800 32 60 0 0',f'MODE_RECORD restored {BITS} 0 Current {value(1280,800).hex()}',f'MODE_TAG DONE {BITS} 0'])
+    rows.extend([f'MODE_DISPLAY restored {BITS} 1280 800 32 {restored_frequency} 0 0',f'MODE_RECORD restored {BITS} 0 Current {value(1280,800,f=restored_frequency).hex()}',f'MODE_TAG DONE {BITS} 0'])
     return ('\n'.join(rows)+'\n').encode()
 def mutate(raw,phase,r,key,offset,data):
     lines=raw.decode().splitlines()
@@ -75,6 +77,19 @@ class RuntimeOracle(unittest.TestCase):
                   raw.replace(b'MODE_PID 64 b8',b'MODE_PID 32 b8'),
                   raw+b'PROBE_FAIL test\n'):
             with self.assertRaises(ValueError):oracle.probe(x,BITS,'candidate')
+    def test_xvfb_frequency_and_advertised_modes(self):
+        for f in (0,60):
+            x=oracle.probe(fixture(original_frequency=0,restored_frequency=f),BITS,'candidate')
+            self.assertEqual(x['restored'][3],f)
+        raw=fixture(original_frequency=0)
+        for x in (fixture(original_frequency=59),fixture(original_frequency=60,restored_frequency=0),
+                  fixture(original_frequency=0,restored_frequency=75),
+                  raw.replace(b'advertised_change 64 800 600 32 60',b'advertised_change 64 800 600 16 60'),
+                  raw.replace(b'advertised_restore 64 1280 800 32 60',b'advertised_restore 64 1280 800 32 0'),
+                  raw.replace(b'MODE_DISPLAY changed 64 800 600 32 60',b'MODE_DISPLAY changed 64 800 600 32 0'),
+                  mutate(raw,'before',1,'Current',112,struct.pack('<I',0)),
+                  mutate(raw,'restored',0,'Current',112,struct.pack('<I',0))):
+            with self.assertRaises(ValueError):oracle.probe(x,BITS,'candidate')
     def test_topology(self):
         raw=b'Screen 0: minimum 1 x 1, current 1280 x 800, maximum 1280 x 800\nscreen connected 1280x800+0+0 0mm x 0mm\n'
         self.assertEqual(oracle.topology(raw),'screen')
@@ -93,9 +108,9 @@ class ArchiveTests(unittest.TestCase):
             with self.assertRaises(ValueError):archive.validate(p,'baseline')
     def test_candidate_exact_seal_and_inner_size(self):
         pin=PINS['candidate']
-        self.assertIsNone(pin['inner_size'])
+        self.assertEqual(pin['inner_size'],521115899)
         archive.validate(pin,'candidate')
-        for k in ('head','merge','patch_tree','series_sha','outer_size','outer_sha','inner_sha','artifact','run','pr'):
+        for k in ('head','merge','patch_tree','series_sha','outer_size','outer_sha','inner_size','inner_sha','artifact','run','pr'):
             bad=copy.deepcopy(pin);bad[k]='0'*len(bad[k]) if isinstance(bad[k],str) else 1
             with self.assertRaises(ValueError):archive.validate(bad,'candidate')
         for k in ('artifact','size','sha'):
@@ -113,7 +128,8 @@ class ArchiveTests(unittest.TestCase):
             path=Path(d)/'synthetic.zip'
             with zipfile.ZipFile(path,'w') as out:out.writestr('wine-wow64.tar.zst',b'abc')
             with zipfile.ZipFile(path) as z:
-                self.assertEqual(archive.inner_member_size(z,pin),3)
+                with self.assertRaises(ValueError):archive.inner_member_size(z,pin)
+                self.assertEqual(archive.inner_member_size(z,{**pin,'inner_size':3}),3)
                 with self.assertRaises(ValueError):archive.inner_member_size(z,PINS['baseline'])
         bad=copy.deepcopy(PINS['baseline']);bad['inner_size']=None
         with self.assertRaises(ValueError):archive.validate(bad,'baseline')

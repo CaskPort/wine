@@ -20,14 +20,14 @@ boot artifact 17930735437 (865 bytes, SHA256
 expires Jan 2 19:14:44 UTC), independently downloaded and verified:
 both ABI success and tested archive SHA256
 `d15cb42ca6f1e007dc2b5d9c39ddcb9481386270344488e3e5082a64e27e8dac`.
-The candidate inner byte count is not independently in that small boot
-receipt. The large archive is not downloaded locally and no count is
-guessed: hosted replay must first authenticate exact outer SHA and size,
-verify the unique ZIP member set and manifest, then obtain the member
-size under a strict positive bounded size and exact streaming copy and
-inner SHA gate. Actual inner size and whether pre-pinned are reported;
-baseline inner size remains independently pinned. A null candidate
-object still stops before package downloads or runtime.
+Replay run 51996718671 authenticated both complete package archives;
+its authenticated evidence artifact 17930998320 outer SHA256
+`909c3cb4daecf406f46195df3a369bfd3a77829d847376c0b3168451d6e014df`
+records candidate inner count 521,115,899 and exact inner SHA above in
+candidate/result.json. That count is now pre-pinned, not guessed.
+The new replay still independently verifies the exact outer seal, unique
+member set, manifest, inner byte count and SHA, and bounded copying.
+A null candidate object or missing inner count fails closed.
 
 Baseline uses old #68 run 51321214284 archive 17658396706 and authentic
 same-package normal boot 17657603466; baseline expiry Dec30 11:40 UTC.
@@ -48,11 +48,21 @@ server crash are not reclassified.
 Fresh same absolute isolated prefix per role on a private loopback-only
 network namespace, untraced daemon, fixed actual Xvfb single-output
 1280x800x24 (Wine 32 bpp), native xrandr before and after both PE probes.
-Actual Win32 EnumDisplayDevices/EnumDisplaySettings select a real
-advertised 800x600 32-bpp mode at the original frequency. Actual
-ChangeDisplaySettingsEx transitions to it, verifies reported dimensions,
-position, depth and refresh, and returns to 1280x800 at the end. Failure
-to enumerate single output or transition is explicitly not a pass.
+Actual Win32 EnumDisplayDevices/EnumDisplaySettings select real
+advertised 800x600 and 1280x800, 32-bpp, explicit 60 Hz modes. The first
+replay failed before any partial-read witness in both PE32 roles because
+actual initial current refresh was 0 while real advertised modes were
+60 Hz. Frequency zero is unspecified; it must not be used as a filter
+for the advertised modes. Both explicit modes are required and recorded.
+Actual ChangeDisplaySettingsEx transitions to the first and verifies
+exact width, height, depth, refresh and position. Restoration explicitly
+requests the other advertised mode; it must return to the original
+1280x800 geometry and 32-bpp depth/position, with 60 Hz or original
+unspecified 0 only if initial refresh was actually 0. Raw Current must
+exactly match the actual reported restored mode. This exception does not
+permit missing 60 Hz advertisements, incorrect changed mode frequency,
+or any refresh-round field/tail change. Failure to enumerate single
+output or transition is explicitly not a pass.
 
 For each ABI, two sequential real refresh rounds record live 148-byte
 Current and Registry values from the actual Video0-linked source key.
@@ -107,5 +117,5 @@ bogus topology, mismatched artifact metadata, malformed archive links, null cand
 boot artifacts independently verified. This local environment does not
 have a Windows cross compiler or Xvfb/Wine runtime. Host GCC syntax
 check using the exact DEVMODEW and declaration surrogate passed, but the real PE
-compile and actual runtime are pending and gated to hosted workflow.
+compile succeeded in the first replay; the fixture failed before a mode receipt. Corrected PE compile and actual runtime are pending and gated to hosted workflow.
 No Wine rebuild, push, merge or native runtime by replay author.

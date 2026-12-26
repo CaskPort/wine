@@ -70,9 +70,13 @@ def probe(raw,bits,role):
         req(event[:1+len(keys)]==(kind,*keys),'unexpected receipt '+repr(event[:1+len(keys)]))
         return event[-1]
     take('pid')
-    original=take('display','original');changed=take('display','changed')
-    req(original[:3]==(1280,800,32) and original[3]>0 and original[4:]==(0,0),'initial display mismatch')
-    req(changed==(800,600,*original[2:]),'public transition mismatch')
+    original=take('display','original')
+    advertised_change=take('display','advertised_change')
+    advertised_restore=take('display','advertised_restore')
+    changed=take('display','changed')
+    req(original[:3]==(1280,800,32) and original[3] in (0,60) and original[4:]==(0,0),'initial display mismatch')
+    req(advertised_change==(800,600,32,60,0,0) and advertised_restore==(1280,800,32,60,0,0),'advertised fixture mode mismatch')
+    req(changed==advertised_change,'public transition mismatch')
     results=[]
     for r in (1,2):
         before={k:take('record','before',r,k) for k in ('Current','Registry')}
@@ -102,10 +106,11 @@ def probe(raw,bits,role):
             if role=='candidate':req(zeros,'candidate partial-read tail is nonzero')
             results.append(dict(round=r,key=key,tail_zero=zeros,nonzero_bytes=sum(x!=0 for x in new[USED:]),
                                 display_values=vals(new),seed_marker=marker.hex(),actual_backend_trace=events))
-    req(take('display','restored')==original,'public restoration missing')
+    restored_display=take('display','restored')
+    req(restored_display==advertised_restore or (original[3]==0 and restored_display==original),'public restoration missing')
     restored=vals(take('record','restored',0,'Current'))
-    req((restored['width'],restored['height'],restored['depth'],restored['frequency'],*restored['position'])==original,'restored raw Current mismatch')
+    req((restored['width'],restored['height'],restored['depth'],restored['frequency'],*restored['position'])==restored_display,'restored raw Current mismatch')
     take('tag','DONE',0);req(index==len(receipt),'extra receipt events')
-    return dict(bits=bits,role=role,pid=pid,rounds=results,original=original,changed=changed,
+    return dict(bits=bits,role=role,pid=pid,rounds=results,original=original,advertised_change=advertised_change,advertised_restore=advertised_restore,changed=changed,restored=restored_display,
                 status='CANDIDATE_PARTIAL_READ_TAIL_ZERO' if role=='candidate' else
                   'BASELINE_NONZERO_TAIL_OBSERVED' if any(not x['tail_zero'] for x in results) else 'BASELINE_NONZERO_TAIL_NOT_REPRODUCED')

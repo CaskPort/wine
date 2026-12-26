@@ -16,11 +16,7 @@ def validate(pin,role):
     req(all(hexn(pin[k],40) for k in ('head','merge','patch_tree')) and all(hexn(pin[k],64) for k in ('outer_sha','inner_sha','series_sha','applied_sysparams_sha')),'seal format')
     req(positive(pin['outer_size'],600*1024**2),'outer size field')
     inner_size=pin['inner_size']
-    # Only the exact #83 package lacks a separately authenticated inner count.
-    # Its exact outer SHA commits the ZIP directory and all bytes, and the
-    # independently verified same-package boot pins the uncompressed member SHA.
-    req((role=='candidate' and inner_size is None) or
-        (positive(inner_size,600*1024**2) and pin['outer_size']>inner_size),'inner size field')
+    req(positive(inner_size,600*1024**2) and pin['outer_size']>inner_size,'inner size field')
     req(isinstance(pin['branch'],str) and re.fullmatch(r'dot/[a-z0-9-]+',pin['branch']),'branch pin')
     b=pin['boot'];req(isinstance(b,dict) and set(b)=={'artifact','size','sha'} and positive(b['artifact'],2**63-1) and b['artifact']!=pin['artifact'] and positive(b['size'],8*1024**2) and hexn(b['sha'],64),'boot pin')
     if role=='baseline':
@@ -29,10 +25,10 @@ def validate(pin,role):
     else:
         req(role=='candidate' and (pin['pr'],pin['head'],pin['merge'],pin['run'],pin['artifact'],pin['applied_sysparams_sha'])==
             (83,CANDIDATE_HEAD,'4ad838b343d808a7f2ed989ef10f30d5b19d3bfa',51985526785,17929987607,FIX),'not exact #83 candidate')
-        req((pin['patch_tree'],pin['series_sha'],pin['outer_size'],pin['outer_sha'],pin['inner_sha'],b['artifact'],b['size'],b['sha'])==
+        req((pin['patch_tree'],pin['series_sha'],pin['outer_size'],pin['outer_sha'],pin['inner_size'],pin['inner_sha'],b['artifact'],b['size'],b['sha'])==
             ('95ef93c6e9bc5686ed0391f85295a6f382318735','e715a86b848315f95d083228df4ab73a5290f1bab3c34e29b3c343d64d6480cb',
             521116732,'b8ab30c5213cc03bb9ce4018dcb1600535012ffa6c138c2b254b58f28c8131e7',
-            'd15cb42ca6f1e007dc2b5d9c39ddcb9481386270344488e3e5082a64e27e8dac',
+            521115899,'d15cb42ca6f1e007dc2b5d9c39ddcb9481386270344488e3e5082a64e27e8dac',
             17930735437,865,'a435be058c6764ff00f2183be019c63596795deb0861eefdab7d96387f17fd2c'),'not exact #83 archive/boot seal')
     return pin
 def read_pins(path):
@@ -115,7 +111,7 @@ def inner_member_size(z,pin):
     # Call only after exact outer seal, unique safe ZIP members and manifest.
     n=z.getinfo('wine-wow64.tar.zst').file_size
     req(positive(n,600*1024**2) and n<pin['outer_size'],'archive member exceeds size bound')
-    req(pin['inner_size'] is None or n==pin['inner_size'],'archive size')
+    req(n==pin['inner_size'],'archive size')
     return n
 def extract(path,pin,target,work):
     sealed(path,pin['outer_size'],pin['outer_sha'])

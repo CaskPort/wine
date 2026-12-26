@@ -30,7 +30,7 @@
     "series_sha": "e715a86b848315f95d083228df4ab73a5290f1bab3c34e29b3c343d64d6480cb",
     "outer_size": 521116732,
     "outer_sha": "b8ab30c5213cc03bb9ce4018dcb1600535012ffa6c138c2b254b58f28c8131e7",
-    "inner_size": null,
+    "inner_size": 521115899,
     "inner_sha": "d15cb42ca6f1e007dc2b5d9c39ddcb9481386270344488e3e5082a64e27e8dac",
     "applied_sysparams_sha": "52aab722eb4bf8bf730f7a0d4e9b657f1a5b4d7571675ca2c100305ba51e1ec9",
     "boot": {

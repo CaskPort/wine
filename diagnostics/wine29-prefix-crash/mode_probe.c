@@ -100,12 +100,12 @@ static void transition(const WCHAR *device,DEVMODEW *m)
 int main(void)
 {
     DISPLAY_DEVICEW device={0},extra={0};
-    DEVMODEW original,wanted={0},after;
+    DEVMODEW original,wanted={0},restore={0},enumerated,after;
     HKEY key;
     BYTE current[RAW_SIZE],registry[RAW_SIZE],returned[RAW_SIZE];
     FARPROC symbol;
     refresh_fn refresh;
-    int found=0;
+    int found=0,found_restore=0;
     printf("MODE_PID %d %lx\n",EXPECTED_BITS,(unsigned long)GetCurrentProcessId());fflush(stdout);
     device.cb=sizeof(device);extra.cb=sizeof(extra);
     check(EnumDisplayDevicesW(NULL,0,&device,0),"first display");
@@ -116,22 +116,32 @@ int main(void)
     display_record("original",&original);
     check(original.dmPelsWidth==1280 && original.dmPelsHeight==800 && original.dmBitsPerPel==32 &&
           original.dmPosition.x==0 && original.dmPosition.y==0,"unexpected initial synthetic topology");
+    /* Xvfb current refresh can be zero (unspecified); the real Wine
+     * advertised list includes explicit 60 Hz modes for both resolutions. */
+    check(original.dmDisplayFrequency==0 || original.dmDisplayFrequency==60,"unexpected fixture refresh");
     for (DWORD i=0;i<512;i++)
     {
-        memset(&wanted,0,sizeof(wanted));wanted.dmSize=sizeof(wanted);
-        if (!EnumDisplaySettingsW(device.DeviceName,i,&wanted)) break;
-        if (wanted.dmPelsWidth==800 && wanted.dmPelsHeight==600 &&
-            wanted.dmBitsPerPel==original.dmBitsPerPel &&
-            wanted.dmDisplayFrequency==original.dmDisplayFrequency)
-        {found=1;break;}
+        memset(&enumerated,0,sizeof(enumerated));enumerated.dmSize=sizeof(enumerated);
+        if (!EnumDisplaySettingsW(device.DeviceName,i,&enumerated)) break;
+        if (enumerated.dmBitsPerPel!=32 || enumerated.dmDisplayFrequency!=60 ||
+            (enumerated.dmFields&(DM_PELSWIDTH|DM_PELSHEIGHT|DM_BITSPERPEL|DM_DISPLAYFREQUENCY))!=
+            (DM_PELSWIDTH|DM_PELSHEIGHT|DM_BITSPERPEL|DM_DISPLAYFREQUENCY)) continue;
+        if (!found && enumerated.dmPelsWidth==800 && enumerated.dmPelsHeight==600)
+        {wanted=enumerated;found=1;}
+        if (!found_restore && enumerated.dmPelsWidth==1280 && enumerated.dmPelsHeight==800)
+        {restore=enumerated;found_restore=1;}
+        if (found && found_restore) break;
     }
-    check(found,"800x600 legitimate advertised display mode absent");
+    check(found && found_restore,"legitimate advertised fixture modes absent");
     wanted.dmPosition=original.dmPosition;
+    restore.dmPosition=original.dmPosition;
+    display_record("advertised_change",&wanted);
+    display_record("advertised_restore",&restore);
     transition(device.DeviceName,&wanted);
     after=display(device.DeviceName);
     display_record("changed",&after);
-    check(after.dmPelsWidth==800 && after.dmPelsHeight==600 && after.dmBitsPerPel==original.dmBitsPerPel &&
-          after.dmDisplayFrequency==original.dmDisplayFrequency && after.dmPosition.x==0 && after.dmPosition.y==0,"public transition not observed");
+    check(after.dmPelsWidth==800 && after.dmPelsHeight==600 && after.dmBitsPerPel==32 &&
+          after.dmDisplayFrequency==wanted.dmDisplayFrequency && after.dmPosition.x==0 && after.dmPosition.y==0,"public transition not observed");
     symbol=GetProcAddress(GetModuleHandleW(L"win32u.dll"),"NtUserCallNoParam");
     check(symbol!=NULL && sizeof(symbol)==sizeof(refresh),"Wine private refresh opcode unavailable");
     memcpy(&refresh,&symbol,sizeof(refresh));
@@ -155,12 +165,14 @@ int main(void)
         RegCloseKey(key);
         after=display(device.DeviceName);display_record(round==1?"refresh1":"refresh2",&after);
         check(after.dmPelsWidth==800 && after.dmPelsHeight==600 && after.dmBitsPerPel==original.dmBitsPerPel &&
-              after.dmDisplayFrequency==original.dmDisplayFrequency && after.dmPosition.x==0 && after.dmPosition.y==0,"display fields lost after actual refresh");
+              after.dmDisplayFrequency==wanted.dmDisplayFrequency && after.dmPosition.x==0 && after.dmPosition.y==0,"display fields lost after actual refresh");
     }
-    transition(device.DeviceName,&original);
+    transition(device.DeviceName,&restore);
     after=display(device.DeviceName);display_record("restored",&after);
     check(after.dmPelsWidth==1280 && after.dmPelsHeight==800 && after.dmBitsPerPel==original.dmBitsPerPel &&
-          after.dmDisplayFrequency==original.dmDisplayFrequency && after.dmPosition.x==0 && after.dmPosition.y==0,"public restore not observed");
+          (after.dmDisplayFrequency==restore.dmDisplayFrequency ||
+           (original.dmDisplayFrequency==0 && after.dmDisplayFrequency==0)) &&
+          after.dmPosition.x==0 && after.dmPosition.y==0,"public restore not observed");
     key=open_source();read_mode(key,L"Current",returned);record("restored",0,"Current",returned);RegCloseKey(key);
     tag("DONE",0);
     return 0;
