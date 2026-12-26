@@ -18,15 +18,15 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Require exact historical diagnostic parent and new witness only
+      - name: Require exact rejected first crash discriminator and bounded receipt correction
         run: |
           set -euo pipefail
-          parent=7739048d06d79d243f4ee29b36587d0c77b1cac1
+          parent=49dac50fde97e1acb1d3152e797951b7f9d598c7
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == dot/diag-wine29-prefix-crash &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_ENVIRONMENT" == github-hosted &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 781dfea1ecdbd277bde551d31f8fa230566042b5 &&
+             "$(git rev-parse "$parent^{tree}")" == 24d9e8d6b82a3e95f9700c1ac2ffea18e2c2603e &&
              "$(git rev-parse HEAD:patches)" == f2bbc8d82bea734db74cfd564c3e0954df97ba10 &&
              "$(git rev-parse HEAD:scripts/ci/compare-install.py)" == e0b1ab78ec009247845b1d32f5eaa68321b1d2e0 &&
              "$(git rev-parse HEAD:scripts/ci/compare-prefix.py)" == e3b2cac9b4d08faca5942a5ae9c20f8ac00cb0c0 &&
@@ -35,9 +35,9 @@ jobs:
              "$(git rev-parse HEAD:patches/valve-device-input/0001-valve-device-input.patch)" == 23b8079f415e0dfb331169fb4122976d6f7c37b0 &&
              "$(git rev-parse HEAD:patches/valve-kernel/0001-valve-kernel.patch)" == c4aea0b1fc7c4425896e73daf9d495be25b71dd2 ]]
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/crash-scope"
-          printf 'A\t%s\n' .github/workflows/wine29-prefix-crash.yml docs/verification/wine29-prefix-crash.md diagnostics/wine29-prefix-crash/{crash.py,history.py,process.py,test_trace.py,trace.py} | sort | cmp - "$RUNNER_TEMP/crash-scope"
+          printf 'M\t%s\n' .github/workflows/wine29-prefix-crash.yml docs/verification/wine29-prefix-crash.md diagnostics/wine29-prefix-crash/{crash.py,test_trace.py,trace.py} | sort | cmp - "$RUNNER_TEMP/crash-scope"
           mkdir -m 700 "$RUNNER_TEMP/prefix-crash-evidence" "$RUNNER_TEMP/prefix-crash-work" "$RUNNER_TEMP/prefix-crash-home"
-          printf '%s\n' '04eed10547c4b35b6e2002f6e1eef00783d5393f0863403cc74218b1f9e37671  diagnostics/wine29-prefix-crash/crash.py' 'e8efa53fb5d93d256359a74090fbbfcfd7f2bb9cb57ff1cc81da263f5b3ff4df  diagnostics/wine29-prefix-crash/history.py' '30717547d7abcc45929bcf8a1c1f4b3532eae4c9c93bec6c32dba64345d35077  diagnostics/wine29-prefix-crash/process.py' '0aa28c1ab3f1e9e138b5542ffc4b00c49e88493172d777c51a417b80bc934641  diagnostics/wine29-prefix-crash/test_trace.py' 'c4025c1d673831ea899c71b3337f50e1b0072fc3e4424122584d836fbec826a8  diagnostics/wine29-prefix-crash/trace.py' | sha256sum -c -
+          printf '%s\n' 'f8a64777fa5531f53846cbf78c8b44591b9d2eb468a284941bf2b25bce8ce76b  diagnostics/wine29-prefix-crash/crash.py' 'e8efa53fb5d93d256359a74090fbbfcfd7f2bb9cb57ff1cc81da263f5b3ff4df  diagnostics/wine29-prefix-crash/history.py' '30717547d7abcc45929bcf8a1c1f4b3532eae4c9c93bec6c32dba64345d35077  diagnostics/wine29-prefix-crash/process.py' '0c910cb319e3979420b659bf000dba947d576adaf98bf9a4da00b692f7d63f4f  diagnostics/wine29-prefix-crash/test_trace.py' '4a0bb769dd06066b316383c98e26f61a584c6095c48e7579c1b9a7a3cc88c54e  diagnostics/wine29-prefix-crash/trace.py' | sha256sum -c -
           python3 -B diagnostics/wine29-prefix-crash/test_trace.py | tee "$RUNNER_TEMP/prefix-crash-evidence/controls.log"
       - name: Download two exact sealed artifacts (no Wine build)
         env:

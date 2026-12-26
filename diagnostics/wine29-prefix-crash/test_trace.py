@@ -35,6 +35,39 @@ class Test(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d);fixture(p);f=p/'trace.12';f.write_text('1.320000 execve("/usr/bin/other", ["other"], 0x0) = 0\n'+f.read_text())
             self.assertEqual(trace.classify(trace.read(p),{SERVER},10,0)['status'],'SERVER_FAULT_NOT_PROVEN')
+    def test_staged_canonical_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);install=root/'install';(install/'lib/wine').mkdir(parents=True);(install/'bin').mkdir()
+            server=install/'bin/wineserver';server.write_text('staged binary')
+            raw=str(install/'lib/wine/../../bin/wineserver');resolve=trace.staged_resolver(install,server)
+            self.assertEqual(resolve(raw),str(server))
+            self.assertIsNone(resolve('wineserver'))
+            foreign=root/'wineserver';foreign.write_text('foreign binary')
+            self.assertIsNone(resolve(str(foreign)))
+            (install/'bin/escape').symlink_to(foreign)
+            self.assertIsNone(resolve(str(install/'bin/escape')))
+            self.assertIsNone(resolve(str(install/'lib/../../wineserver')))
+            fixture(root,server=raw)
+            events=trace.read(root);r=trace.classify(events,{str(server)},10,0,resolve)
+            self.assertEqual(r['status'],'SERVER_FAULT_WITH_TERMINAL_SIGNAL')
+            rec=trace.diagnostic_receipt(events,resolve,10,{12})
+            self.assertEqual(rec['verified_exec_count'],1);self.assertEqual(rec['server_like_exec'][0]['path'],raw)
+            self.assertEqual(rec['server_like_exec'][0]['verified_server'],str(server))
+            self.assertTrue(any(e['pid']==12 and e['event']=='signal' for e in rec['related_events']))
+            # Successful execveat with absolute path and explicit AT_FDCWD;
+            # descriptor-relative exec is deliberately not guessed.
+            f=root/'trace.11';f.write_text(f.read_text().replace('execve("','execveat(AT_FDCWD, "').replace('0x0) = 0','0x0, 0) = 0'))
+            self.assertEqual(trace.classify(trace.read(root),{str(server)},10,0,resolve)['status'],'SERVER_FAULT_WITH_TERMINAL_SIGNAL')
+    def test_red_receipt_retains_candidate(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);fixture(p,server='/usr/bin/wineserver')
+            f=p/'trace.11';f.write_text('1.100000 execve("/missing/wineserver", ["private-argument"], 0x0) = -1 ENOENT (No such file or directory)\n'+f.read_text())
+            evidence={};events=trace.read(p,evidence);rec=trace.diagnostic_receipt(events,lambda _:None,10,{12})
+            self.assertEqual(evidence['unparsed_exec_count'],1)
+            self.assertEqual(evidence['unparsed_exec'][0]['path'],'/missing/wineserver')
+            self.assertNotIn('private-argument',json.dumps(evidence))
+            self.assertEqual(rec['verified_exec_count'],0);self.assertEqual(rec['server_like_exec'][0]['path'],'/usr/bin/wineserver')
+            with self.assertRaisesRegex(RuntimeError,'no staged server'):trace.classify(events,{SERVER},10,0)
     def test_actual_kernel_lock_owner(self):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/'lock';path.touch()
