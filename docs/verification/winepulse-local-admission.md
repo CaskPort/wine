@@ -505,3 +505,85 @@ passes, callback mode is a confounder. Native positive controls,
 logical position and capture do not prove physical consumption
 or the accepted-but-unconsumed invariant. Previous red receipts
 remain unchanged. Actual runtime of this comparison is pending.
+
+### Actual forced trailing controls and direct WASAPI boundary
+
+Matched forced run 51988115330 (receipt ZIP SHA-256
+`79bbd726ff7f67db852c1906dfe139641f710b3e543960bdf2ae3fc8e1dd2fe0`)
+is strict 6/10, preserving both native controls and all four PE
+trailing controls with literal ordered 144000 audible frames.
+PE32 EVENT single lost exactly 960 terminal frames, FUNCTION single
+720; PE64 EVENT single lost 720, FUNCTION single 480. Both same-header
+and separate-header guard variants are exact in both ABIs. All PE
+lanes used the same prior force waveform, same actual suspension and
+zero-monitor prewarm, callback count and cleanup receipts. This
+reproduces forced terminal loss across callback modes and shows
+trailing runway, not the header boundary alone, removes the
+**observable** defect. Silence padding is not a production repair.
+
+Exact source control flow:
+
+* `pulse.c` timer nominally retires admitted local bytes per period;
+  `pulse_get_position` computes `clock_written-held_bytes`.
+  Admission does not mean the server has played data.
+* `waveform.c` WOD_MarkDoneHeaders removes queue entries based on
+  IAudioClock; WOD_PushData emits WOM_DONE, and the next invocation
+  with empty first header stops/resets. Immediate explicit close
+  also stops. Pulse Stop corks without drain, Reset skips flush when
+  nominal held==0, Release disconnects. A source model can therefore
+  report completion while independently modelled accepted bytes
+  remain pending, then destroy those bytes.
+* `verify_terminal.py /path/to/exact/applied/source` extracts the
+  actual candidate and predecessor source by exact hashes, including
+  WOD empty branch, WINMM close Stop branch and actual Pulse
+  disconnect block; strict C control tests reproduce the model
+  failure in both auto Stop/Reset and explicit Close Stop, verify
+  both consumed controls drop zero, and show an outstanding second
+  header defers automatic Stop. All five controls passed locally.
+  The model's host-consumed bytes are explicitly fake, not a hosted
+  playback receipt. Existing source admission controls cover
+  explicit Stop and Reset, invalid running/locked cases, haptic
+  isolation and admission recovery; no production state change here.
+* Do not add blanket asynchronous drain: libpulse v16.1
+  `src/pulsecore/protocol-native.c` lines 1407–1413 can immediately ACK
+  when the memblockq is unreadable; lines 1437–1443 suppress restart
+  prebuffering when drain is pending; 1471–1489 contain actual
+  underrun/safe-removal acknowledgment. `src/pulse/operation.h`
+  44–48 documents cancel disables the client callback but does
+  not stop server-side execution; `src/pulse/stream.h` 575–580
+  allows only one drain per stream. Consequently an unconditional
+  drain on explicit Pause/Stop or naive cancellation/reissue
+  changes state semantics and does not prove physical output.
+
+The next diagnostic is archive-only with same sealed candidate:
+native reference and original force-prewarm must pass, then both
+PE ABIs directly use shared IAudioClient event-driven rendering,
+AC_BUFLEN=1s and the same WinMM Initialize flags, no WinMM callback.
+They submit exactly the prior 144000-frame payload unchanged,
+under actual suspended 3.5s / explicit Stop / same corked-stream
+zero-monitor prewarm / Start. The fixture records actual buffer
+size/frequency, pending data during suspension, unchanged paused
+logical position, same active WinePulse driver PID/index and
+strict exact ordered capture. The terminal criterion is actual
+GetPosition=576000 (byte units, frequency=192000), all 144000
+submitted and GetCurrentPadding=0.
+
+Arm A calls Stop/Reset/release immediately upon that logical
+criterion, **before** printing a receipt or waiting for host
+commands. Arm B keeps the identical stream running, with no
+further writes, until the independently routed actual monitor
+contains the literal full audible sequence (at most 5s), then
+calls identical Stop/Reset/release. Both verify position/padding
+reset to zero. Independent monitor alignment and post-close
+progress remain required in both, no extra or interior silence,
+no extra/partial/missing frames accepted. The hold is a bounded
+diagnostic intervention, not a user/product sleep or an assertion
+about hardware consumption. If A loses terminal data and B is
+exact, it isolates early retirement/terminal destruction at the
+WASAPI/backend boundary without WinMM callback scheduling. If
+both exact, the defect is not reproduced under this direct
+route. If both red, a terminal wait alone is insufficient.
+If direct route prerequisites fail, report unverified. Driver
+timing/physical consumption, error handling and rate changes
+remain distinct pending work. No broad repair, new build,
+product change or weaker oracle; actual outcome pending.
