@@ -5,6 +5,7 @@ worker=pathlib.Path(__file__).with_name("prep-worker.sh")
 for method,scenario,expected in [
     ("synthetic","ok",0),("headless","ok",0),("synthetic","late-pipe",0),("synthetic","delayed-hives",0),("synthetic","boot-fail",53),
     ("synthetic","missing",1),("synthetic","bad-marker",1),("synthetic","quiesce-fail",99),
+    ("synthetic","no-owner",0),("synthetic","kill-error",99),
 ]:
     with tempfile.TemporaryDirectory() as d:
         root=pathlib.Path(d)
@@ -45,6 +46,8 @@ fi
 set -eu
 printf 'server%s\n' "$1" >> "$TEST_ORDER"
 if [[ "$CASE" == quiesce-fail && "$1" == -w ]]; then exit 1; fi
+if [[ "$CASE" == no-owner && "$1" == -k ]]; then exit 1; fi
+if [[ "$CASE" == kill-error && "$1" == -k ]]; then exit 2; fi
 if [[ "$CASE" == delayed-hives && "$1" == -k ]]; then
     for hive in system.reg user.reg userdef.reg; do [[ -s "$WINEPREFIX/$hive" ]]; done
 fi
@@ -54,7 +57,7 @@ fi
         assert p.returncode==expected,(method,scenario,p.returncode,p.stdout,p.stderr)
         order=(work/"order.txt").read_text().splitlines()
         assert order[0]=="wineboot.exe" and order[-2:]==["server-k","server-w"],(scenario,order)
-        if scenario in ("ok","late-pipe","delayed-hives"):
+        if scenario in ("ok","late-pipe","delayed-hives","no-owner"):
             assert order==["wineboot.exe","server-k","server-w","pe32.exe","server-k","server-w","pe64.exe","server-k","server-w"],order
             assert "REGISTRY_READY_BEFORE_QUIESCE" in (lane/"bootstrap-cleanup.log").read_text()
             assert "REGISTRY_READY_AFTER_QUIESCE" in (lane/"bootstrap-cleanup.log").read_text()
@@ -64,6 +67,8 @@ fi
         if scenario=="late-pipe":
             assert "LATE_DESCENDANT_DRAINED" in (lane/"bootstrap.log").read_text()
             assert json.loads((lane/"bootstrap.log.status").read_text())["capture_complete"]
-        assert (work/"unknown-server-state").exists()==(scenario=="quiesce-fail")
-        assert ("PRIVATE_SERVER_QUIESCED" in (lane/"bootstrap-cleanup.log").read_text())==(scenario!="quiesce-fail")
-print("SDL_PREP_WORKER_SELFTEST_PASS 4 normal mock paths + 4 negative controls; async drain and passive hive persistence")
+        assert (work/"unknown-server-state").exists()==(scenario in ("quiesce-fail","kill-error"))
+        assert ("PRIVATE_SERVER_QUIESCED" in (lane/"bootstrap-cleanup.log").read_text())==(scenario not in ("quiesce-fail","kill-error"))
+        if scenario=="no-owner":assert '"disposition": "KILL_RC1_POST_QUIESCENT"' in (lane/"bootstrap-cleanup.log").read_text()
+        if scenario=="kill-error":assert '"rc": 2' in (lane/"bootstrap-cleanup.log").read_text()
+print("SDL_PREP_WORKER_SELFTEST_PASS 5 normal mock paths + 5 negative controls; exact lock and process witness, async drain and passive persistence")

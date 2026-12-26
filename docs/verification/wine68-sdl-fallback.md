@@ -23,3 +23,41 @@ The next gate explicitly prepares fresh prefixes before the SDL test. It first d
 The Wine process no longer has a file-size limit on its entire filesystem writing. A pipe drains and bounds the evidence output, with a separate overflow status; unrelated prefix writes are not limited by the logger. The old implicit bootstrap and exit53 evidence remains preserved; the exact root cause (mock bootstrap, size restriction, or other setup issue) is not yet isolated. Existing archive seal, source contract, fixture, SDL loader control, PE test executable and runtime oracle are unchanged. Hosted runtime is still required.
 
 Local harness-only controls: eight prep worker fake-process paths (four normal and four negative) verified required DLL guard, both ABI markers, direct-exit-triggered quiescence, retained-pipe drain after release, passive delayed registry persistence, command ordering, and retention on cleanup failure. After successful direct wineboot, wait passively up to 40 seconds for system.reg, user.reg and userdef.reg with valid Wine registry headers before quiescing, and recheck after quiescence. Never inject registry data. Each prep command is separately quiesced in the same selected testbed; the two startup probes use the same prepared prefix. The actual SDL test follows a fresh synthetic testbed/new server and unchanged oracle. Final ten bounded-capture controls verified zero/exact/overflow, exact nonzero exit, direct and external timeout, real detached inherited pipe with bounded return, real detached descendant released after direct-exit marker and drained to EOF, and a 17 MiB unrelated write unaffected by a 64 KiB evidence cap. The capture helper publishes atomic direct-exit and final status sidecars, separately recording direct exit, overflow, timeout, retained pipe and completion. It never signals unrelated processes; an external timeout wrapper is preserved, and only the owned direct process is terminated by the additional hard deadline. The shell starts private prefix quiescence when the direct exit marker arrives, while capture is still draining, so inherited Wine output cannot block cleanup. An unresolved pipe at the post-exit deadline is incomplete, never treated as success. Workflow YAML/bash syntax passes. These are not actual Wine startup results.
+
+The explicit-bootstrap retry (run 51961244165) sealed the same producer
+and completed direct wineboot exit 0 with complete bounded capture.
+Evidence ZIP 17917033578 (SHA-256
+`abe15ecbe094b17b91cbeb359810876602648b55dcee581aad7d0c902e935177`)
+contains `REGISTRY_READY_BEFORE_QUIESCE` but no subsequent cleanup
+marker; the unknown-server state blocked both the next setup lane and
+all actual PE32/PE64 product lanes. The old log did not record which
+cleanup command returned what, so the exact cause remains unverified.
+
+The exact applied Wine server source explains a possible no-owner
+case: `server/main.c` exits with `!kill_lock_owner` for `-k`;
+`server/request.c` returns zero for an absent/unlocked server, and
+also on some failure paths. In addition, `-w` exits zero regardless
+of the returned `wait_for_lock` status. Neither result alone establishes
+quiescence. The shared diagnostic helper now identifies the exact
+prefix by its canonical directory, derives the source-defined Linux
+server lock path from that prefix's device/inode and UID, queries
+`F_GETLK` without creating/truncating the lock itself, and checks
+same-prefix staged process identities. A held lock must belong to
+a witnessed staged wineserver; foreign/unknown ownership is not
+signalled. Bounded exact-prefix `-k` and `-w` commands record exit
+codes and bounded output. A `-k` return of 1 is accepted only with
+an independently quiescent post-state (not as proof of an absent
+pre-state). Both post-observations must establish an unchanged prefix
+identity, no held lock, no live same-prefix staged Wine process and
+no uncertain process identity. Other kill failures, nonzero wait,
+timeout, or unsafe observations retain the unknown-state marker and
+prevent deletion or continuation. No generic process kill or alternate
+prefix is used. Actual SDL oracle and archive seal are unchanged.
+
+Local controls cover actual Linux lock ownership/release, real
+same-prefix process discrimination, decision negatives (unknown/foreign
+owner, held lock, retained client, changed identity, ineffective wait,
+kill errors and timeouts) and ten mock worker paths. The new mock
+`-k` return-1 case succeeds only after independent absence evidence;
+the return-2 and wait-error cases remain stopped. These are harness
+controls, not actual SDL or Wine runtime success.

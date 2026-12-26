@@ -18,27 +18,27 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Require exact previous SDL diagnostic and bootstrap-only scope
+      - name: Require exact prior SDL diagnostic and quiescence-only scope
         run: |
           set -euo pipefail
-          parent=22db347502f816719555228f8af11fae83e363a8
+          parent=2053417c998f7b713c1e333b4cecdad248c96885
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-sdl-fallback &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 7781babc28e6f7745236d67dad4d6d4b6da1c20c ]]
+             "$(git rev-parse "$parent^{tree}")" == 108409e6c15d47b288242773f404ef1a6fda2709 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-format-batch/seal.sh)" == 767e6ae9e4645cf6e68669762278da59e171e111 &&
              "$(git rev-parse HEAD:dlls/winebus.sys/main.c)" == 868768d025835b4fe8f379ac93e9e3b54f809b94 &&
              "$(git rev-parse HEAD:patches/valve-device-input/0001-valve-device-input.patch)" == 23b8079f415e0dfb331169fb4122976d6f7c37b0 ]]
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/changed"
-          { printf 'M\t%s\n' .github/workflows/wine68-sdl-fallback.yml docs/verification/wine68-sdl-fallback.md diagnostics/wine68-sdl-fallback/run.sh; printf 'A\t%s\n' diagnostics/wine68-sdl-fallback/{capture.py,test-capture.py,prep-worker.sh,test-prep-worker.py}; } | sort | cmp - "$RUNNER_TEMP/changed"
+          { printf 'M\t%s\n' .github/workflows/wine68-sdl-fallback.yml docs/verification/wine68-sdl-fallback.md diagnostics/wine68-sdl-fallback/{run.sh,prep-worker.sh,test-prep-worker.py}; printf 'A\t%s\n' diagnostics/wine68-sdl-fallback/{quiesce.py,test-quiesce.py}; } | sort | cmp - "$RUNNER_TEMP/changed"
           mkdir -m 700 "$RUNNER_TEMP/results"
           printf 'NOT_RUN: source/fixture setup pending\n' >"$RUNNER_TEMP/results/status.txt"
           cd diagnostics/wine68-sdl-fallback
-          printf '%s\n' '14921ef549439bd82451d9d6dd5fe50e251c8a2af4d7f266d5c5e098d4102b40  fixture.umockdev' 'ef1d688798d5a24b1251902af0e19a356bf3daaf4f3703b6fb7ea585b0298f32  precheck.py' '88f855062f0c3722e05fcfe4b6addaebb6aba308f8fd799a6f47e5643235f8b4  failing-sdl.c' '968967cc4d810b78a4bd179bdad4dc7229bf79c390b70270a966d5b5680b5498  loader-check.c' '81a760eea42bf990627ae24147738ab997addb582e3e49a2c709b9a7c1a791d9  probe.c' 'd93ca7e3c26bb50536425f9dd1c5fa527fe9bdbf504bf66645c6c384d1c973d3  oracle.py' '6d035a7e9eab2af3d6b2ef7ea0b049962488b7eff372d024d00f41f7e4c1b77e  test-oracle.py' '18e04d50894b9b4cd7b8fc764980d1b3ca75a4ebe1a3f082ac13e92f5ef3a12d  run.sh' 'abbef0f046ab732e3c66cdd7b09fe26deaa492822136dcbaa0329dd46e86fedb  test-source.py' | sha256sum -c -
+          printf '%s\n' '14921ef549439bd82451d9d6dd5fe50e251c8a2af4d7f266d5c5e098d4102b40  fixture.umockdev' 'ef1d688798d5a24b1251902af0e19a356bf3daaf4f3703b6fb7ea585b0298f32  precheck.py' '88f855062f0c3722e05fcfe4b6addaebb6aba308f8fd799a6f47e5643235f8b4  failing-sdl.c' '968967cc4d810b78a4bd179bdad4dc7229bf79c390b70270a966d5b5680b5498  loader-check.c' '81a760eea42bf990627ae24147738ab997addb582e3e49a2c709b9a7c1a791d9  probe.c' 'd93ca7e3c26bb50536425f9dd1c5fa527fe9bdbf504bf66645c6c384d1c973d3  oracle.py' '6d035a7e9eab2af3d6b2ef7ea0b049962488b7eff372d024d00f41f7e4c1b77e  test-oracle.py' '005f403c092223b764a587238de7e637aaf55afa0c6458a69b830b5b476f3b43  run.sh' 'abbef0f046ab732e3c66cdd7b09fe26deaa492822136dcbaa0329dd46e86fedb  test-source.py' | sha256sum -c -
           printf '%s\n' '11012666c71139d8885090b1fb05dc1bcd64df31f076dedb6ac20e5863665240  seal.py' '9dfe105befaee319883916fafdd4f12e3341a4cc983f003437e162ec0b7d83df  startup_oracle.py' '7849568617aee020f70152b48ba2d911f3713febcb6c55302fa7f7733516ae28  test-seal.py' | sha256sum -c -
           [[ "$(git rev-parse HEAD:diagnostics/wine68-sdl-fallback/startup_oracle.py)" == 6288185901113e2ccd4bb8f728b742980111bd4f ]]
-          printf '%s\n' 'ea142cd33394e340ded10f38b6f9b429fcef01e104ea0e5a745b64a29d70118e  capture.py' 'c38bbe593edd4398ce873053733f2d54272237ad5a32b78d21c70a6305144a97  test-capture.py' '322568f5c8a78320f625ef7d9eefc22f9efad63d6ea92309b08768b6b2026146  prep-worker.sh' 'ecf2bdd2bf674b0961cbcaf474dac195f8c2f4c6ecae35ab296909feb257f0d2  test-prep-worker.py' | sha256sum -c -
+          printf '%s\n' 'ea142cd33394e340ded10f38b6f9b429fcef01e104ea0e5a745b64a29d70118e  capture.py' 'c38bbe593edd4398ce873053733f2d54272237ad5a32b78d21c70a6305144a97  test-capture.py' '491f87c2266b53578ea9b98f5724e8076e79ecd1a6b3d16dc9b36aa3ba085b86  prep-worker.sh' '31a9c2b13d06e34d5aecfecd930160c3de77ac0c21802ee3c13913ab5ae22a26  test-prep-worker.py' '0fc71312a5d99633abf32b0a01e0e5429d5cafee01142360a75502b3351297c1  quiesce.py' 'aca616589b37a50c5c41f7d928a12d820f490c73abc23afadd2df83a70153fa9  test-quiesce.py' | sha256sum -c -
       - name: Install fixture and runtime dependencies
         timeout-minutes: 8
         run: |
@@ -51,6 +51,7 @@ jobs:
           python3 -B diagnostics/wine68-sdl-fallback/test-source.py . | tee "$RUNNER_TEMP/results/source-control.log"
           python3 -B diagnostics/wine68-sdl-fallback/test-oracle.py | tee "$RUNNER_TEMP/results/oracle-control.log"
           python3 -B diagnostics/wine68-sdl-fallback/test-capture.py | tee "$RUNNER_TEMP/results/capture-control.log"
+          python3 -B diagnostics/wine68-sdl-fallback/test-quiesce.py 2>&1 | tee "$RUNNER_TEMP/results/quiesce-control.log"
           python3 -B diagnostics/wine68-sdl-fallback/test-prep-worker.py | tee "$RUNNER_TEMP/results/prep-worker-control.log"
       - name: Seal proven immutable push producer and both raw startup witnesses
         timeout-minutes: 13

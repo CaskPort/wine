@@ -66,12 +66,7 @@ run_captured() {
 
 quiesce() {
     local prefix=$1 log=$2
-    local flag
-    for flag in -k -w; do
-        timeout --kill-after=5s 30s "$install/bin/wineserver" "$flag" >>"$log" 2>&1 || return 1
-    done
-    rm -- "$work/unknown-server-state"
-    printf 'PRIVATE_SERVER_QUIESCED\n' >> "$log"
+    python3 -B "$base/quiesce.py" "$install" "$work" "$prefix" "$log"
 }
 
 rc=0
