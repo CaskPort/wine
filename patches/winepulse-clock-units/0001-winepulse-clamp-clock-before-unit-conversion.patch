@@ -1,0 +1,23 @@
+diff --git a/dlls/winepulse.drv/pulse.c b/dlls/winepulse.drv/pulse.c
+index a0c141c..e170719 100644
+--- a/dlls/winepulse.drv/pulse.c
++++ b/dlls/winepulse.drv/pulse.c
+@@ -4206,14 +4206,14 @@
+ 
+     *params->pos = stream->clock_written - stream->held_bytes;
+ 
+-    if (stream->share == AUDCLNT_SHAREMODE_EXCLUSIVE || params->device)
+-        *params->pos /= pa_frame_size(&stream->ss);
+-
+-    /* Make time never go backwards */
++    /* Keep the monotonic floor in bytes for both clock interfaces. */
+     if (*params->pos < stream->clock_lastpos)
+         *params->pos = stream->clock_lastpos;
+     else
+         stream->clock_lastpos = *params->pos;
++
++    if (stream->share == AUDCLNT_SHAREMODE_EXCLUSIVE || params->device)
++        *params->pos /= pa_frame_size(&stream->ss);
+     pulse_unlock();
+ 
+     TRACE("%p Position: %u\n", stream, (unsigned)*params->pos);
