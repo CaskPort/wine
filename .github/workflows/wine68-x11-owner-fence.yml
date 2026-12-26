@@ -24,8 +24,8 @@ jobs:
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-x11-owner-fence &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
-             "$(git show -s --format=%P HEAD)" == 65264717c8932ad8a2b81297fa3a1234306f4fb6 &&
-             "$(git rev-parse HEAD^1^{tree})" == 8cd42789f1f1664b62819bafd2a00d2b71104fa0 ]]
+             "$(git show -s --format=%P HEAD)" == c7a621cd49144366674d8cad9b41e747ec737247 &&
+             "$(git rev-parse HEAD^1^{tree})" == e891903cb1b057adf5d60e7679b1c14bc01145d5 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
           [[ "$(git rev-parse HEAD:patches/series.conf)" == ef23c1d7996cc2fe9cbbc2e966bab671c475cf77 ]]
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/raw-owner-state.c)" == 13d0e4a538c8e0ddaf4c395b2ab7659894d39b78 ]]
@@ -33,14 +33,14 @@ jobs:
           [[ "$(git rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-raw-owner-source.py)" == a3b78e53ca8257b68c927ae61a44326ba30677b3 ]]
           [[ "$(git rev-parse HEAD:docs/patches/wine68-x11-raw-owner-fence.md)" == 1f28e1f088d851eb2404de2ce248196cc7b04c81 ]]
           git diff --name-only --no-renames HEAD^ HEAD | sort > "$RUNNER_TEMP/changed"
-          printf '%s\n' diagnostics/wine68-xorg-mouse/raw-owner-state.c diagnostics/wine68-xorg-mouse/native-owner-fence.py diagnostics/wine68-xorg-mouse/test-raw-owner-source.py docs/patches/wine68-x11-raw-owner-fence.md .github/workflows/wine68-x11-owner-fence.yml | sort | cmp - "$RUNNER_TEMP/changed"
+          printf '%s\n' .github/workflows/wine68-x11-owner-fence.yml | sort | cmp - "$RUNNER_TEMP/changed"
           mkdir -m 700 "$RUNNER_TEMP/evidence"
       - name: Strict source assumptions (apply source only, never build Wine)
         run: |
           set -euo pipefail
           bash scripts/apply-patches.sh --all --check --backend git-apply | tee "$RUNNER_TEMP/evidence/apply-check.log"
           bash scripts/apply-patches.sh --all --backend git-apply | tee "$RUNNER_TEMP/evidence/apply.log"
-          grep -F '106 patchsets, 653 files' "$RUNNER_TEMP/evidence/apply.log"
+          grep -F '106 patchsets, 650 files' "$RUNNER_TEMP/evidence/apply.log"
           python3 -B diagnostics/wine68-xorg-mouse/test-raw-owner-source.py . | tee "$RUNNER_TEMP/evidence/source-contract.log"
           grep -Fx 'X11_RAW_OWNER_SOURCE_ASSUMPTIONS_PASS 11 exact source files' "$RUNNER_TEMP/evidence/source-contract.log"
       - name: Compile and execute bounded owner state machine (not linked into Wine)
