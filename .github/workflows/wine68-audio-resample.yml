@@ -1,4 +1,4 @@
-name: Wine68 no-rewind native/PE PCM timing discriminator (diagnostic only)
+name: Wine68 terminal playback trace (archive diagnostic only)
 'on':
   push:
     branches: [dot/diag-wine68-audio-resample]
@@ -23,22 +23,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          parent=71c3f5b53fba3015250bef98a5764c800fc90100
+          parent=af887428568a34c03d072139ed5f556b64d59a6e
           [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
              "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
              "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine68-audio-resample &&
              "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
-             "$(git rev-parse "$parent^{tree}")" == 8fef53169b653eaba61fe0b76d6ee21cb23349f1 ]]
+             "$(git rev-parse "$parent^{tree}")" == e15f295623e1a5f9b0ab52f75c8694ca04830324 ]]
           mkdir -m 700 "$RUNNER_TEMP/results"
           git diff --name-status --no-renames "$parent" HEAD | sort > "$RUNNER_TEMP/scope"
           { printf 'M\t%s\n' .github/workflows/wine68-audio-resample.yml docs/verification/wine68-audio-resample.md diagnostics/wine68-audio/capture.py;
-            printf 'A\t%s\n' diagnostics/wine68-audio/{wine_rewind_capture.py,test-wine-rewind.py}; } | sort | cmp - "$RUNNER_TEMP/scope"
+            printf 'A\t%s\n' diagnostics/wine68-audio/{terminal_trace.c,terminal_trace.py,terminal_capture.py,test-terminal.py}; } | sort | cmp - "$RUNNER_TEMP/scope"
           for f in $(cut -f2 "$RUNNER_TEMP/scope"); do
              [[ "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" == 100644 ]]
           done
           cd diagnostics/wine68-audio
           sha256sum --strict -c - <<'FIXTURES'
-          c6f8614967d37a91179239695e4cbd07b83efbed7ad4d64403fbde5059b9b69a  capture.py
+          19d9f9da2769b804f9617c62f986366d478150be8f6c893645b8aa4ba634f277  capture.py
           949e037847c4632638ee7246509944fa3c411bc6646c71599de1aa2858e146ae  metadata.py
           e5ee97a07ce320cdc3b0eb8671377e6289b2afef7417f2f22565221c9b0225d6  native.c
           32efbc535ec32121fe46a7ac56be7e984339a9bb0860f62b69eefae590e4c95c  oracle.py
@@ -47,9 +47,13 @@ jobs:
           8ea12df25f212e5a2069d92f2a8fbd7bb2a35ac8317c1e35687635ce05f3f149  rewind_capture.py
           761464fe843492e9cc468e55b092d02b840c4998a700b037b996571eac8d792b  seal.py
           9dfe105befaee319883916fafdd4f12e3341a4cc983f003437e162ec0b7d83df  startup_oracle.py
+          48cebc9aac63b01039ae6604ca865e2027133f3a0fc2c22b00fe4eaf6c5c3d5f  terminal_capture.py
+          cf87d4bb8e622e3236e12edf6d340ee030f018a193cef0169d4e1b5b5489c204  terminal_trace.c
+          e6c7b03aabba20a44178435339ca76981725432e4d4b51062429746f883d6852  terminal_trace.py
           65e259d5f4d5befeede5025e8c20ae3b769342742525d8ae5a344f6c652ebe5f  test-quiesce.py
           055a7ab0b58d30abb7990d65e92047ae144d103c6423ec69e8238436ef12aae0  test-rewind.py
           7849568617aee020f70152b48ba2d911f3713febcb6c55302fa7f7733516ae28  test-seal.py
+          8fb09693bd2b0d6aa13b34aedf471e9120e8d5b23f94cc7020306cf14dccf357  test-terminal.py
           7c74f58bb00b7d39e5a88f8df8c156d69bd679d5d5a17bac87d472e89f185e4a  test-wine-rewind.py
           6b28a9bec35f4cb070a148665898f42319b543ec8631ebcad54bbb6e161e878a  wine_rewind_capture.py
           FIXTURES
@@ -69,6 +73,8 @@ jobs:
           /usr/bin/python3 -B test-quiesce.py 2>&1 | tee "$RUNNER_TEMP/results/quiesce-controls.log"
           /usr/bin/python3 -B test-rewind.py 2>&1 | tee "$RUNNER_TEMP/results/rewind-controls.log"
           /usr/bin/python3 -B test-wine-rewind.py 2>&1 | tee "$RUNNER_TEMP/results/wine-rewind-controls.log"
+          /usr/bin/python3 -B test-terminal.py 2>&1 | tee "$RUNNER_TEMP/results/terminal-controls.log"
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared terminal_trace.c -Wl,-z,defs -o terminal_trace.so $(pkg-config --cflags --libs libpulse) -ldl
           cc -std=c11 -O2 -Wall -Wextra -Werror native.c -o native $(pkg-config --cflags --libs libpulse)
           for arch in i686 x86_64; do
             bits=64; if [[ "$arch" == i686 ]]; then bits=32; fi
@@ -117,16 +123,16 @@ jobs:
           test -s lib/wine/x86_64-unix/winepulse.so
           sha256sum bin/wine bin/wineserver lib/wine/x86_64-unix/winepulse.so > "$r/installed-audio.sha256"
           mark complete
-      - name: Actual no-rewind fixed reference and native variable and PE32/64 close-hold-prime PCM
+      - name: Actual native drain and PE32/64 close-hold terminal trace
         timeout-minutes: 30
         run: |
           set -euo pipefail
-          unset GH_TOKEN GITHUB_TOKEN DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY
+          unset GH_TOKEN GITHUB_TOKEN DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY LD_PRELOAD CASKPORT_PA_TRACE
           cd "$RUNNER_TEMP/install68"
           sha256sum -c "$RUNNER_TEMP/results/installed-audio.sha256"
           cd "$GITHUB_WORKSPACE/diagnostics/wine68-audio"
           set +e
-          xvfb-run -a /usr/bin/python3 -B wine_rewind_capture.py
+          xvfb-run -a /usr/bin/python3 -B terminal_capture.py
           rc=$?
           set -e
           cd "$RUNNER_TEMP/install68"
@@ -141,13 +147,9 @@ jobs:
           import stat,sys,re
           from pathlib import Path
           p=Path(sys.argv[1]); assert p.is_dir() and not p.is_symlink()
-          names=set("oracle-controls.log metadata-controls.log quiesce-controls.log rewind-controls.log wine-rewind-controls.log seal-controls.log seal-phase.log seal.log seal.json startup-binary-hashes.txt installed-audio.sha256 installed-after.log pulse-version.log".split())
-          trials=((0,"fixed-close","trivial"),)+tuple(
-              (b,e,m) for m in ("trivial","auto")
-              for b,e in ((0,"variable-close"),(0,"variable-prime"),
-                          (32,"close"),(32,"hold"),(32,"prime"),
-                          (64,"close"),(64,"hold"),(64,"prime")))
-          assert len(trials)==17
+          names=set("oracle-controls.log metadata-controls.log quiesce-controls.log rewind-controls.log wine-rewind-controls.log terminal-controls.log seal-controls.log seal-phase.log seal.log seal.json startup-binary-hashes.txt installed-audio.sha256 installed-after.log pulse-version.log".split())
+          trials=((0,"variable-close","trivial"),(32,"close","trivial"),(32,"hold","trivial"),
+                  (64,"close","trivial"),(64,"hold","trivial"))
           names.update(f"pe{bits}-{mode}-{method}-audio.log" for bits,mode,method in trials)
           files=list(p.iterdir())
           assert files and len(files)<=len(names)
@@ -159,7 +161,7 @@ jobs:
         if: always() && steps.evidence.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: wine68-audio-no-rewind-evidence-${{ github.run_id }}
+          name: wine68-audio-terminal-evidence-${{ github.run_id }}
           path: ${{ runner.temp }}/results/
           if-no-files-found: error
           retention-days: 7

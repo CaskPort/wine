@@ -359,3 +359,107 @@ unknown cleanup stops all subsequent rows and retains only private
 runner-local files. Actual 17-lane result pending; local synthetic
 inventory/metadata/cleanup controls plus the existing fixture and seal
 tests passed. No physical audio or PipeWire runtime claim.
+
+## Actual 17-lane no-rewind result: artifact 17919979902
+
+The exact evidence ZIP artifact 17919979902 is 20951 bytes, SHA-256
+`61a0e736a0fdba20cb75888a0be0a6c07fcff8ba65db788d692f54ba48b8fe5a`.
+All 17 lanes witnessed `norewinds=true`, same negotiated format and
+expected actual method, and all PE prefixes were independently quiesced.
+Strict five passes of 17. Native fixed trivial cold and native variable
+trivial close/prime, plus both Wine trivial HOLD lanes, were exact.
+The four Wine trivial CLOSE/PRIME lanes failed at the tail only despite
+WHDR_DONE and successful waveOutClose, with no leading or spill samples.
+The strict oracle is unchanged.
+
+| Route | Close (bad/quiet-tail) | Hold | Prime |
+|---|---:|---:|---:|
+| Native variable trivial | 0/0 | — | 0/0 |
+| Native variable auto, actual Speex | 12/8 | — | 12/8 |
+| PE32 trivial | 480/480 | 0/0 | 480/480 |
+| PE64 trivial | 720/720 | 0/0 | 720/720 |
+| PE32 auto | 560/556 | 68/64 | 496/492 |
+| PE64 auto | 550/546 | 298/294 | 499/495 |
+
+Native variable auto and Wine auto have additional edge error and
+primed auto pre-active spill. The trivial comparison removes both
+known confounders (native rewind cold loss and Speex edge response)
+and exposes a genuine residual Wine terminal path failure under the
+measured conditions: 10 ms (480 frames) PE32 and 15 ms (720 frames)
+PE64. Existing HOLD is only a discriminator; adding a fixed sleep to
+product code would not be a valid repair. No actual PA terminal drain
+was observed by WHDR_DONE, and a successful waveOutClose is not proof
+that PA rendered the last bytes. Do not modify the resampler or disable
+rewinds globally.
+
+### Source comparison and terminal hypothesis
+
+The exact applied source hashes are:
+`dlls/winmm/waveform.c` SHA-256
+`6e33bb09d4d224c74dd950f8a5b5c4e56d9dc550b327f554292223ac6d6223d9`;
+`dlls/mmdevapi/client.c`
+`6947e694f86591da53e47408712fe7f37158e858188e48fab5f767923e969cea`;
+`dlls/winepulse.drv/pulse.c`
+`8f472b3356118fd97d661b91fffb9a0e8755c10f4fa8640f800e81ee7b219f95`.
+WOD_MarkDoneHeaders (1436–1484) uses IAudioClock position to choose
+completed headers, then WOD_PushData sets WHDR_DONE and calls WOM_DONE
+(1620–1629). WOD_Close can stop the WinMM device immediately
+(1270–1296), while the normal empty-queue push stops/resets it on the
+next event (1503–1510). The mmdevapi client_Stop passes through to
+pulse_stop, which corks playback (3618–3622); pulse_release_stream
+disconnects, no explicit drain (3481–3501). Meanwhile the render timer
+decrements held_bytes one period "regardless of what PA does"
+(3383–3386), and pulse_get_position reports clock_written-held_bytes
+(4207). These operations can report logical completion before real host
+consumption, which is compatible with the observed close/hold contrast.
+
+The [upstream Wine 12.0-rc1 pulse.c](https://github.com/wine-mirror/wine/blob/wine-12.0-rc1/dlls/winepulse.drv/pulse.c)
+blob `0539a4601bef5ded54727d57b90eb4b20b9187f1` already used nominal
+period advance after start, but also read actual Pulse time
+(1590–1605) and explicitly let playback absorb a period of initial
+latency (1619–1628). The current
+`patches/valve-audio/0003-winepulse-process-timer-updates-from-pa-main-loop.patch`
+(SHA-256 `4258594b3118e07731bc731bdf44ee94fd111d63bdf541e0eec7a0a367954db8`)
+removed this startup absorber in favor of the PA event-loop timer.
+[Upstream waveform.c](https://github.com/wine-mirror/wine/blob/wine-12.0-rc1/dlls/winmm/waveform.c)
+blob `5b9134da69626650ad74a4b2f3e2b8df8e881b55` also completes headers by
+clock position (1413–1432), then WOM_DONE (1603). The source delta
+supports the terminal timing hypothesis but neither proves the sole
+cause nor authorizes blindly restoring a startup sleep or changing
+all PA stream stop semantics. A normal explicit pause/reset/discard
+must not be turned into a blocking drain.
+
+### Next archive-only terminal observation
+
+Five isolated trivial/no-rewind trace lanes: native variable close
+(explicit drain positive), PE32/64 close versus existing hold. Use the
+exact previously sealed Wine archive and original PE/native playback
+and PCM oracle. A native diagnostic-only shared object observes actual
+libpulse calls to write, cork, flush, drain and disconnect and caches
+read/write index, playback/sink latency and time from
+`pa_stream_get_timing_info`. No extra timing requests or changes to
+calls, callback, buffering, sleeps or audio content; the interposer is
+only loaded for the player, not the daemon/recorder or registry setup.
+The recorded app PID and actual pactl sink-input index must match,
+and the live process must map the exact interposer and (Wine lanes)
+sealed winepulse.so. Raw logs remain inside private lane storage.
+Only bounded summaries are emitted, including final successful write
+and terminal operation ordering, and actual Wine debug terminal clock,
+client_Stop/Reset/WOD_Close order. A stale (>5 ms), invalid, negative
+or inverted cached index is reported unknown, never zero. A recent
+snapshot is still not an extrapolated current index; even zero client
+queue does not prove sink drained. No PID, raw debug log, raw PCM,
+addresses or prefixes uploaded. Forwarded operation results are
+recorded without inventing callback success; native explicit drainage
+still uses the original observed completion callback.
+
+The trace itself can perturb timing, so same-run native/HOLD positive
+and CLOSE red reproduction are required before interpreting it.
+An unproven trace is reported independently without suppressing the
+original PCM oracle. Exact recent pending bytes at premature terminal
+cork/disconnect plus a fully advanced Wine logical clock would support
+a targeted clock/terminal correction; unknown timing remains unknown.
+Explicit paused/reset behavior, short buffers, queued/continuous
+buffers, two ABIs and genuine end-to-end playback would require
+separate regression tests before a product change. No product patch
+or new Wine build in this step.

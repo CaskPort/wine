@@ -83,7 +83,7 @@ def require_comparison_metadata(row,label,bits,rate_mode,method):
         require(row["resample"] in expected,"unexpected actual resampler for comparison")
 
 
-def capture(bits, mode, method, root, work, trace, rewind=None):
+def capture(bits, mode, method, root, work, trace, rewind=None, terminal=False):
     base=Path(__file__).resolve().parent
     method_name=method
     rate_mode,edge=(None,mode) if bits else mode.split("-",1)
@@ -95,6 +95,8 @@ def capture(bits, mode, method, root, work, trace, rewind=None):
     driver=(wine/"lib/wine/x86_64-unix/winepulse.so").resolve()
     net=work/"pulse.sock"
     server=recorder=app=None
+    route_id=None
+    interposer=(base/"terminal_trace.so").resolve()
     env=dict(os.environ,HOME=str(work),XDG_RUNTIME_DIR=str(work),XDG_CONFIG_HOME=str(work/"cfg"),
              PULSE_SERVER="unix:"+str(net),WINEPREFIX=str(work/"prefix"),
              WINEDLLOVERRIDES="mscoree,mshtml=",WINEDEBUG="-all",
@@ -113,6 +115,7 @@ def capture(bits, mode, method, root, work, trace, rewind=None):
         if rewind is not None:
             require_comparison_metadata(row,label,bits,rate_mode,method_name)
     def stream_witness():
+        nonlocal route_id
         active=[i for i in pactl("sink-inputs")
                 if i["sink"]==sink and not i.get("corked",True) and not i.get("mute",True)]
         require(len(active)<=1,"unexpected concurrent playback")
@@ -125,6 +128,13 @@ def capture(bits, mode, method, root, work, trace, rewind=None):
             except (FileNotFoundError,ProcessLookupError): return False
             if not any(row.endswith(" "+str(driver)) for row in maps.splitlines()): return False
         elif int(pid)!=app.pid: return False
+        if terminal:
+            try: maps=Path(f"/proc/{pid}/maps").read_text()
+            except (FileNotFoundError,ProcessLookupError): return False
+            if not any(row.endswith(" "+str(interposer)) for row in maps.splitlines()): return False
+            index=item.get("index")
+            require(type(index) is int and 0<=index<2**32-1,"invalid sink input index")
+            route_id=(int(pid),index)
         meta("playback",item,True)
         return True
     with (work/"debug.log").open("wb") as logs, (work/"capture.pcm").open("wb") as raw:
@@ -180,7 +190,14 @@ def capture(bits, mode, method, root, work, trace, rewind=None):
                 cmd=[base/"native",rate_mode,edge]
             trace.append(f"capture_at_launch_bytes={os.fstat(raw.fileno()).st_size}")
             began=time.monotonic_ns()
-            app=sp.Popen(cmd,cwd=work,env=env,stdout=sp.PIPE,stderr=logs,text=True)
+            app_env=env
+            if terminal:
+                require(interposer.is_file(),"diagnostic interposer unavailable")
+                raw_trace=work/"terminal.pa"
+                raw_trace.touch(mode=0o600,exist_ok=False)
+                app_env=dict(env,LD_PRELOAD=str(interposer),CASKPORT_PA_TRACE=str(raw_trace))
+                if bits: app_env["WINEDEBUG"]="-all,+timestamp,+pid,+tid,+pulse,+winmm,+mmdevapi"
+            app=sp.Popen(cmd,cwd=work,env=app_env,stdout=sp.PIPE,stderr=logs,text=True)
             witnessed=False
             end=time.monotonic()+25
             while app.poll() is None and time.monotonic()<end:
@@ -212,8 +229,20 @@ def capture(bits, mode, method, root, work, trace, rewind=None):
             data=(work/"capture.pcm").read_bytes()
             trace.append(f"capture_final_bytes={len(data)} post_exit_bytes={len(data)-written}")
             trace.append("capture_sha256="+hashlib.sha256(data).hexdigest())
+            trace_ok=True
+            if terminal:
+                from terminal_trace import terminal_summary
+                try:
+                    require(route_id is not None,"interposer route unproven")
+                    trace.extend(terminal_summary(raw_trace,work/"debug.log",*route_id,bits,frames))
+                except (ValueError,OSError,UnicodeError) as exc:
+                    trace_ok=False
+                    safe_reason=str(exc) if type(exc) is ValueError else type(exc).__name__
+                    trace.append("terminal_trace_unknown="+safe_reason[:160])
             trace.append("phase=strict-oracle")
             trace.append(measure(data,trace))
+            require(trace_ok,"terminal trace unproven")
+
         finally:
             cleanup_ok=True
             # Terminate only our exact Popen handles even if earlier cleanup failed.
@@ -240,7 +269,7 @@ def capture(bits, mode, method, root, work, trace, rewind=None):
                 (work/"unknown-lane-state").unlink()
             require(cleanup_ok,"private lane cleanup unproven; stop and retain")
 
-def main(trial_set=None,rewind=None):
+def main(trial_set=None,rewind=None,terminal=False):
     require(os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and
             os.environ.get("GITHUB_REPOSITORY")=="CaskPort/wine","runner scope")
     root=Path(os.environ["RUNNER_TEMP"])
@@ -250,10 +279,12 @@ def main(trial_set=None,rewind=None):
         lane=(f"PE{bits}_WAVEOUT_{mode.upper()}" if bits else "PULSE_"+mode.upper().replace("-","_"))+"_"+method.upper()
         trace=["lane="+lane,"configured_resample_method="+method]
         if rewind is not None: trace.append("configured_rewind="+rewind)
+        if terminal: trace.append("terminal_interposer=enabled")
         work=Path(tempfile.mkdtemp(dir=root,prefix="audio-fixture."))
         (work/"unknown-lane-state").touch(exist_ok=False)
         try:
-            if rewind is None: capture(bits,mode,method,root,work,trace)
+            if terminal: capture(bits,mode,method,root,work,trace,rewind=rewind,terminal=True)
+            elif rewind is None: capture(bits,mode,method,root,work,trace)
             else: capture(bits,mode,method,root,work,trace,rewind=rewind)
             verdict=lane+"_STEREO_MATCH"
         except Exception as exc:
