@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "repository": "CaskPort/wine",
+  "repository_id": 1389904798,
+  "pr": 81,
+  "head": "4714b312b215da4d62821ac94c5b06846581b9f9",
+  "head_branch": "dot/wine68-rtsp-live-source",
+  "base": "a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b",
+  "base_branch": "dot/wine59-mpeg1-parser-eos",
+  "merge": "074a97131e1e101a806fba486cc2ae5fc57922ea",
+  "merge_tree": "9573a24bf211f8a76d7792c3ed281671f347eb92",
+  "patch_tree": "a46bb4187d83ca24c8ecc119c31c3ab651435183",
+  "series_sha256": "4148e9ff6d6b4b89e72075e04cc543df3dd38ebd289f42699cf685e3ba8d4ff3",
+  "run_id": 51966667464,
+  "job_id": 160671902214,
+  "workflow_id": 400219039,
+  "run_attempt": 1,
+  "inner_sha256": "aac630e20e8216826d8428ed0ca9504dec5747ff990e8f70d12685d918141278",
+  "artifacts": {
+    "candidate": {
+      "id": 17922141544,
+      "name": "wow64-candidate-074a97131e1e101a806fba486cc2ae5fc57922ea-1",
+      "bytes": 521231112,
+      "sha256": "89ef9669853ed45e794ba4315f53c27858711260d5579a037b77e26389bcf3a7",
+      "expires_at": "2027-01-02T16:19:00Z"
+    },
+    "boot": {
+      "id": 17921708099,
+      "name": "wow64-boot-log-074a97131e1e101a806fba486cc2ae5fc57922ea-1",
+      "bytes": 862,
+      "sha256": "e982de165770ed118caf691e69e92e590ed3d4e0b7e725a15c1bda5a57e01e68",
+      "expires_at": "2027-01-02T16:19:52Z"
+    }
+  }
+}

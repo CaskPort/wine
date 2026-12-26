@@ -1,0 +1,120 @@
+name: Wine 81 exact archived RTSP product replay (no rebuild)
+'on':
+  push:
+    branches: [dot/diag-wine81-rtsp-product]
+    paths: [.github/workflows/wine81-rtsp-product.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine81-rtsp-product
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact #81 product parent and diagnostic-only additions
+        run: |
+          set -euo pipefail
+          parent=4714b312b215da4d62821ac94c5b06846581b9f9
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push &&
+             "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF_NAME" == dot/diag-wine81-rtsp-product &&
+             "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == "$parent" &&
+             "$(git rev-parse "$parent^{tree}")" == 9573a24bf211f8a76d7792c3ed281671f347eb92 &&
+             "$(git rev-parse HEAD:patches)" == a46bb4187d83ca24c8ecc119c31c3ab651435183 &&
+             "$(git rev-parse HEAD:patches/series.conf)" == ef23c1d7996cc2fe9cbbc2e966bab671c475cf77 &&
+             "$(git rev-parse HEAD:patches/ge-video-rework/0104-winedmo-mfmediaengine-report-rtsp-streams-as-live.patch)" == bae6adbb6bd14776edccd0da3770e4079b5f8d4e &&
+             ! -e patches/ge-video-rework/0104-mfmediaengine-keep-live-sources-in-the-loading-network-state.patch ]]
+          git diff --name-status --no-renames "$parent" HEAD | LC_ALL=C sort |
+            cmp - <(printf 'A\t%s\n' .github/workflows/wine81-rtsp-product.yml \
+              docs/verification/wine81-rtsp-product-replay.md \
+              scripts/ci/wine81-rtsp-product/{seal.py,test-seal.py,gate.py,test-runtime.py,runtime.py,scan-owned.py,producer-pins.json} | LC_ALL=C sort)
+          mkdir -m 700 "$RUNNER_TEMP/rtsp81-evidence"
+          printf 'NOT_RUN: archive seal pending\n' > "$RUNNER_TEMP/rtsp81-evidence/status.txt"
+          cd scripts/ci/wine81-rtsp-product
+          printf '%s\n' 'ce729d88239c05e664244a6562606737f5cdb12c746329718d9b329b5e16e2f4  producer-pins.json' | sha256sum -c -
+          python3 -B test-seal.py | tee "$RUNNER_TEMP/rtsp81-evidence/seal-selftest.log"
+          python3 -B test-runtime.py 2>&1 | tee "$RUNNER_TEMP/rtsp81-evidence/runtime-policy-selftest.log"
+      - name: Seal exact completed PR merge package and both ABI startup receipt
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=scripts/ci/wine81-rtsp-product
+          r="$RUNNER_TEMP/rtsp81-evidence"; q="$RUNNER_TEMP/rtsp81-meta"; d="$RUNNER_TEMP/rtsp81-download"
+          mkdir -m 700 "$q" "$d"
+          phase=validate-measured-pins
+          trap 'echo "RTSP81_SEAL_FAIL phase=$phase" | tee -a "$r/seal-phase.log"' ERR
+          mark() { phase="$1"; printf 'RTSP81_SEAL phase=%s\n' "$phase" | tee -a "$r/seal-phase.log"; }
+          mapfile -t ids < <(python3 -B "$base/seal.py" --print-ids "$base/producer-pins.json")
+          [[ "${#ids[@]}" == 2 && "${ids[0]}" =~ ^[0-9]+$ && "${ids[1]}" =~ ^[0-9]+$ ]]
+          mark producer-run
+          timeout 30s gh api repos/CaskPort/wine/actions/runs/51966667464 > "$q/run.json"
+          mark producer-job
+          timeout 30s gh api repos/CaskPort/wine/actions/jobs/160671902214 > "$q/job.json"
+          mark producer-merge
+          timeout 30s gh api repos/CaskPort/wine/git/commits/074a97131e1e101a806fba486cc2ae5fc57922ea > "$q/merge.json"
+          for id in "${ids[@]}"; do
+            mark "metadata-$id"
+            timeout 30s gh api "repos/CaskPort/wine/actions/artifacts/$id" > "$q/$id.json"
+            mark "download-$id"
+            timeout 240s gh api "repos/CaskPort/wine/actions/artifacts/$id/zip" > "$d/$id.zip"
+          done
+          unset GH_TOKEN GITHUB_TOKEN
+          mark exact-archive-and-boot
+          python3 -B "$base/seal.py" "$base/producer-pins.json" "$q" "$d" "$RUNNER_TEMP/rtsp81-package" "$r" | tee "$r/seal.log"
+          cp "$RUNNER_TEMP/rtsp81-package/"{BUILD-INFO.txt,SHA256SUMS} "$r/"
+          rm -- "$d/${ids[0]}.zip"
+          mark complete
+          printf 'NOT_RUN: exact product archive and both ABI boot sealed; RTSP pending\n' > "$r/status.txt"
+      - name: Install original loopback-only fixture dependencies (no Wine build)
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091 # runner OS metadata supplied at runtime
+          . /etc/os-release
+          [[ "${ID:-}:${VERSION_ID:-}" == ubuntu:24.04 ]]
+          packages=(
+            gcc gcc-mingw-w64-x86-64 pkg-config xvfb xauth ffmpeg python3-gi python3-gst-1.0
+            gir1.2-gstreamer-1.0 gir1.2-gst-rtsp-server-1.0 libgstrtspserver-1.0-dev iproute2 util-linux
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly
+            libxkbregistry0 libgnutls30t64 libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2
+            libxcursor1 libxrender1 libxinerama1 libgl1 zstd libxkbcommon0 libfontconfig1
+            libasound2t64 libpulse0 libdbus-1-3 libvulkan1 libwayland-client0 libwayland-cursor0
+            libfaudio0 libavcodec60 libavformat60 libavutil58 libswresample4 libswscale7
+          )
+          timeout --kill-after=5s 75s sudo apt-get -o Acquire::Retries=1 update
+          timeout --kill-after=5s 300s sudo apt-get -o Acquire::Retries=1 -o DPkg::Lock::Timeout=10 \
+            install -y --no-install-recommends "${packages[@]}"
+          dpkg-query -W -f='${binary:Package} ${Version}\n' "${packages[@]}" > "$RUNNER_TEMP/rtsp81-evidence/package-versions.txt"
+      - name: Checkout exact original #58 observer source (no mutable branch reference)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 24b97b6ac9629e4f218c98b06f08391c88792eb4
+          path: .rtsp-observers
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Genuine finite/live startup and same-flow RTSP stall/recovery PE64
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          base=scripts/ci/wine81-rtsp-product
+          python3 -B "$base/runtime.py" "$base/producer-pins.json" "$RUNNER_TEMP/rtsp81-package" \
+            "$GITHUB_WORKSPACE/.rtsp-observers" "$RUNNER_TEMP/rtsp81-evidence"
+          printf 'PASS: sealed #81 product PE64 RTSP runtime; producer PE32/64 startup separately verified\n' > "$RUNNER_TEMP/rtsp81-evidence/status.txt"
+      - name: Preserve sanitized verified evidence (never raw guest or private prefix)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine81-rtsp-product-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/rtsp81-evidence/
+          retention-days: 7
+          if-no-files-found: error
