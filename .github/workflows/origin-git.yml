@@ -1,0 +1,30 @@
+name: origin-git
+on:
+  push:
+    branches: [dot/wine31-origin-git]
+    paths:
+      - 'scripts/origin-git.py'
+      - 'scripts/tests/test_origin_git.py'
+      - 'docs/verification/origin-git.md'
+      - '.github/workflows/origin-git.yml'
+  pull_request:
+    paths:
+      - 'scripts/origin-git.py'
+      - 'scripts/tests/test_origin_git.py'
+      - 'docs/verification/origin-git.md'
+      - '.github/workflows/origin-git.yml'
+permissions:
+  contents: read
+concurrency:
+  group: origin-git-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/tests/test_origin_git.py
