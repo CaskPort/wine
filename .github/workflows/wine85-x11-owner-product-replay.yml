@@ -1,0 +1,213 @@
+name: Wine 85 exact product X11 motion replay (no Wine build)
+'on':
+  push:
+    branches: [dot/diag-wine68-x11-owner-product-replay]
+    paths: [.github/workflows/wine85-x11-owner-product-replay.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wine85-x11-owner-product-replay
+  cancel-in-progress: false
+jobs:
+  x11:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact product and replay-only scope
+        run: |
+          set -euo pipefail
+          parent=d8a8687a2ba390f958ac13eb374b5f90fb37de4c
+          [[ "$GITHUB_REPOSITORY" == CaskPort/wine && "$GITHUB_REPOSITORY_ID" == 1389904798 &&
+             "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             "$GITHUB_REF_NAME" == dot/diag-wine68-x11-owner-product-replay && "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+             "$(git show -s --format=%P HEAD)" == "$parent" && "$(git rev-parse "$parent^{tree}")" == 14e940a97867db4022eb5335de70c59bbb8e66c5 &&
+             "$(git rev-parse HEAD:patches)" == 04cde4d1685533f8b88489d921fede0cf223f7ed ]]
+          git diff --name-status --no-renames "$parent" HEAD | sort | cmp - <(printf 'A\t%s\n' .github/workflows/wine85-x11-owner-product-replay.yml diagnostics/wine68-x11-owner-product/stage2b-quiesce.py diagnostics/wine68-x11-owner-product/stage2b-run.py diagnostics/wine68-x11-owner-product/stage2b_owner.py diagnostics/wine68-x11-owner-product/test-stage2b-quiesce.py docs/verification/wine85-x11-owner-product-replay.md scripts/ci/wine85-x11-owner-pins.json scripts/ci/wine85-x11-owner-seal.py scripts/tests/test_wine85_x11_owner_seal.py | sort)
+          printf '%s  %s\n' 74ad3dca2790431da2d4b039dda0beb199baf93ba047c710f69cac0a89fbc69d scripts/ci/wine85-x11-owner-pins.json | sha256sum --strict -c -
+          mkdir -m700 "$RUNNER_TEMP/results" "$RUNNER_TEMP/fresh-boot"
+          printf 'scope_verified\n' > "$RUNNER_TEMP/results/stage.log"
+          python3 -B scripts/tests/test_wine85_x11_owner_seal.py |& tee "$RUNNER_TEMP/results/seal-controls.log"
+      - name: Install isolated Xorg and observer dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            xvfb xserver-xorg-core xserver-xorg-video-dummy fvwm libx11-dev libxi-dev libxtst-dev xauth x11-utils x11-xserver-utils xdotool xinput zstd jq \
+            libfreetype6 libxext6 libxfixes3 libxi6 libxrandr2 libxcursor1 libxrender1 libxinerama1 \
+            libgl1 libgnutls30t64 libwayland-client0 libwayland-cursor0 libxkbcommon0 libxkbregistry0 libxcomposite1 libasound2t64 libpulse0 libfontconfig1 libdbus-1-3 libvulkan1
+      - name: Authenticate original product archive and boot
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf 'fetch\n' >> "$RUNNER_TEMP/results/stage.log"
+          python3 -I scripts/ci/wine85-x11-owner-seal.py fetch scripts/ci/wine85-x11-owner-pins.json "$RUNNER_TEMP/current-provenance" "$RUNNER_TEMP/package"
+      - name: Fresh paired boot, revalidate actual inner archive, unpack
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN GITHUB_HEAD_REF LD_PRELOAD
+          bash scripts/ci/smoke-wow64-boot.sh "$RUNNER_TEMP/package" "$RUNNER_TEMP/fresh-boot" 2>&1 | tee "$RUNNER_TEMP/fresh-boot/boot-step.log"
+          python3 -I scripts/ci/wine85-x11-owner-seal.py verify scripts/ci/wine85-x11-owner-pins.json "$RUNNER_TEMP/current-provenance" "$RUNNER_TEMP/package" "$RUNNER_TEMP/fresh-boot" "$RUNNER_TEMP/results"
+          mkdir "$RUNNER_TEMP/install68"
+          timeout --kill-after=5s 120s zstd -dq -o "$RUNNER_TEMP/install.tar" "$RUNNER_TEMP/package/wine-wow64.tar.zst"
+          timeout --kill-after=5s 90s python3 - "$RUNNER_TEMP/install.tar" "$RUNNER_TEMP/install68" <<'PY2'
+          import sys,tarfile
+          with tarfile.open(sys.argv[1],"r:") as t:t.extractall(sys.argv[2],filter="data")
+          PY2
+          rm "$RUNNER_TEMP/install.tar"
+          [[ -x "$RUNNER_TEMP/install68/bin/wine" && -x "$RUNNER_TEMP/install68/bin/wineserver" ]]
+          printf 'archive_verified\n' >> "$RUNNER_TEMP/results/stage.log"
+      - name: Checkout independent historical fixture
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 608b8ea73409dcbb16f199caefd4e56a8effca3c
+          path: .diag-x11
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check each independent source and adapt owner schema and branch guards
+        run: |
+          set -euo pipefail
+          [[ "$(git -C .diag-x11 rev-parse HEAD)" == 608b8ea73409dcbb16f199caefd4e56a8effca3c ]]
+          dest="$RUNNER_TEMP/x11-product-fixture"
+          mkdir -m700 "$dest"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2b-lane.sh)" == cb29fca7b342290ef8f38fb809661ee44825458c ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/stage2b-lane.sh" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2b-run.py)" == 0373dc0b0f3bfea18b6902209f25c72178f7e466 ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/stage2b-run.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2b_owner.py)" == e9268eaf1dd3d66fe8b34cada576e6f40be1e55e ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/stage2b_owner.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2b_motion.py)" == f79c798953036d5136b840685b915e13c1017d9c ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/stage2b_motion.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage1_motion.py)" == 7cf4c5a16fc15b18997c1c12ffcbd4c0c4db0c3a ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/stage1_motion.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion_wire.py)" == 8a8d7cec3ac828c9a1d2b2e2061cd02a3c4238ef ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/motion_wire.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion-oracle.py)" == f7049fe092450868ca0ae7617db0aeba2f0e1013 ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/motion-oracle.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/fanout-oracle.py)" == cb09c081362474a92bc4d538925f2ae0d76835f6 ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/fanout-oracle.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/focus_gate.py)" == 921127306d3e48f29e943376635666f9eaa41ff4 ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/focus_gate.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/test_focus_gate.py)" == a3df44e359de89f06c5f5e5b943104b0fc6f8a6a ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/test_focus_gate.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/stage2b-quiesce.py)" == c7048d33ac9dc8d9471cfd5b34a29e786fb9740f ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/stage2b-quiesce.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/test-stage2b-quiesce.py)" == 0bbbac3b3e17a41daa841bb72c0de34319580864 ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/test-stage2b-quiesce.py" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/motion-observer.c)" == 38fc24e7be0e09f3c5ac642d5c283d0c324ba15d ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/motion-observer.c" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/relative-motion.c)" == ca79d0676506ae6e6290a76cbda5375b53ff8d06 ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/relative-motion.c" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/native-away.c)" == 854242f96fa772b0b9c99a0c6ee798f578c91182 ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/native-away.c" "$dest/"
+          [[ "$(git -C .diag-x11 rev-parse HEAD:diagnostics/wine68-xorg-mouse/xorg-dummy.conf)" == 03d99d2ff2b4eca6f4aa804bf71c717b5dce2184 ]]
+          cp ".diag-x11/diagnostics/wine68-xorg-mouse/xorg-dummy.conf" "$dest/"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-x11-owner-product/stage2b-run.py)" == c47b6dca89d441e6c9785f1e755099494dcdc525 ]]
+          cp "diagnostics/wine68-x11-owner-product/stage2b-run.py" "$dest/"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-x11-owner-product/stage2b-quiesce.py)" == 8db331ce780608a7c676fb8fa68db2608271e032 ]]
+          cp "diagnostics/wine68-x11-owner-product/stage2b-quiesce.py" "$dest/"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-x11-owner-product/test-stage2b-quiesce.py)" == a51a18c088e3ac6a15bc5693d505b1609ebad847 ]]
+          cp "diagnostics/wine68-x11-owner-product/test-stage2b-quiesce.py" "$dest/"
+          [[ "$(git rev-parse HEAD:diagnostics/wine68-x11-owner-product/stage2b_owner.py)" == 5e45cfecd032d523337fdd812194a9943a223aaa ]]
+          cp "diagnostics/wine68-x11-owner-product/stage2b_owner.py" "$dest/"
+      - name: Compile only harmless PE observers and test independent gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -d "$RUNNER_TEMP/results" ]]
+          cd "$RUNNER_TEMP/x11-product-fixture"
+          PYTHONDONTWRITEBYTECODE=1 python3 stage2b-run.py --import-check | tee "$RUNNER_TEMP/results/selftest-entrypoint.txt"
+          grep -Fx STAGE2B_ENTRYPOINT_IMPORT_PASS "$RUNNER_TEMP/results/selftest-entrypoint.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 fanout-oracle.py | tee "$RUNNER_TEMP/results/selftest-host.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 stage2b_owner.py | tee "$RUNNER_TEMP/results/selftest-stage2b.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 motion_wire.py | tee "$RUNNER_TEMP/results/selftest-wire.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 motion-oracle.py | tee "$RUNNER_TEMP/results/selftest.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test_focus_gate.py | tee "$RUNNER_TEMP/results/selftest-focus.txt"
+          PYTHONDONTWRITEBYTECODE=1 python3 test-stage2b-quiesce.py |& tee "$RUNNER_TEMP/results/selftest-quiesce.txt"
+          gcc -std=c11 -Wall -Wextra -Werror native-away.c -o "$RUNNER_TEMP/native-away" -lX11
+          gcc -std=c11 -Wall -Wextra -Werror relative-motion.c -o "$RUNNER_TEMP/relative-motion" -lXtst -lXi -lX11
+          sha256sum "$RUNNER_TEMP/native-away" "$RUNNER_TEMP/relative-motion" > "$RUNNER_TEMP/results/native-away-sha256.txt"
+          for abi in 32 64; do
+            cc=i686-w64-mingw32-gcc; [[ "$abi" == 32 ]] || cc=x86_64-w64-mingw32-gcc
+            "$cc" -std=c11 -Wall -Wextra -Werror -static motion-observer.c -o "$RUNNER_TEMP/observer-$abi.exe" -luser32
+            file "$RUNNER_TEMP/observer-$abi.exe" | tee -a "$RUNNER_TEMP/results/pe.txt"
+          done
+          grep -Eq 'observer-32.exe:.*PE32 executable' "$RUNNER_TEMP/results/pe.txt"
+          grep -Eq 'observer-64.exe:.*PE32\+ executable' "$RUNNER_TEMP/results/pe.txt"
+          sha256sum "$RUNNER_TEMP"/observer-*.exe > "$RUNNER_TEMP/results/observer-sha256.txt"
+      - name: Actual fenced native relative raw delivery, PE32 and PE64
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/x11-product-fixture"
+          out="$RUNNER_TEMP/results"
+          root="$RUNNER_TEMP/install68"
+          [[ -s "$out/archive-seal.json" ]]
+          failed=0; contained=0
+          for abi in 32 64; do
+            lane="$RUNNER_TEMP/xorg-$abi-fanout"
+            set +e
+            env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" LC_ALL=C RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+              RUNNER_TEMP="$RUNNER_TEMP" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REPOSITORY_ID="$GITHUB_REPOSITORY_ID" \
+              GITHUB_REF_NAME="$GITHUB_REF_NAME" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+              timeout --kill-after=12s 350s bash stage2b-lane.sh "$root" "$RUNNER_TEMP/observer-$abi.exe" "$lane" "$abi" stage2b >"$out/$abi-motion-result.txt" 2>&1
+            rc=$?
+            set -e
+            mkdir "$out/$abi-motion"
+            for f in Xorg.log Xorg.console.log fvwm.log; do
+              if [[ -f "$lane/$f" && ! -L "$lane/$f" ]]; then cp "$lane/$f" "$out/$abi-motion/"; fi
+            done
+            for f in sink.log default.log receiver.log stage2b-owner-state.log WINE_A-owner-lifecycle.log NATIVE-owner-lifecycle.log WINE_B-owner-lifecycle.log WINE_A-sink-wire.log WINE_A-default-wire.log WINE_A-receiver-wire.log NATIVE-sink-wire.log NATIVE-default-wire.log NATIVE-receiver-wire.log WINE_B-sink-wire.log WINE_B-default-wire.log WINE_B-receiver-wire.log WINE_A-motion.log NATIVE-motion.log WINE_B-motion.log native-motion-send.log bootstrap.log bootstrap-cleanup.log cleanup.log away.log native-preflight.log native-preflight-witness.txt focus-witness.log pointer-witness.log host-witness.log xdpyinfo.txt xinput-list.txt xtest-id.txt; do
+              if [[ -f "$lane/probe/$f" && ! -L "$lane/probe/$f" ]]; then cp "$lane/probe/$f" "$out/$abi-motion/"; fi
+            done
+            printf '%s motion %s\n' "$abi" "$rc" | tee -a "$out/verdicts.txt"
+            # No subsequent Wine lane on unknown cleanup; leave the exact private prefix untouched.
+            if [[ -e "$lane/probe/unknown-server-state" || -L "$lane/probe/unknown-server-state" ||
+                  -e "$lane/probe/pfx" || -L "$lane/probe/pfx" || "$rc" == 124 || "$rc" == 137 || "$rc" == 143 ]] ||
+               grep -q 'PRIVATE_SERVER_UNKNOWN' "$out/$abi-motion-result.txt" ||
+               grep -q '"status": "UNKNOWN"' "$out/$abi-motion/"{bootstrap-cleanup.log,cleanup.log} 2>/dev/null; then
+              printf '%s PRIVATE_SERVER_UNKNOWN_STOP\n' "$abi" | tee -a "$out/verdicts.txt"
+              if [[ "$abi" == 32 ]]; then printf '64 motion NOT_RUN_PRIVATE_STATE_UNKNOWN\n' | tee -a "$out/verdicts.txt"; fi
+              failed=$((failed+1)); break
+            fi
+            if [[ "$rc" != 0 ]] || ! grep -Fxq FRESH_PREFIX_REMOVED_AFTER_WAIT "$out/$abi-motion/cleanup.log" ||
+               ! grep -q '"status": "PRIVATE_SERVER_QUIESCED"' "$out/$abi-motion/cleanup.log"; then
+              failed=$((failed+1)); continue
+            fi
+            if ! grep -Fxq NATIVE_MANAGED_PREFLIGHT_PASS "$out/$abi-motion/native-preflight-witness.txt" ||
+               ! grep -Fxq "STAGE2B_NATIVE_RELATIVE_MOTION_PASS $abi" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE2B_OWNER_DELIVERY_WIRE_PASS $abi NATIVE" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE2B_PEER_OWNERSHIP_PASS $abi WINE_A" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE2B_PEER_OWNERSHIP_PASS $abi WINE_B" "$out/$abi-motion-result.txt" ||
+               ! grep -Fxq "STAGE2B_MOTION_PASS $abi" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE2B_FOREGROUND_PASS $abi WINE_A" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "STAGE2B_FOREGROUND_PASS $abi WINE_B" "$out/$abi-motion-result.txt" ||
+               ! grep -Fq "HOST_PHASE_WITNESSED $abi NATIVE NATIVE_DESKTOP_HOST " "$out/$abi-motion-result.txt" ||
+               [[ "$(wc -l < "$out/$abi-motion/host-witness.log")" != 18 ]] ||
+               ! grep -Fq "STAGE2B_NATIVE_RAW_PASS $abi NATIVE" "$out/$abi-motion-result.txt"; then
+              failed=$((failed+1))
+            else
+              contained=$((contained+1))
+            fi
+          done
+          if [[ "$failed" == 0 && "$contained" == 2 ]]; then
+            printf '%s\n' 'STAGE2B_BOTH_ABI_NATIVE_RELATIVE_MOTION_PROVEN' | tee -a "$out/verdicts.txt"
+          else
+            printf '%s\n' 'STAGE2B_RUNTIME_NOT_PROVEN' | tee -a "$out/verdicts.txt"
+            exit 1
+          fi
+      - name: Upload synthetic evidence (not user data)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wine85-x11-owner-product-replay-${{ github.sha }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: warn
+          retention-days: 7

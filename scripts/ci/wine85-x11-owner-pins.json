@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "base": "a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b",
+  "head": "d8a8687a2ba390f958ac13eb374b5f90fb37de4c",
+  "tree": "14e940a97867db4022eb5335de70c59bbb8e66c5",
+  "merge": "1244723acccdbbfb75c2f3c038e48ff243dcd5e0",
+  "branch": "dot/fix-wine68-x11-native-relative-motion",
+  "pr": 85,
+  "run": 52003200718,
+  "job": 160788064150,
+  "workflow_id": 400219039,
+  "candidate": {
+    "id": 17936977293,
+    "bytes": 521366147,
+    "sha256": "747767a765e095d6b14223717c96b6cfea776e5fef2ef86183b1a1aabd579903",
+    "expires": "2027-01-02T21:38:34Z"
+  },
+  "boot": {
+    "id": 17936778016,
+    "bytes": 866,
+    "sha256": "6df72b4ea1969e96c7ac8e57d6c443203d80e1d2ebd9dfcbe0d115841fd3f1b4",
+    "expires": "2027-01-02T21:39:15Z"
+  },
+  "inner_bytes": null,
+  "inner_sha256": "236d9657c4fcaef00df8c7f9339e88c8ede99c94bf5f17331b50e70b95689f73"
+}

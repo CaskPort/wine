@@ -1,0 +1,5 @@
+# Wine #85 product archive runtime witness
+
+This diagnostic adds no product changes and no Wine build. Authenticate normal PR #85 producer 52003200718 and exact PE32/64 boot receipts, then run genuine Xorg/XTEST relative movements with the independently compiled observer. Prior diagnostic stage2b green at 52001697622 proved original schema only, not this exact product.
+
+Original historical fixture is pinned at 608b8ea73409dcbb16f199caefd4e56a8effca3c with all 16 exact source blobs. Adapt only the isolated owner wire parser and three branch guards to the new production schema. The owner acceptance reply no longer reports a selected count; do not infer delivery from acceptance. The unchanged independent motion observer must prove one exact native relative sample delivered to the intended raw input sink, default/receiver excluded, no duplicate/cursor replay, while ordinary Wine A/B client routes are preserved. Both PE ABIs, cleanup and all independent controls mandatory. Actual integration with touch/mouse remains separate (#85 patch conflict); no broad X11/Wayland/game/hardware or merge claim.
