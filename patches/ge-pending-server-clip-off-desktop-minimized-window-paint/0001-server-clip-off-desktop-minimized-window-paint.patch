@@ -41,7 +41,7 @@ diff --git a/server/window.c b/server/window.c
 +    /* Native window managers normally clip top-level windows, but may keep an
 +     * unsupported minimize mapped. Do not paint its off-desktop iconic frame
 +     * into the retained host window. On-screen minimized icons still paint. */
-+    if ((win->style & WS_MINIMIZE) && is_desktop_window( win->parent ))
++    if (is_minimized( win ) && is_desktop_window( win->parent ))
 +    {
 +        struct rectangle desktop = win->parent->client_rect;
 +

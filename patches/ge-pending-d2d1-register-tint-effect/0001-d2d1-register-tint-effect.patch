@@ -31,7 +31,8 @@ diff --git a/dlls/d2d1/effect.c b/dlls/d2d1/effect.c
 index b66fe73..f671538 100644
 --- a/dlls/d2d1/effect.c
 +++ b/dlls/d2d1/effect.c
-@@ -1918,6 +1918,45 @@
+@@ -1912,6 +1912,45 @@
+     };
      return d2d_effect_create_impl(effect, &properties, sizeof(properties));
  }
  
@@ -74,10 +75,9 @@ index b66fe73..f671538 100644
 +    return d2d_effect_create_impl(effect, &properties, sizeof(properties));
 +}
 +
- void d2d_effects_init_builtins(struct d2d_factory *factory)
- {
-     static const struct builtin_description
-@@ -1949,9 +1988,10 @@ void d2d_effects_init_builtins(struct d2d_factory *factory)
+ static const WCHAR color_management_description[] =
+ L"<?xml version='1.0'?>                                                   \
+@@ -2070,11 +2070,12 @@
          { &CLSID_D2D1HueRotation, X2(hue_rotation) },
          { &CLSID_D2D1Saturation, X2(saturation) },
          { &CLSID_D2D1Scale, X2(scale) },
@@ -85,11 +85,12 @@ index b66fe73..f671538 100644
          { &CLSID_D2D1Premultiply, X(premultiply) },
          { &CLSID_D2D13DTransform, X2(_3d_transform) },
          { &CLSID_D2D1ColorManagement, X2(color_management) },
+         { &CLSID_D2D1Atlas, X2(atlas) },
+         { &CLSID_D2D1Tile, X2(tile) },
  #undef X2
  #undef X
      };
 diff --git a/include/d2d1effects_2.idl b/include/d2d1effects_2.idl
-index 9cd93a8..fd1188a 100644
 --- a/include/d2d1effects_2.idl
 +++ b/include/d2d1effects_2.idl
 @@ -20,6 +20,7 @@ import "d2d1effects_1.idl";

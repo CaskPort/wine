@@ -14,9 +14,8 @@ diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
 index 1a3f5576f6d..1e007bde175 100644
 --- a/dlls/kernel32/kernel32.spec
 +++ b/dlls/kernel32/kernel32.spec
-@@ -1010,6 +1010,7 @@
- @ stdcall -import IsDBCSLeadByteEx(long long)
- @ stdcall -import IsDebuggerPresent()
+@@ -1013,5 +1013,6 @@
+ @ stdcall -import IsEnclaveTypeSupported(long)
  @ stub -i386 IsLSCallback
 +@ stdcall IsNativeVhdBoot(ptr)
  @ stdcall -import IsNLSDefinedString(long long ptr wstr long)

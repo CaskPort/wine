@@ -26,9 +26,9 @@ index 27c0a9a1a0c..551d3bd7406 100644
      return TRUE;
  }
 
-+static BOOL get_swapchain_surface_rect( HWND hwnd, RECT *rect, struct ratio dpi )
++static BOOL get_swapchain_surface_rect( HWND hwnd, RECT *rect, BOOL raw )
 +{
-+    if (!get_surface_rect( hwnd, rect, dpi )) return FALSE;
++    if (!get_surface_rect( hwnd, rect, raw )) return FALSE;
 +    return !IsRectEmpty( rect );
 +}
 +
@@ -53,26 +53,25 @@ index 27c0a9a1a0c..551d3bd7406 100644
          res = VK_SUBOPTIMAL_KHR;
 
      return res;
-@@ -4801,6 +4807,6 @@ static VkResult win32u_vkCreateSwapchainKHR( VkDevice client_device, const VkSwa
+@@ -4837,5 +4837,5 @@ static VkResult win32u_vkCreateSwapchainKHR( VkDevice client_device, const VkSwa
       */
-     get_win_monitor_dpi( surface->hwnd, &raw_dpi );
--    if (get_surface_rect( surface->hwnd, &client_rect, raw_dpi ) &&
-+    if (get_swapchain_surface_rect( surface->hwnd, &client_rect, raw_dpi ) &&
+-    if (get_surface_rect( surface->hwnd, &client_rect, TRUE ) &&
++    if (get_swapchain_surface_rect( surface->hwnd, &client_rect, TRUE ) &&
          !extents_equals( &create_info_host.imageExtent, &client_rect ) &&
          instance->extensions.has_VK_EXT_surface_maintenance1 &&
          physical_device->extensions.has_VK_KHR_swapchain_maintenance1)
-@@ -5091,5 +5097,5 @@ static VkResult win32u_vkAcquireNextImage2KHR( VkDevice client_device, const VkA
+@@ -5128,5 +5128,5 @@ static VkResult win32u_vkAcquireNextImage2KHR( VkDevice client_device, const VkA
      }
 
--    if (!res && get_surface_rect( surface->hwnd, &client_rect, get_dpi_for_window( surface->hwnd ) ) &&
-+    if (!res && get_swapchain_surface_rect( surface->hwnd, &client_rect, get_dpi_for_window( surface->hwnd ) ) &&
+-    if (!res && get_surface_rect( surface->hwnd, &client_rect, FALSE ) &&
++    if (!res && get_swapchain_surface_rect( surface->hwnd, &client_rect, FALSE ) &&
          !extents_equals( &swapchain->extents, &client_rect ))
      {
-@@ -5131,5 +5137,5 @@ static VkResult win32u_vkAcquireNextImageKHR( VkDevice client_device, VkSwapchai
+@@ -5168,5 +5168,5 @@ static VkResult win32u_vkAcquireNextImageKHR( VkDevice client_device, VkSwapchai
      }
 
--    if (!res && get_surface_rect( surface->hwnd, &client_rect, get_dpi_for_window( surface->hwnd ) ) &&
-+    if (!res && get_swapchain_surface_rect( surface->hwnd, &client_rect, get_dpi_for_window( surface->hwnd ) ) &&
+-    if (!res && get_surface_rect( surface->hwnd, &client_rect, FALSE ) &&
++    if (!res && get_swapchain_surface_rect( surface->hwnd, &client_rect, FALSE ) &&
          !extents_equals( &swapchain->extents, &client_rect ))
      {
 @@ -6086,5 +6092,6 @@ host_present_done:

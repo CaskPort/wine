@@ -482,10 +482,11 @@ index 43c5cfc1ef6..68c836dd7a8 100644
          }
  
          if (FAILED(hr = performance_send_midi_pmsg(This, msg, DMUS_PMSGF_MUSICTIME | DMUS_PMSGF_TOOL_IMMEDIATE,
-@@ -2256,6 +2312,15 @@ static HRESULT WINAPI performance_tool_ProcessPMsg(IDirectMusicTool *iface,
+@@ -2321,6 +2377,15 @@ static HRESULT WINAPI performance_tool_ProcessPMsg(IDirectMusicTool *iface,
              WARN("Failed to play wave buffer, hr %#lx\n", hr);
+
          break;
- 
+     }
 +    case DMUS_PMSGT_TEMPO:
 +    {
 +        DMUS_TEMPO_PMSG *tempo = (DMUS_TEMPO_PMSG *)msg;
@@ -495,9 +496,8 @@ index 43c5cfc1ef6..68c836dd7a8 100644
 +        break;
 +    }
 +
+
      case DMUS_PMSGT_INTERNAL_SEGMENT_TICK:
-         msg->rtTime += 10000000;
-         msg->dwFlags &= ~DMUS_PMSGF_MUSICTIME;
 @@ -2332,6 +2397,7 @@ HRESULT create_dmperformance(REFIID iid, void **ret_iface)
      obj->latency_offset = 50;
      obj->dwBumperLength =   50; /* 50 ms default */

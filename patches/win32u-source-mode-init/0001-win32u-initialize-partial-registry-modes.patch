@@ -1,0 +1,18 @@
+Subject: [PATCH] win32u: Initialize partial registry mode fallback records.
+
+The registry reader only fills dmFields through dmDisplayFrequency. Both
+local fallback records can subsequently be serialized in full. Initialize
+them before the partial read, leaving full-mode serialization unchanged.
+
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -2666,7 +2666,8 @@
+ static void add_modes( const DEVMODEW *current, UINT host_modes_count, const DEVMODEW *host_modes, void *param )
+ {
+     struct device_manager_ctx *ctx = param;
+-    DEVMODEW registry_mode, physical, detached = *current, virtual, *virtual_modes = NULL;
++    DEVMODEW registry_mode = {.dmSize = sizeof(registry_mode)}, physical, detached = *current;
++    DEVMODEW virtual = {.dmSize = sizeof(virtual)}, *virtual_modes = NULL;
+     UINT virtual_count, modes_count = host_modes_count;
+     const DEVMODEW *modes = host_modes;
+     struct source *source;

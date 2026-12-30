@@ -1,0 +1,19 @@
+Subject: [PATCH] ntdll: Limit the early TEB call to x86-64
+
+The i386 Unix backend has no set_thread_teb. At this point the first
+TEB has not yet been allocated by init_startup_info, so Valve's i386
+setter cannot safely read the FS selector from it. Leave i386 FS setup
+to init_syscall_frame and keep the x86-64 path unchanged.
+
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -2501,7 +2501,7 @@
+     init_cpu_info();
+     init_files();
+ 
+-#if defined(__x86_64__) || defined(__i386__)
++#if defined(__x86_64__)
+     set_thread_teb( data->teb );
+ #endif
+ 

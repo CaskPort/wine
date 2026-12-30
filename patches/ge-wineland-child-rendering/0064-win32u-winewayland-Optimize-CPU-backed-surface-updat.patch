@@ -136,9 +136,10 @@ index 41d136deda5..3d44289bfe8 100644
             hwnd, surface, width, height );
      return surface;
  }
-@@ -1582,7 +1633,7 @@ static void update_visible_region( struct dce *dce )
+@@ -1582,8 +1633,8 @@ static void update_visible_region( struct dce *dce )
+         struct ratio scale = get_win_monitor_scale( top_win );
          RECT window_rect, toplevel_rect;
-         struct ratio dpi;
+         UINT dpi;
  
 -        if (foreign && user_driver->pUseForeignGdiBridge())
 +        if (foreign && (user_driver->pGetForeignGdiSurfaceCaps() & WINE_GDI_FOREIGN_SURFACE_SHM))

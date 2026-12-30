@@ -14,16 +14,12 @@
 +static int nascar25_hack_checked;
 +
  /**********************************************************************
-@@ -2620,9 +2624,18 @@
+@@ -2620,5 +2620,13 @@ static void sigsys_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
  {
-     extern const void *__wine_syscall_dispatcher_prolog_end_ptr;
 +    static int n25_repaired;
      ucontext_t *sigcontext = _sigcontext;
      struct thread_data *data = init_handler( sigcontext );
-     struct syscall_frame *frame = get_syscall_frame( data );
 
-     TRACE_(seh)("SIGSYS, rax %#lx, rip %#lx.\n", (long)RAX_sig(sigcontext), (long)RIP_sig(sigcontext));
-+
 +    if (!nascar25_hack_checked)
 +    {
 +        const char *env = getenv( "SteamGameId" );
@@ -31,12 +27,11 @@
 +        nascar25_hack_checked = 1;
 +    }
 +
- 
  #ifdef __linux__
-@@ -2636,6 +2649,41 @@
+@@ -2629,3 +2629,39 @@ static void sigsys_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
      }
  #endif
-
++
 +    /* NASCAR 25's protected loader corrupts its VM state before its first direct
 +     * NtProtectVirtualMemory syscall under Wine. Restore the known-good state once. */
 +    if (use_nascar25_hack && !n25_repaired && RAX_sig(sigcontext) == 0x50 &&
@@ -72,6 +67,4 @@
 +        n25_repaired = 1;
 +    }
 +
-     frame->rip = RIP_sig(sigcontext) + 0xb;
-     frame->rcx = RIP_sig(sigcontext);
-     frame->eflags = EFL_sig(sigcontext);
+     handle_syscall_opcode( _sigcontext, data );

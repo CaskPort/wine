@@ -40,18 +40,18 @@ diff --git a/dlls/mfreadwrite/reader.c b/dlls/mfreadwrite/reader.c
 index a8a065d..b44fcd7 100644
 --- a/dlls/mfreadwrite/reader.c
 +++ b/dlls/mfreadwrite/reader.c
-@@ -71,6 +71,7 @@ enum media_stream_flags
-     STREAM_FLAG_SELECTED = 0x2,         /* Mirrors descriptor, used to simplify tests when starting the source. */
+@@ -72,6 +72,7 @@ enum media_stream_flags
      STREAM_FLAG_PRESENTED = 0x4,        /* Set if stream was selected last time Start() was called. */
      STREAM_FLAG_STOPPED = 0x8,          /* Received MEStreamStopped */
 +    STREAM_FLAG_EOS_REPORTED = 0x10,    /* Per-stream EOS already surfaced in ANY_STREAM mode. */
  };
  
- struct transform_entry
-@@ -82,6 +83,14 @@ struct transform_entry
-     GUID category;
+ enum transform_entry_state
+ {
+@@ -90,6 +90,14 @@ struct transform_entry
      BOOL hidden;
      BOOL attributes_initialized;
+     enum transform_entry_state state;
 +    IMFVideoSampleAllocator *allocator;
 +    IMFMediaType *allocator_type;
 +};
@@ -672,7 +672,7 @@ index a8a065d..b44fcd7 100644
  }
  
  static HRESULT source_reader_pull_transform_samples(struct source_reader *reader, struct media_stream *stream,
-         struct transform_entry *entry);
+         struct transform_entry *entry, BOOL drain);
 +static inline BOOL source_reader_is_nonfatal_transform_status(HRESULT hr)
 +{
 +    return hr == MF_E_TRANSFORM_NEED_MORE_INPUT || hr == MF_E_END_OF_STREAM;
@@ -730,7 +730,7 @@ index a8a065d..b44fcd7 100644
 @@ -779,7 +1198,7 @@ static HRESULT source_reader_push_transform_samples(struct source_reader *reader
      do
      {
-         if (FAILED(hr = source_reader_pull_transform_samples(reader, stream, entry))
+         if (FAILED(hr = source_reader_pull_transform_samples(reader, stream, entry, FALSE))
 -                && hr != MF_E_TRANSFORM_NEED_MORE_INPUT)
 +                && !source_reader_is_nonfatal_transform_status(hr))
              return hr;
@@ -789,7 +789,7 @@ index a8a065d..b44fcd7 100644
              IMFAttributes_SetUINT32(attributes, &MF_SA_D3D11_BINDFLAGS, 1024);
  
          IMFAttributes_Release(attributes);
-@@ -906,7 +1345,7 @@ static HRESULT source_reader_pull_transform_samples(struct source_reader *reader
+@@ -917,7 +1356,7 @@ static HRESULT source_reader_pull_transform_samples(struct source_reader *reader
          IMFMediaType *media_type;
  
          if (!(stream_info.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES))
@@ -797,8 +797,8 @@ index a8a065d..b44fcd7 100644
 +                && FAILED(hr = source_reader_allocate_stream_sample(reader, entry, &stream_info, &out_buffer.pSample)))
              break;
  
-         if (SUCCEEDED(hr = IMFTransform_ProcessOutput(entry->transform, 0, 1, &out_buffer, &status)))
-@@ -948,6 +1387,10 @@ static HRESULT source_reader_pull_transform_samples(struct source_reader *reader
+         if (upstream_state == MFT_STATE_DRAINED && entry->state == MFT_STATE_READY)
+@@ -970,6 +1409,10 @@ static HRESULT source_reader_pull_transform_samples(struct source_reader *reader
              IMFSample_Release(out_buffer.pSample);
          if (out_buffer.pEvents)
              IMFCollection_Release(out_buffer.pEvents);
@@ -807,12 +807,12 @@ index a8a065d..b44fcd7 100644
 +                && (!source_reader_stream_is_audio(stream) || !stream->unthrottled_audio_output))
 +            break;
      }
-     while (SUCCEEDED(hr) && next); /* queue only one output sample to avoid transform allocators becoming empty on drain */
+     while (SUCCEEDED(hr) && next); /* output only one sample from the last transform to avoid exhausting its allocator on drain */
  
-@@ -969,7 +1412,7 @@ static HRESULT source_reader_drain_transform_samples(struct source_reader *reade
+@@ -989,7 +1432,7 @@ static HRESULT source_reader_drain_transform_samples(struct source_reader *reader
      /* MF_E_SAMPLEALLOCATOR_EMPTY can occur here if many samples are drained
       * from a transform, but it's not an issue if a later call succeeds. */
-     if (FAILED(hr = source_reader_pull_transform_samples(reader, stream, entry))
+     if (FAILED(hr = source_reader_pull_transform_samples(reader, stream, entry, TRUE))
 -            && hr != MF_E_TRANSFORM_NEED_MORE_INPUT)
 +            && !source_reader_is_nonfatal_transform_status(hr))
          WARN("Failed to pull pending samples, hr %#lx.\n", hr);
@@ -835,15 +835,15 @@ index a8a065d..b44fcd7 100644
  
      return hr;
  }
-@@ -1104,7 +1552,7 @@ static HRESULT source_reader_media_stream_state_handler(struct source_reader *re
-             {
+@@ -1126,7 +1574,7 @@ static HRESULT source_reader_media_stream_state_handler(struct source_reader *re
                  case MEEndOfStream:
                      stream->state = STREAM_STATE_EOS;
 -                    stream->flags &= ~STREAM_FLAG_SAMPLE_REQUESTED;
 +                    stream->flags &= ~(STREAM_FLAG_SAMPLE_REQUESTED | STREAM_FLAG_EOS_REPORTED);
- 
-                     if ((ptr = list_head(&stream->transforms)))
-                     {
+
+                     /* The request which triggered MEEndOfStream is now dangling. If transforms are present,
+                      * complete the dangling request by draining a sample. Subsequent samples will be drained
+                      * in the sample read handler. If draining errors out here (the error is never NEED_INPUT),
 @@ -1118,8 +1566,23 @@ static HRESULT source_reader_media_stream_state_handler(struct source_reader *re
  
                      break;
@@ -1402,19 +1402,18 @@ index a8a065d..b44fcd7 100644
  }
  
  static BOOL source_reader_get_read_result(struct source_reader *reader, struct media_stream *stream, DWORD flags,
-@@ -1363,7 +2134,7 @@ static BOOL source_reader_get_read_result(struct source_reader *reader, struct m
-     BOOL request_sample = FALSE;
-     struct list *ptr;
- 
--    if ((response = media_stream_pop_response(reader, stream)))
-+    while ((response = media_stream_pop_response(reader, stream)))
+@@ -1410,7 +2134,7 @@ static BOOL source_reader_get_read_result(struct source_reader *reader, struct m
+-    if (response || (response = media_stream_pop_response(reader, stream)))
++    while (response || (response = media_stream_pop_response(reader, stream)))
      {
          *status = response->status;
          *stream_index = stream->index;
-@@ -1381,10 +2152,20 @@ static BOOL source_reader_get_read_result(struct source_reader *reader, struct m
-                 source_reader_drain_transform_samples(reader, stream, entry);
-             }
-         }
+         *stream_flags = response->stream_flags;
+         *timestamp = response->timestamp;
+         *sample = response->sample;
+@@ -1418,10 +2152,20 @@ static BOOL source_reader_get_read_result(struct source_reader *reader, struct m
+             IMFSample_AddRef(*sample);
+ 
 +        if (*sample)
 +        {
 +            stream->delivered_sample_ts = *timestamp;
@@ -1423,18 +1422,18 @@ index a8a065d..b44fcd7 100644
 +
 +        if ((*stream_flags & MF_SOURCE_READERF_ENDOFSTREAM) && !*sample)
 +            stream->flags |= STREAM_FLAG_EOS_REPORTED;
- 
++
          source_reader_release_response(response);
 +        break;
      }
 -    else
-+
 +    if (!response)
      {
-         *status = S_OK;
+         *status = hr;
          *stream_index = stream->index;
-@@ -1394,6 +2175,61 @@ static BOOL source_reader_get_read_result(struct source_reader *reader, struct m
-         if (stream->state == STREAM_STATE_EOS)
+         *timestamp = 0;
+         *sample = NULL;
+@@ -1432,9 +2175,64 @@ static BOOL source_reader_get_read_result(struct source_reader *reader, struct m
          {
              *stream_flags = MF_SOURCE_READERF_ENDOFSTREAM;
 +            stream->flags |= STREAM_FLAG_EOS_REPORTED;
@@ -1495,6 +1494,11 @@ index a8a065d..b44fcd7 100644
          }
          else
          {
+-            request_sample = stream->state != STREAM_STATE_EOS && !(flags & MF_SOURCE_READER_CONTROLF_DRAIN);
++            request_sample = !(flags & MF_SOURCE_READER_CONTROLF_DRAIN);
+             *stream_flags = 0;
+         }
+     }
 @@ -1410,6 +2246,7 @@ static HRESULT source_reader_get_next_selected_stream(struct source_reader *read
      unsigned int i, first_selected = ~0u;
      BOOL selected, stream_drained;

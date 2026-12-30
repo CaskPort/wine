@@ -3024,10 +3024,11 @@ diff --git a/include/ntuser.h b/include/ntuser.h
 index 738253b..3ffdc7a 100644
 --- a/include/ntuser.h
 +++ b/include/ntuser.h
-@@ -643,10 +643,11 @@ enum wine_internal_message
+@@ -643,11 +643,12 @@ enum wine_internal_message
      WM_WINE_SWAPCHAIN_CREATE,
      WM_WINE_SWAPCHAIN_PRESENT,
      WM_WINE_SWAPCHAIN_DESTROY,
+     WM_WINE_SWAPCHAIN_INVALIDATE,
      WM_WINE_SETPIXELFORMAT,
      WM_WINE_GETSCROLLBARINFO,
      WM_WINE_GETSCROLLINFO,

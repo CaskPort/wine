@@ -36,6 +36,7 @@
 #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
 
 WINE_DEFAULT_DEBUG_CHANNEL(macdrv);
+WINE_DECLARE_DEBUG_CHANNEL(bitblt);
 
 @interface NSWindow (PrivatePreventsActivation)
 
@@ -172,6 +173,24 @@ static inline NSUInteger adjusted_modifiers_for_settings(NSUInteger modifiers)
 
     fix_generic_modifiers_by_device(&new_modifiers);
     return new_modifiers;
+}
+
+static void update_key_repeat(void)
+{
+    static NSTimeInterval last_delay = -1, last_interval = -1;
+    NSTimeInterval delay = [NSEvent keyRepeatDelay];
+    NSTimeInterval interval = [NSEvent keyRepeatInterval];
+    int spi_delay, spi_speed;
+
+    if (delay == last_delay && interval == last_interval) return;
+    last_delay = delay;
+    last_interval = interval;
+    spi_delay = MIN(3, MAX(0, delay * 4 - 0.5));
+    spi_speed = MIN(31, MAX(0, 0.4 / interval - 0.5));
+
+    NtUserSystemParametersInfo(SPI_SETKEYBOARDDELAY, spi_delay, NULL, 0);
+    NtUserSystemParametersInfo(SPI_SETKEYBOARDSPEED, spi_speed, NULL, 0);
+    NtUserCallOneParam(delay > 0, NtUserCallOneParam_SetKeyboardAutoRepeat);
 }
 
 static inline BOOL stage_manager_enabled(void)
@@ -388,6 +407,8 @@ static inline BOOL stage_manager_enabled(void)
         WineWindow* window = (WineWindow*)[self window];
         CALayer* layer = [self layer];
 
+        TRACE_(bitblt)("win %p/%p\n", window.hwnd, window);
+
         if ([window contentView] != self)
             return;
 
@@ -432,6 +453,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) viewWillDraw
     {
+        TRACE_(bitblt)("win %p/%p\n", ((WineWindow*)self.window).hwnd, [self window]);
+
         [super viewWillDraw];
 
         for (WineOpenGLContext* context in pendingGlContexts)
@@ -630,12 +653,16 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) viewDidHide
     {
+        TRACE("win %p/%p\n", ((WineWindow*)self.window).hwnd, [self window]);
+
         [super viewDidHide];
         [self invalidateHasGLDescendant];
     }
 
     - (void) viewDidUnhide
     {
+        TRACE("win %p/%p\n", ((WineWindow*)self.window).hwnd, [self window]);
+
         [super viewDidUnhide];
         [self updateGLContexts:YES];
         [self invalidateHasGLDescendant];
@@ -658,6 +685,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) didAddSubview:(NSView*)subview
     {
+        TRACE("win %p/%p\n", ((WineWindow*)self.window).hwnd, [self window]);
+
         if ([subview isKindOfClass:[WineContentView class]])
         {
             WineContentView* view = (WineContentView*)subview;
@@ -669,6 +698,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) willRemoveSubview:(NSView*)subview
     {
+        TRACE("win %p/%p\n", ((WineWindow*)self.window).hwnd, [self window]);
+
         if ([subview isKindOfClass:[WineContentView class]])
         {
             WineContentView* view = (WineContentView*)subview;
@@ -1198,9 +1229,7 @@ static inline BOOL stage_manager_enabled(void)
                     {
                         [self setStyleMask:([self styleMask] | NSWindowStyleMaskMiniaturizable)];
                         [super miniaturize:nil];
-                        discard |= event_mask_for_type(WINDOW_BROUGHT_FORWARD) |
-                                   event_mask_for_type(WINDOW_GOT_FOCUS) |
-                                   event_mask_for_type(WINDOW_LOST_FOCUS);
+                        discard |= event_mask_for_type(WINDOW_BROUGHT_FORWARD);
                     }
                 }
                 else
@@ -1210,7 +1239,6 @@ static inline BOOL stage_manager_enabled(void)
             {
                 ignore_windowDeminiaturize = TRUE;
                 [self deminiaturize:nil];
-                discard |= event_mask_for_type(WINDOW_LOST_FOCUS);
             }
 
             if (discard)
@@ -1694,10 +1722,6 @@ static inline BOOL stage_manager_enabled(void)
         {
             pendingOrderOut = TRUE;
             [queue discardEventsMatchingMask:event_mask_for_type(WINDOW_BROUGHT_FORWARD) |
-                                             event_mask_for_type(WINDOW_GOT_FOCUS) |
-                                             event_mask_for_type(WINDOW_LOST_FOCUS) |
-                                             event_mask_for_type(WINDOW_MAXIMIZE_REQUESTED) |
-                                             event_mask_for_type(WINDOW_MINIMIZE_REQUESTED) |
                                              event_mask_for_type(WINDOW_RESTORE_REQUESTED)
                                    forWindow:self];
             return;
@@ -1713,6 +1737,7 @@ static inline BOOL stage_manager_enabled(void)
             [parent grabDockIconSnapshotFromWindow:self force:NO];
 
         [self becameIneligibleParentOrChild];
+        causing_becomeKeyWindow = self;
         if ([self isMiniaturized] || [self styleMask] & NSWindowStyleMaskFullScreen)
         {
             fakingClose = TRUE;
@@ -1721,6 +1746,7 @@ static inline BOOL stage_manager_enabled(void)
         }
         else
             [self orderOut:nil];
+        causing_becomeKeyWindow = nil;
         [self setBackgroundColor:[NSColor clearColor]];
         [self setOpaque:NO];
         drawnSinceShown = NO;
@@ -1731,10 +1757,6 @@ static inline BOOL stage_manager_enabled(void)
         [NSApp removeWindowsItem:self];
 
         [queue discardEventsMatchingMask:event_mask_for_type(WINDOW_BROUGHT_FORWARD) |
-                                         event_mask_for_type(WINDOW_GOT_FOCUS) |
-                                         event_mask_for_type(WINDOW_LOST_FOCUS) |
-                                         event_mask_for_type(WINDOW_MAXIMIZE_REQUESTED) |
-                                         event_mask_for_type(WINDOW_MINIMIZE_REQUESTED) |
                                          event_mask_for_type(WINDOW_RESTORE_REQUESTED)
                                forWindow:self];
     }
@@ -1948,10 +1970,6 @@ static inline BOOL stage_manager_enabled(void)
         causing_becomeKeyWindow = self;
         [self makeKeyWindow];
         causing_becomeKeyWindow = nil;
-
-        [queue discardEventsMatchingMask:event_mask_for_type(WINDOW_GOT_FOCUS) |
-                                         event_mask_for_type(WINDOW_LOST_FOCUS)
-                               forWindow:self];
     }
 
     - (void) postKey:(uint16_t)keyCode
@@ -1962,6 +1980,8 @@ static inline BOOL stage_manager_enabled(void)
         macdrv_event* event;
         CGEventRef cgevent;
         WineApplicationController* controller = [WineApplicationController sharedController];
+
+        if (pressed) update_key_repeat();
 
         event = macdrv_create_event(pressed ? KEY_PRESS : KEY_RELEASE, self);
         event->key.keycode   = keyCode;
@@ -2257,6 +2277,7 @@ static inline BOOL stage_manager_enabled(void)
     // convention.
     - (id) _displayChanged
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
         macdrv_event* event = macdrv_create_event(REASSERT_WINDOW_POSITION, self);
         [queue postEvent:event];
         macdrv_release_event(event);
@@ -2284,6 +2305,8 @@ static inline BOOL stage_manager_enabled(void)
     /* We don't call this.  It's the action method of the items in the Window menu. */
     - (void) makeKeyAndOrderFront:(id)sender
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         if ([self isMiniaturized])
             [self deminiaturize:nil];
         [self orderBelow:nil orAbove:nil activate:NO];
@@ -2397,15 +2420,15 @@ static inline BOOL stage_manager_enabled(void)
          * the background rather than minimizing the window.
          * Don't start minimizing the window on the Win32 side.
          */
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         if (stage_manager_enabled())
         {
             [super miniaturize:sender];
             return;
         }
 
-        macdrv_event* event = macdrv_create_event(WINDOW_MINIMIZE_REQUESTED, self);
-        [queue postEvent:event];
-        macdrv_release_event(event);
+        macdrv_window_minimize_requested(self.hwnd);
 
         WineWindow* parent = (WineWindow*)self.parentWindow;
         if ([parent isKindOfClass:[WineWindow class]])
@@ -2414,6 +2437,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) toggleFullScreen:(id)sender
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         if (!self.disabled && !maximized)
             [super toggleFullScreen:sender];
     }
@@ -2539,15 +2564,8 @@ static inline BOOL stage_manager_enabled(void)
      */
     - (void) keyDown:(NSEvent *)theEvent
     {
-        if ([theEvent isARepeat])
-        {
-            if (!allowKeyRepeats)
-                return;
-        }
-        else
-            allowKeyRepeats = YES;
-
-        [self postKeyEvent:theEvent];
+        if (![theEvent isARepeat])
+            [self postKeyEvent:theEvent];
     }
 
     - (void) flagsChanged:(NSEvent *)theEvent
@@ -2585,9 +2603,6 @@ static inline BOOL stage_manager_enabled(void)
             {
                 BOOL pressed = (modifierFlags & modifiers[i].mask) != 0;
 
-                if (pressed)
-                    allowKeyRepeats = NO;
-
                 if (i == last_changed)
                     lastModifierFlags = modifierFlags;
                 else
@@ -2617,11 +2632,15 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) applicationWillHide
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         savedVisibleState = [self isVisible];
     }
 
     - (void) applicationDidUnhide
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         if ([self isVisible])
             [self becameEligibleParentOrChild];
     }
@@ -2632,16 +2651,15 @@ static inline BOOL stage_manager_enabled(void)
      */
     - (NSSize) window:(NSWindow*)window willUseFullScreenContentSize:(NSSize)proposedSize
     {
-        macdrv_query* query;
-        NSSize size;
+        TRACE("win %p/%p size (%g,%g)\n", self.hwnd, self, proposedSize.width, proposedSize.height);
 
-        query = macdrv_create_query();
+        macdrv_query* query = macdrv_create_query();
         query->type = QUERY_MIN_MAX_INFO;
         query->window = [self retain];
         [self.queue query:query timeout:0.5];
         macdrv_release_query(query);
 
-        size = [self contentMaxSize];
+        NSSize size = [self contentMaxSize];
         if (proposedSize.width < size.width)
             size.width = proposedSize.width;
         if (proposedSize.height < size.height)
@@ -2653,10 +2671,13 @@ static inline BOOL stage_manager_enabled(void)
     {
         WineApplicationController* controller = [WineApplicationController sharedController];
         NSEvent* event = [controller lastFlagsChanged];
+
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         if (event)
             [self flagsChanged:event];
 
-        if (causing_becomeKeyWindow == self) return;
+        if (causing_becomeKeyWindow) return;
 
         [controller windowGotFocus:self];
     }
@@ -2664,6 +2685,8 @@ static inline BOOL stage_manager_enabled(void)
     - (void)windowDidDeminiaturize:(NSNotification *)notification
     {
         WineApplicationController* controller = [WineApplicationController sharedController];
+
+        TRACE("win %p/%p\n", self.hwnd, self);
 
         if (!ignore_windowDeminiaturize)
             [self postDidUnminimizeEvent];
@@ -2691,6 +2714,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) windowDidEndLiveResize:(NSNotification *)notification
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         if (!maximized)
         {
             macdrv_event* event = macdrv_create_event(WINDOW_RESIZE_ENDED, self);
@@ -2701,6 +2726,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) windowDidEnterFullScreen:(NSNotification*)notification
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         enteringFullScreen = FALSE;
         enteredFullScreenTime = [[NSProcessInfo processInfo] systemUptime];
         if (pendingOrderOut)
@@ -2709,6 +2736,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) windowDidExitFullScreen:(NSNotification*)notification
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         exitingFullScreen = FALSE;
         [self setFrameAndWineFrame:nonFullscreenFrame];
         [self windowDidResize:nil];
@@ -2718,6 +2747,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) windowDidFailToEnterFullScreen:(NSWindow*)window
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         enteringFullScreen = FALSE;
         enteredFullScreenTime = 0;
         if (pendingOrderOut)
@@ -2726,6 +2757,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) windowDidFailToExitFullScreen:(NSWindow*)window
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         exitingFullScreen = FALSE;
         [self windowDidResize:nil];
         if (pendingOrderOut)
@@ -2734,30 +2767,32 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void)windowDidMiniaturize:(NSNotification *)notification
     {
-        macdrv_event* event;
+        WineApplicationController* controller = [WineApplicationController sharedController];
+
+        TRACE("win %p/%p\n", self.hwnd, self);
 
         if (fullscreen && [self isOnActiveSpace])
-            [[WineApplicationController sharedController] updateFullscreenWindows];
+            [controller updateFullscreenWindows];
 
-        event = macdrv_create_event(WINDOW_DID_MINIMIZE, self);
-        [queue postEvent:event];
-        macdrv_release_event(event);
+        /* If all our windows are minimized, disable cursor clipping. */
+        if (![controller isAnyWineWindowVisible])
+            NtUserClipCursor(NULL);
     }
 
     - (void)windowDidMove:(NSNotification *)notification
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         [self windowDidResize:notification];
     }
 
     - (void)windowDidResignKey:(NSNotification *)notification
     {
-        macdrv_event* event;
+        TRACE("win %p/%p\n", self.hwnd, self);
 
         if (causing_becomeKeyWindow) return;
 
-        event = macdrv_create_event(WINDOW_LOST_FOCUS, self);
-        [queue postEvent:event];
-        macdrv_release_event(event);
+        macdrv_window_lost_focus(hwnd);
     }
 
     - (void)windowDidResize:(NSNotification *)notification skipSizeMove:(BOOL)skipSizeMove
@@ -2792,11 +2827,15 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void)windowDidResize:(NSNotification *)notification
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         [self windowDidResize:notification skipSizeMove:FALSE];
     }
 
     - (BOOL)windowShouldClose:(id)sender
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         macdrv_event* event = macdrv_create_event(WINDOW_CLOSE_REQUESTED, self);
         [queue postEvent:event];
         macdrv_release_event(event);
@@ -2805,6 +2844,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (BOOL) windowShouldZoom:(NSWindow*)window toFrame:(NSRect)newFrame
     {
+        TRACE("win %p/%p frame %s\n", self.hwnd, self, wine_dbgstr_cgrect(NSRectToCGRect(newFrame)));
+
         if (maximized)
         {
             macdrv_event* event = macdrv_create_event(WINDOW_RESTORE_REQUESTED, self);
@@ -2814,9 +2855,7 @@ static inline BOOL stage_manager_enabled(void)
         }
         else if (!resizable)
         {
-            macdrv_event* event = macdrv_create_event(WINDOW_MAXIMIZE_REQUESTED, self);
-            [queue postEvent:event];
-            macdrv_release_event(event);
+            macdrv_window_maximize_requested(self.hwnd);
             return NO;
         }
 
@@ -2825,7 +2864,7 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) windowWillClose:(NSNotification*)notification
     {
-        WineWindow* child;
+        TRACE("win %p/%p\n", self.hwnd, self);
 
         if (fakingClose) return;
         if (latentParentWindow)
@@ -2834,7 +2873,7 @@ static inline BOOL stage_manager_enabled(void)
             self.latentParentWindow = nil;
         }
 
-        for (child in latentChildWindows)
+        for (WineWindow* child in latentChildWindows)
         {
             if (child.latentParentWindow == self)
                 child.latentParentWindow = nil;
@@ -2844,24 +2883,32 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) windowWillEnterFullScreen:(NSNotification*)notification
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         enteringFullScreen = TRUE;
         nonFullscreenFrame = self.wine_fractionalFrame;
     }
 
     - (void) windowWillExitFullScreen:(NSNotification*)notification
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         exitingFullScreen = TRUE;
         [self postWindowFrameChanged:nonFullscreenFrame fullscreen:FALSE resizing:FALSE skipSizeMove:FALSE];
     }
 
     - (void)windowWillMiniaturize:(NSNotification *)notification
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         [self becameIneligibleParentOrChild];
         [self grabDockIconSnapshotFromWindow:nil force:NO];
     }
 
     - (NSSize) windowWillResize:(NSWindow*)sender toSize:(NSSize)frameSize
     {
+        TRACE("win %p/%p size (%g,%g)\n", self.hwnd, self, frameSize.width, frameSize.height);
+
         if ([self inLiveResize])
         {
             if (maximized)
@@ -2901,6 +2948,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) windowWillStartLiveResize:(NSNotification *)notification
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         [self endWindowDragging];
 
         if (maximized)
@@ -2928,6 +2977,8 @@ static inline BOOL stage_manager_enabled(void)
         macdrv_query* query;
         NSRect currentContentRect, proposedContentRect, newContentRect, screenRect;
         NSSize maxSize;
+
+        TRACE("win %p/%p\n", self.hwnd, self);
 
         query = macdrv_create_query();
         query->type = QUERY_MIN_MAX_INFO;
@@ -2970,6 +3021,8 @@ static inline BOOL stage_manager_enabled(void)
      */
     - (void) pasteboard:(NSPasteboard *)sender provideDataForType:(NSString *)type
     {
+        TRACE("win %p/%p type %s\n", self.hwnd, self, debugstr_cf(type));
+
         macdrv_query* query = macdrv_create_query();
         query->type = QUERY_PASTEBOARD_DATA;
         query->window = [self retain];
@@ -2981,6 +3034,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) pasteboardChangedOwner:(NSPasteboard*)sender
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         macdrv_event* event = macdrv_create_event(LOST_PASTEBOARD_OWNERSHIP, self);
         [queue postEvent:event];
         macdrv_release_event(event);
@@ -2992,6 +3047,8 @@ static inline BOOL stage_manager_enabled(void)
      */
     - (NSDragOperation) draggingEntered:(id <NSDraggingInfo>)sender
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         macdrv_query* query = macdrv_create_query();
         NSPasteboard* pb = [sender draggingPasteboard];
 
@@ -3007,6 +3064,8 @@ static inline BOOL stage_manager_enabled(void)
 
     - (void) draggingExited:(id <NSDraggingInfo>)sender
     {
+        TRACE("win %p/%p\n", self.hwnd, self);
+
         // This isn't really a query.  We don't need any response.  However, it
         // has to be processed in a similar manner as the other drag-and-drop
         // queries in order to maintain the proper order of operations.
@@ -3023,6 +3082,8 @@ static inline BOOL stage_manager_enabled(void)
         NSDragOperation ret;
         NSPoint pt = [[self contentView] convertPoint:[sender draggingLocation] fromView:nil];
         CGPoint cgpt = cgpoint_win_from_mac(NSPointToCGPoint(pt));
+
+        TRACE("win %p/%p\n", self.hwnd, self);
 
         macdrv_query* query = macdrv_create_query();
         query->type = QUERY_DRAG_DROP_DRAG;
@@ -3043,6 +3104,8 @@ static inline BOOL stage_manager_enabled(void)
         BOOL ret;
         NSPoint pt = [[self contentView] convertPoint:[sender draggingLocation] fromView:nil];
         CGPoint cgpt = cgpoint_win_from_mac(NSPointToCGPoint(pt));
+
+        TRACE("win %p/%p\n", self.hwnd, self);
 
         macdrv_query* query = macdrv_create_query();
         query->type = QUERY_DRAG_DROP_DROP;
@@ -3624,7 +3687,7 @@ void macdrv_view_release_metal_view(WineMetalView *view)
 
 @end
 
-@interface MetalViewSwapChain : NSObject <WineMetalSwapChain>
+@interface WineMetalViewSwapChain : NSObject <WineMetalSwapChain>
 {
     id<MTLDevice> device;
     WineMetalView *metal_view;
@@ -3634,7 +3697,7 @@ void macdrv_view_release_metal_view(WineMetalView *view)
 
 @end
 
-@implementation MetalViewSwapChain
+@implementation WineMetalViewSwapChain
 
 - (instancetype) initWithView:(WineContentView *)view
 {
@@ -3670,7 +3733,7 @@ void macdrv_view_release_metal_view(WineMetalView *view)
 
 @end
 
-@interface CAContextSwapChain : NSObject <WineMetalSwapChain>
+@interface WineCAContextSwapChain : NSObject <WineMetalSwapChain>
 {
     void* hwnd;
     id<MTLDevice> device;
@@ -3683,7 +3746,7 @@ void macdrv_view_release_metal_view(WineMetalView *view)
 
 @end
 
-@implementation CAContextSwapChain
+@implementation WineCAContextSwapChain
 
 - (instancetype) initWithHwnd:(void*)newHwnd bounds:(CGRect)bounds
 {
@@ -3761,7 +3824,7 @@ id<WineMetalSwapChain> macdrv_create_view_swapchain(WineContentView *view)
 {
 @autoreleasepool
 {
-    return [[MetalViewSwapChain alloc] initWithView:view];
+    return [[WineMetalViewSwapChain alloc] initWithView:view];
 }
 }
 
@@ -3769,7 +3832,7 @@ id<WineMetalSwapChain> macdrv_create_offscreen_swapchain(void* hwnd, CGRect boun
 {
 @autoreleasepool
 {
-    return [[CAContextSwapChain alloc] initWithHwnd:hwnd bounds:bounds];
+    return [[WineCAContextSwapChain alloc] initWithHwnd:hwnd bounds:bounds];
 }
 }
 

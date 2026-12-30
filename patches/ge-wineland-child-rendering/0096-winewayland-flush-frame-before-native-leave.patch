@@ -1,0 +1,25 @@
+Subject: [PATCH] winewayland: Flush pending pointer frame before matching leave
+
+The relative-pointer event can precede wl_pointer.leave in a frame with no
+absolute motion. Preserve the existing raw/legacy split before losing the
+focused surface. Do not fabricate global cursor coordinates or claim this
+fixes the separate Win32 tracking notification contract.
+---
+diff --git a/dlls/winewayland.drv/wayland_pointer.c b/dlls/winewayland.drv/wayland_pointer.c
+--- a/dlls/winewayland.drv/wayland_pointer.c
++++ b/dlls/winewayland.drv/wayland_pointer.c
+@@ -297,6 +297,14 @@
+     hwnd = wl_surface_get_user_data(wl_surface);
+ 
+     TRACE("hwnd=%p\n", hwnd);
++
++    /* A compositor can deliver relative motion immediately before leave
++     * in the same wl_pointer frame, without absolute motion. Flush while
++     * the old surface still owns focus, rather than losing its raw sample.
++     * Use the existing frame split: unlocked relative-only motion is raw,
++     * and an actual absolute coordinate is never applied twice. */
++    if (hwnd == wayland_pointer_get_focused_hwnd() && pointer->frame.flags)
++        pointer_handle_frame(NULL, wl_pointer);
+ 
+     pthread_mutex_lock(&pointer->mutex);
+     if (pointer->focused_hwnd != hwnd)

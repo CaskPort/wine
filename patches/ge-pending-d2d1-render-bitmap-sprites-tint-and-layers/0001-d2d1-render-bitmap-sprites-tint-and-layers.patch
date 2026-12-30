@@ -248,9 +248,9 @@ index c7a9336..0449974 100644
 +    cb_data->clamp_output = cb_data->tint && brush->u.bitmap.clamp_output;
 +    if (cb_data->tint)
 +        cb_data->colour = brush->u.bitmap.colour;
-     if (!d2d_brush_fill_cb(brush, &cb_data->colour_brush))
+     if (!d2d_brush_fill_cb(brush, context, &cb_data->colour_brush))
          WARN("Failed to initialize colour brush buffer.\n");
-     if (!d2d_brush_fill_cb(opacity_brush, &cb_data->opacity_brush))
+     if (!d2d_brush_fill_cb(opacity_brush, context, &cb_data->opacity_brush))
 @@ -1175,10 +1219,11 @@ static void STDMETHODCALLTYPE d2d_device_context_FillOpacityMask(ID2D1DeviceCont
          d2d_command_list_fill_opacity_mask(context->target.command_list, context, mask, brush, dst_rect, src_rect);
  }

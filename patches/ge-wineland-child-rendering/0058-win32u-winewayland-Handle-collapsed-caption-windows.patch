@@ -57,7 +57,7 @@ index 48c7dc97498..231adde143f 100644
  
      if (frameless) NtUserSetProp( hwnd, frameless_window_prop, (HANDLE)1 );
      else NtUserRemoveProp( hwnd, frameless_window_prop );
-@@ -2265,7 +2280,8 @@ static RECT get_visible_rect( HWND hwnd, BOOL shaped, UINT style, UINT ex_style,
+@@ -2278,7 +2278,8 @@ static RECT get_visible_rect( HWND hwnd, BOOL shaped, UINT style, UINT ex_style,
  
      if (get_present_rect( hwnd, &rect, get_thread_dpi() )) return rect;
      if (IsRectEmpty( &rects->window ) || EqualRect( &rects->window, &rects->client ) || shaped || !decorated_mode) return rects->window;
@@ -65,7 +65,7 @@ index 48c7dc97498..231adde143f 100644
 +    /* Kept borders are non-client space; present only the client area. */
 +    if (is_frameless_window( hwnd, style, rects )) return rects->client;
      if (!user_driver->pGetWindowStyleMasks( hwnd, style, ex_style, &style_mask, &ex_style_mask )) return rects->window;
-     if (!adjust_window_rect( &rect, style & style_mask, FALSE, ex_style & ex_style_mask, round_dpi( dpi ) )) return rects->window;
+     if (!adjust_window_rect( &rect, style & style_mask, FALSE, ex_style & ex_style_mask, dpi )) return rects->window;
  
 diff --git a/dlls/winewayland.drv/window.c b/dlls/winewayland.drv/window.c
 index 5a8668ce4cc..01bc40faf66 100644

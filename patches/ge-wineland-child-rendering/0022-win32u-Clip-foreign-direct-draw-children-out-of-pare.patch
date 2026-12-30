@@ -116,10 +116,9 @@ index 6b829d7..9731912 100644
  int get_window_pixel_format( HWND hwnd )
  {
      WND *win = get_win_ptr( hwnd );
-@@ -2544,6 +2562,7 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
+@@ -2544,5 +2562,6 @@ static BOOL apply_window_pos( HWND hwnd, HWND insert_after, UINT swp_flags, stru
          if (new_surface) req->paint_flags |= SET_WINPOS_PAINT_SURFACE;
-         if (is_layered) req->paint_flags |= SET_WINPOS_LAYERED_WINDOW;
-         else if (win->clip_clients) req->paint_flags |= SET_WINPOS_PIXEL_FORMAT;
+         if (win->clip_clients) req->paint_flags |= SET_WINPOS_PIXEL_FORMAT;
 +        if (win->clip_from_parent) req->paint_flags |= SET_WINPOS_CLIP_CLIENT;
  
          if ((ret = !wine_server_call( req )))
@@ -175,10 +174,9 @@ diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
 index 89338d9..621163b 100644
 --- a/include/wine/server_protocol.h
 +++ b/include/wine/server_protocol.h
-@@ -3944,6 +3944,7 @@ struct set_window_pos_reply
+@@ -3930,5 +3930,6 @@ struct set_window_pos_reply
  #define SET_WINPOS_PAINT_SURFACE    0x01
  #define SET_WINPOS_PIXEL_FORMAT     0x02
- #define SET_WINPOS_LAYERED_WINDOW   0x04
 +#define SET_WINPOS_CLIP_CLIENT      0x08
  
  
@@ -187,10 +185,9 @@ diff --git a/server/protocol.def b/server/protocol.def
 index 01d3ec0..3100a56 100644
 --- a/server/protocol.def
 +++ b/server/protocol.def
-@@ -2974,6 +2974,7 @@ enum message_type
+@@ -2967,5 +2967,6 @@ enum message_type
  #define SET_WINPOS_PAINT_SURFACE    0x01  /* window has a paintable surface */
  #define SET_WINPOS_PIXEL_FORMAT     0x02  /* window has a custom pixel format */
- #define SET_WINPOS_LAYERED_WINDOW   0x04  /* window is drawn with UpdateLayeredWindow */
 +#define SET_WINPOS_CLIP_CLIENT      0x08  /* window client is clipped out of parent surfaces */
  
  /* Get the window and client rectangles of a window */
@@ -199,14 +196,13 @@ diff --git a/server/window.c b/server/window.c
 index 8352bb2..e4f151e 100644
 --- a/server/window.c
 +++ b/server/window.c
-@@ -119,13 +119,15 @@ static const struct object_ops window_ops =
- #define PAINT_HAS_SURFACE          SET_WINPOS_PAINT_SURFACE
- #define PAINT_HAS_PIXEL_FORMAT     SET_WINPOS_PIXEL_FORMAT
- #define PAINT_HAS_LAYERED_SURFACE  SET_WINPOS_LAYERED_WINDOW
--#define PAINT_CLIENT_FLAGS         (PAINT_HAS_SURFACE | PAINT_HAS_PIXEL_FORMAT | PAINT_HAS_LAYERED_SURFACE)
+@@ -115,13 +115,14 @@ static const struct object_ops window_ops =
+ /* flags that can be set by the client */
+ #define PAINT_HAS_SURFACE        SET_WINPOS_PAINT_SURFACE
+ #define PAINT_HAS_PIXEL_FORMAT   SET_WINPOS_PIXEL_FORMAT
+-#define PAINT_CLIENT_FLAGS       (PAINT_HAS_SURFACE | PAINT_HAS_PIXEL_FORMAT)
 +#define PAINT_CLIP_CLIENT          SET_WINPOS_CLIP_CLIENT
-+#define PAINT_CLIENT_FLAGS         (PAINT_HAS_SURFACE | PAINT_HAS_PIXEL_FORMAT | \
-+                                    PAINT_HAS_LAYERED_SURFACE | PAINT_CLIP_CLIENT)
++#define PAINT_CLIENT_FLAGS       (PAINT_HAS_SURFACE | PAINT_HAS_PIXEL_FORMAT | PAINT_CLIP_CLIENT)
  /* flags only manipulated by the server */
  #define PAINT_INTERNAL           0x0010  /* internal WM_PAINT pending */
  #define PAINT_ERASE              0x0020  /* needs WM_ERASEBKGND */
@@ -233,9 +229,9 @@ index 8352bb2..e4f151e 100644
  }
  
  static struct rectangle monitors_get_union_rect( struct winstation *winstation, int is_raw )
-@@ -452,8 +454,8 @@ static int set_parent_window( struct window *win, struct window *parent )
-         }
-         SHARED_WRITE_END;
+@@ -524,8 +525,8 @@ static int set_parent_window( struct window *win, struct window *parent )
+         if (is_desktop_window( parent )) set_window_monitor_dpi( win );
+         else sync_parent_monitor_dpi( win );
  
 -        if (win->paint_flags & (PAINT_HAS_PIXEL_FORMAT | PAINT_PIXEL_FORMAT_CHILD))
 -            update_pixel_format_flags( win );
@@ -308,5 +304,5 @@ index 8352bb2..e4f151e 100644
 -    if (win->paint_flags & PAINT_HAS_PIXEL_FORMAT) update_pixel_format_flags( win );
 +    if (win->paint_flags & (PAINT_HAS_PIXEL_FORMAT | PAINT_CLIP_CLIENT)) update_clip_client_flags( win );
  
-     old_style = win->style;
+     old_visible = is_visible( win );
      old_window = win->window_rect;

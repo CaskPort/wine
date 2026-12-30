@@ -1,0 +1,415 @@
+Subject: [PATCH] winewayland: Allocate desktop-wide pointer identities for touch contacts.
+
+diff --git a/server/protocol.def b/server/protocol.def
+--- a/server/protocol.def
++++ b/server/protocol.def
+@@ -2597,6 +2597,7 @@
+ #define SEND_HWMSG_INJECTED    0x01  /* message is injected from application */
+ #define SEND_HWMSG_RAWINPUT    0x02  /* don't generate WM_INPUT x / y updates */
+ #define SEND_HWMSG_NO_MSG      0x04  /* raw input only, don't generate messages */
++#define SEND_HWMSG_TOUCH_ID    0x08  /* Wayland touch wire ID in both words of hardware wparam */
+ 
+ 
+ /* Control generating of mouse events from pointer events. */
+diff --git a/server/user.h b/server/user.h
+--- a/server/user.h
++++ b/server/user.h
+@@ -136,6 +136,7 @@
+                             user_handle_t handle );
+ extern void free_hotkeys( struct desktop *desktop, user_handle_t window );
+ extern void free_pointers( struct desktop *desktop );
++extern void free_window_pointers( struct desktop *desktop, user_handle_t win );
+ extern void set_rawinput_process( struct process *process, int enable );
+ 
+ /* region functions */
+diff --git a/server/window.c b/server/window.c
+--- a/server/window.c
++++ b/server/window.c
+@@ -2520,6 +2520,7 @@
+     if (win == win->desktop->progman_window) win->desktop->progman_window = NULL;
+     if (win == win->desktop->taskman_window) win->desktop->taskman_window = NULL;
+     free_hotkeys( win->desktop, win->handle );
++    free_window_pointers( win->desktop, win->handle );
+     cleanup_clipboard_window( win->desktop, win->handle );
+     destroy_properties( win );
+     if (is_desktop_window(win))
+diff --git a/server/queue.c b/server/queue.c
+--- a/server/queue.c
++++ b/server/queue.c
+@@ -2548,26 +2548,79 @@
+     union hw_input input;
+     int x;
+     int y;
++    unsigned int source_id;
++    unsigned int id;
++    int wayland;
+ };
+ 
+-static struct pointer *find_pointer_from_id( struct desktop *desktop, unsigned int id, int create )
++static struct pointer *find_pointer_from_id( struct desktop *desktop, unsigned int id )
+ {
+     struct pointer *pointer;
+ 
+     LIST_FOR_EACH_ENTRY( pointer, &desktop->pointers, struct pointer, entry )
+-        if (LOWORD(pointer->input.hw.wparam) == id) return pointer;
++        if (pointer->id == id) return pointer;
++
++    return NULL;
++}
++
++/* The public ID is the low WORD of WM_POINTER wParam. 0 is invalid and 1
++ * belongs to the mouse. Allocate from the desktop-wide set, not from the
++ * Wayland client-local signed ID (which may use all 32 bits). */
++static unsigned int allocate_pointer_id( struct desktop *desktop )
++{
++    static unsigned int next_id = 2;
++    unsigned char used[65536 / 8] = {0};
++    struct pointer *pointer;
++    unsigned int i, id;
++
++    LIST_FOR_EACH_ENTRY( pointer, &desktop->pointers, struct pointer, entry )
++        used[pointer->id / 8] |= 1u << (pointer->id % 8);
++
++    for (i = 0; i < 65534; ++i)
++    {
++        id = next_id;
++        if (++next_id > 65535) next_id = 2;
++        if (!(used[id / 8] & (1u << (id % 8)))) return id;
++    }
++    return 0;
++}
++
++static struct pointer *find_source_pointer( struct desktop *desktop, user_handle_t win,
++                                            unsigned int source_id, int wayland, int create )
++{
++    struct pointer *pointer;
++    unsigned int id;
++
++    LIST_FOR_EACH_ENTRY( pointer, &desktop->pointers, struct pointer, entry )
++        if (pointer->wayland == wayland && pointer->source_id == source_id
++            && (!wayland || pointer->win == win)) return pointer;
+ 
+     if (!create) return NULL;
+-
+-    pointer = mem_alloc( sizeof(struct pointer) );
++    /* Preserve IDs from the legacy path (including 0 and 1) unless an
++     * active translated contact occupies the same public ID. Only the
++     * Wayland path has the reserved-ID contract in this change. */
++    if (!wayland && !find_pointer_from_id( desktop, source_id )) id = source_id;
++    else if (!(id = allocate_pointer_id( desktop ))) return NULL;
++    if (!(pointer = mem_alloc( sizeof(*pointer) ))) return NULL;
+     pointer->timeout = NULL;
+     pointer->desktop = desktop;
+     pointer->primary = list_empty( &desktop->pointers );
+     pointer->x = 0;
+     pointer->y = 0;
++    pointer->win = win;
++    pointer->id = id;
++    pointer->source_id = source_id;
++    pointer->wayland = wayland;
+     list_add_tail( &desktop->pointers, &pointer->entry );
+ 
+     return pointer;
++}
++
++static void destroy_pointer( struct pointer *pointer )
++{
++    if (pointer->timeout) remove_timeout_user( pointer->timeout );
++    list_remove( &pointer->entry );
++    free( pointer );
+ }
+ 
+ static void queue_mouse_message_from_pointer( struct desktop *desktop, unsigned int message, int x, int y,
+@@ -2622,7 +2675,7 @@
+ 
+     if (input_message != WM_POINTERDOWN && state->pointer_id != pointer_id) return 0;
+ 
+-    if (!(pointer = find_pointer_from_id( desktop, pointer_id, 0 ))) return 0;
++    if (!(pointer = find_pointer_from_id( desktop, pointer_id ))) return 0;
+     if (input_message == WM_POINTERDOWN)
+     {
+         if (state->pointer_id != pointer_id && list_count( &desktop->pointers ) > 1)
+@@ -2666,11 +2719,31 @@
+     return 1;
+ }
+ 
++/* A vanished device/window must not turn a pending touch into a click.
++ * If the pointer had already promoted a button-down, use the existing
++ * tracking path to finish that sequence; otherwise forget the pending ID. */
++static void release_touch_pointer( struct pointer *pointer )
++{
++    struct thread *thread = get_window_thread( pointer->win );
++    struct thread_input *input = thread && thread->queue ? thread->queue->input : NULL;
++
++    if (input && input->pointer_state.pointer_id == pointer->id)
++    {
++        if (input->pointer_state.button_msg_sent)
++            track_mouse_message_from_pointer( input, pointer->id, WM_POINTERUP );
++        else
++            input->pointer_state.pointer_id = ~0u;
++    }
++    if (thread) release_object( thread );
++    destroy_pointer( pointer );
++}
++
+ static void queue_pointer_message( struct pointer *pointer, int repeated );
+ 
+ static void pointer_message_timeout( void *private )
+ {
+     struct pointer *pointer = private;
++    pointer->timeout = NULL;
+     queue_pointer_message( pointer, 1 );
+ }
+ 
+@@ -2723,14 +2796,13 @@
+     }
+     else
+     {
+-        list_remove( &pointer->entry );
+-        free( pointer );
++        destroy_pointer( pointer );
+     }
+ }
+ 
+ /* queue a hardware message for a custom type of event */
+ static void queue_custom_hardware_message( struct desktop *desktop, user_handle_t win,
+-                                           unsigned int origin, const union hw_input *input )
++                                           unsigned int origin, const union hw_input *input, int wayland )
+ {
+     desktop_shm_t *desktop_shm = desktop->shared;
+     struct hw_msg_source source = { IMDT_UNAVAILABLE, origin };
+@@ -2738,7 +2810,7 @@
+     struct pointer *pointer;
+     struct message *msg;
+ 
+-    switch (input->hw.msg)
++    if (!wayland) switch (input->hw.msg)
+     {
+     case WM_INPUT:
+     case WM_INPUT_DEVICE_CHANGE:
+@@ -2760,11 +2832,48 @@
+         return;
+     }
+ 
+-    if (input->hw.msg == WM_POINTERDOWN || input->hw.msg == WM_POINTERUP || input->hw.msg == WM_POINTERUPDATE)
+-    {
+-        pointer = find_pointer_from_id( desktop, LOWORD(input->hw.wparam), 1 );
++    if (wayland || input->hw.msg == WM_POINTERDOWN || input->hw.msg == WM_POINTERUP ||
++        input->hw.msg == WM_POINTERUPDATE)
++    {
++        unsigned int source_id = wayland ? (unsigned int)input->hw.wparam : LOWORD(input->hw.wparam);
++        unsigned int flags = HIWORD(input->hw.wparam);
++        int create = !wayland || input->hw.msg == WM_POINTERDOWN;
++
++        if (wayland)
++        {
++            struct thread *thread;
++
++            /* The target window (stable for each Wayland contact) identifies
++             * the sending connection without retaining a process reference. */
++            if (!win || !(thread = get_window_thread( win ))) return;
++            if (thread->process != current->process)
++            {
++                release_object( thread );
++                return;
++            }
++            release_object( thread );
++            win = get_user_full_handle( win );
++            pointer = find_source_pointer( desktop, win, source_id, 1, 0 );
++            if (input->hw.msg == WM_POINTERLEAVE)
++            {
++                /* Device removal releases the allocation, without treating
++                 * disappearance of the device as another mouse click. */
++                if (pointer) release_touch_pointer( pointer );
++                return;
++            }
++            if (input->hw.msg != WM_POINTERDOWN && input->hw.msg != WM_POINTERUP &&
++                input->hw.msg != WM_POINTERUPDATE) return;
++            if (pointer && create) return; /* duplicate down */
++            flags = POINTER_MESSAGE_FLAG_INRANGE | POINTER_MESSAGE_FLAG_INCONTACT;
++            if (create) flags |= POINTER_MESSAGE_FLAG_NEW;
++        }
++
++        if (!(pointer = find_source_pointer( desktop, win, source_id, wayland, create )))
++            return;
+         if (pointer->timeout) remove_timeout_user( pointer->timeout );
++        pointer->timeout = NULL;
+         pointer->input = *input;
++        pointer->input.hw.wparam = MAKELONG( pointer->id, flags );
+         pointer->win = win;
+ 
+         queue_pointer_message( pointer, 0 );
+@@ -3103,16 +3212,20 @@
+     }
+ }
+ 
++void free_window_pointers( struct desktop *desktop, user_handle_t win )
++{
++    struct pointer *pointer, *next;
++
++    LIST_FOR_EACH_ENTRY_SAFE( pointer, next, &desktop->pointers, struct pointer, entry )
++        if (pointer->wayland && pointer->win == win) release_touch_pointer( pointer );
++}
++
+ void free_pointers( struct desktop *desktop )
+ {
+     struct pointer *pointer, *next;
+ 
+     LIST_FOR_EACH_ENTRY_SAFE( pointer, next, &desktop->pointers, struct pointer, entry )
+-    {
+-        list_remove( &pointer->entry );
+-        if (pointer->timeout) remove_timeout_user( pointer->timeout );
+-        free( pointer );
+-    }
++        destroy_pointer( pointer );
+ }
+ 
+ /* free all hotkeys on a desktop, optionally filtering by window */
+@@ -3390,7 +3503,8 @@
+         wait = queue_keyboard_message( desktop, req->win, &req->input, origin, sender, 0 );
+         break;
+     case INPUT_HARDWARE:
+-        queue_custom_hardware_message( desktop, req->win, origin, &req->input );
++        queue_custom_hardware_message( desktop, req->win, origin, &req->input,
++                                       !!(req->flags & SEND_HWMSG_TOUCH_ID) );
+         break;
+     default:
+         set_error( STATUS_INVALID_PARAMETER );
+diff --git a/dlls/winewayland.drv/wayland_touch.c b/dlls/winewayland.drv/wayland_touch.c
+--- a/dlls/winewayland.drv/wayland_touch.c
++++ b/dlls/winewayland.drv/wayland_touch.c
+@@ -26,6 +26,7 @@
+ 
+ #include "waylanddrv.h"
+ #include "wine/debug.h"
++#include "wine/server.h"
+ 
+ #include <stdlib.h>
+ 
+@@ -57,6 +58,20 @@
+     *window_y = surface_y * surface->window.scale + surface->window.rect.top;
+ }
+ 
++/* The server assigns the desktop-wide Win32 pointer ID. Preserve the
++ * entire protocol ID, including negative IDs, until it reaches the server. */
++static void send_touch_input(struct wayland_touch_point *point, UINT message)
++{
++    INPUT input = {.type = INPUT_HARDWARE};
++
++    input.hi.uMsg = message;
++    input.hi.wParamL = LOWORD((UINT)point->id);
++    input.hi.wParamH = HIWORD((UINT)point->id);
++    NtUserSendHardwareInput(point->focused_hwnd, SEND_HWMSG_TOUCH_ID, &input, point->xy);
++}
++
++static struct wayland_touch_point *find_touch_point(int32_t id);
++
+ static void touch_handle_down(void *private, struct wl_touch *wl_touch,
+ 		                      uint32_t serial, uint32_t time,
+ 					          struct wl_surface *wl_surface, int32_t id,
+@@ -67,10 +82,9 @@
+     struct wayland_win_data *data = NULL;
+     struct wayland_surface *surface;
+     double touch_x, touch_y;
+-    INPUT input = {0};
+     HWND hwnd;
+ 
+-    if (!wl_surface) return;
++    if (!wl_surface || find_touch_point(id)) return;
+ 
+     InterlockedExchange(&process_wayland.input_serial, serial);
+ 
+@@ -90,14 +104,7 @@
+ 
+     TRACE("hwnd=%p id=%d pos=(%lf,%lf)\n", hwnd, id, touch_x, touch_y);
+ 
+-    input.type = INPUT_HARDWARE;
+-    input.hi.uMsg = WM_POINTERDOWN;
+-    input.hi.wParamL = id;
+-    input.hi.wParamH = POINTER_MESSAGE_FLAG_INRANGE |
+-                       POINTER_MESSAGE_FLAG_INCONTACT |
+-                       POINTER_MESSAGE_FLAG_NEW;
+-
+-    NtUserSendHardwareInput(hwnd, 0, &input, point->xy);
++    send_touch_input(point, WM_POINTERDOWN);
+     wl_list_insert(&touch->touch_points, &point->link);
+ 
+     return;
+@@ -120,7 +127,6 @@
+ 		                    uint32_t serial, uint32_t time, int32_t id)
+ {
+     struct wayland_touch_point *point = NULL;
+-    INPUT input = {0};
+ 
+     InterlockedExchange(&process_wayland.input_serial, serial);
+ 
+@@ -132,15 +138,8 @@
+ 
+     wl_list_remove(&point->link);
+ 
+-    input.type = INPUT_HARDWARE;
+-    input.hi.uMsg = WM_POINTERUP;
+-    input.hi.wParamL = id;
+-    input.hi.wParamH = POINTER_MESSAGE_FLAG_INRANGE |
+-                       POINTER_MESSAGE_FLAG_INCONTACT;
+-
+     TRACE("hwnd=%p id=%d\n", point->focused_hwnd, id);
+-
+-    NtUserSendHardwareInput(point->focused_hwnd, 0, &input, point->xy);
++    send_touch_input(point, WM_POINTERUP);
+     free(point);
+ }
+ 
+@@ -153,7 +152,6 @@
+     struct wayland_touch_point *point;
+     double touch_x, touch_y;
+     LPARAM old_xy;
+-    INPUT input = {0};
+ 
+     if (!(point = find_touch_point(id)))
+     {
+@@ -179,13 +177,7 @@
+ 
+     TRACE("hwnd=%p pos=(%lf,%lf)\n", point->focused_hwnd, touch_x, touch_y);
+ 
+-    input.type = INPUT_HARDWARE;
+-    input.hi.uMsg = WM_POINTERUPDATE;
+-    input.hi.wParamL = id;
+-    input.hi.wParamH = POINTER_MESSAGE_FLAG_INRANGE |
+-                       POINTER_MESSAGE_FLAG_INCONTACT;
+-
+-    NtUserSendHardwareInput(point->focused_hwnd, 0, &input, point->xy);
++    send_touch_input(point, WM_POINTERUPDATE);
+ }
+ 
+ static void touch_handle_frame(void *private, struct wl_touch *wl_touch) { }
+@@ -194,20 +186,12 @@
+ {
+     struct wayland_touch *touch = &process_wayland.touch;
+     struct wayland_touch_point *point, *next;
+-    INPUT input = {0};
+ 
+     TRACE("\n");
+ 
+-    input.type = INPUT_HARDWARE;
+-    input.hi.uMsg = WM_POINTERUP;
+-    input.hi.wParamH = POINTER_MESSAGE_FLAG_INRANGE |
+-                       POINTER_MESSAGE_FLAG_INCONTACT;
+-
+     wl_list_for_each_safe(point, next, &touch->touch_points, link)
+     {
+-        input.hi.wParamL = point->id;
+-
+-        NtUserSendHardwareInput(point->focused_hwnd, 0, &input, point->xy);
++        send_touch_input(point, WM_POINTERUP);
+         wl_list_remove(&point->link);
+         free(point);
+     }
+@@ -239,6 +223,7 @@
+     touch->wl_touch = NULL;
+     wl_list_for_each_safe(point, next, &touch->touch_points, link)
+     {
++        send_touch_input(point, WM_POINTERLEAVE);
+         wl_list_remove(&point->link);
+         free(point);
+     }

@@ -112,17 +112,16 @@ index eee5bbe..9e4608e 100644
  
  static void source_reader_copy_sample_buffer(IMFSample *src, IMFSample *dst)
  {
-@@ -2347,11 +2307,7 @@ static BOOL source_reader_get_read_result(struct source_reader *reader, struct m
+@@ -2379,10 +2555,9 @@ static BOOL source_reader_get_read_result(struct source_reader *reader,
+         if (*sample)
+             IMFSample_AddRef(*sample);
+
          if (*sample)
          {
-             IMFSample_AddRef(*sample);
--        }
--        if (*sample)
--        {
              stream->delivered_sample_ts = *timestamp;
 -            source_reader_retain_delivered_sample(stream, *sample);
          }
- 
+
          if ((*stream_flags & MF_SOURCE_READERF_ENDOFSTREAM) && !*sample)
 @@ -2396,12 +2352,10 @@ static BOOL source_reader_get_read_result_any(struct source_reader *reader, DWOR
          *stream_flags = response->stream_flags;

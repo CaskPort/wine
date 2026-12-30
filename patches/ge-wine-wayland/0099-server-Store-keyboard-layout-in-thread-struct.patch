@@ -74,12 +74,12 @@ index 8834989..f2b49d3 100644
      struct set_thread_desktop_reply set_thread_desktop_reply;
      struct set_user_object_info_reply set_user_object_info_reply;
      struct register_hotkey_reply register_hotkey_reply;
-@@ -7314,6 +7343,6 @@ union generic_reply
+@@ -7301,6 +7330,6 @@ union generic_reply
      struct fsync_free_shm_idx_reply fsync_free_shm_idx_reply;
  };
  
--#define SERVER_PROTOCOL_VERSION 980
-+#define SERVER_PROTOCOL_VERSION 981
+-#define SERVER_PROTOCOL_VERSION 993
++#define SERVER_PROTOCOL_VERSION 994
  
  #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
 diff --git a/server/protocol.def b/server/protocol.def

@@ -1910,8 +1910,7 @@ index 1ae40e1..a835205 100644
          viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
          viewInfo.subresourceRange.baseMipLevel = 0;
          viewInfo.subresourceRange.levelCount = 1;
-@@ -3133,6 +3363,8 @@ static VkResult win32u_vkCreateSwapchainKHR( VkDevice client_device, const VkSwa
-     struct ratio raw_dpi;
+@@ -3273,6 +3273,8 @@ static VkResult win32u_vkCreateSwapchainKHR( VkDevice client_device, const VkSwa
      RECT client_rect;
      VkResult res;
 +    BOOL lite;
@@ -1919,6 +1918,7 @@ index 1ae40e1..a835205 100644
  
      if (!NtUserIsWindow( surface->hwnd ))
      {
+         ERR( "surface %p, hwnd %p is invalid!\n", surface, surface->hwnd );
 @@ -3186,11 +3418,22 @@ static VkResult win32u_vkCreateSwapchainKHR( VkDevice client_device, const VkSwa
          if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_STORAGE_BIT))
              FIXME( "Swapchain does not support required VK_IMAGE_USAGE_STORAGE_BIT\n" );

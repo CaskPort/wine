@@ -1,5 +1,5 @@
 diff --git a/server/Makefile.in b/server/Makefile.in
-index 0dd53951c4f64fe790a553d3684d9e5cdbaf8f6c..48693aeaea281ab29eff09ed7ef828475a70c9f7 100644
+index 0dd53951c4f..48693aeaea2 100644
 --- a/server/Makefile.in
 +++ b/server/Makefile.in
 @@ -16,6 +16,7 @@ SOURCES = \
@@ -11,10 +11,10 @@ index 0dd53951c4f64fe790a553d3684d9e5cdbaf8f6c..48693aeaea281ab29eff09ed7ef82847
  	hook.c \
  	inproc_sync.c \
 diff --git a/server/change.c b/server/change.c
-index 37fa9460dd96e5d194b33b9bed545a304aece5d9..4d14ad2373b85c406a28af96e26d65e017ea6802 100644
+index a81a39dbaa8..d76c3143ef4 100644
 --- a/server/change.c
 +++ b/server/change.c
-@@ -309,39 +309,17 @@ static struct fd *dir_get_fd( struct object *obj )
+@@ -310,39 +310,17 @@ static struct fd *dir_get_fd( struct object *obj )
      return (struct fd *)grab_object( dir->fd );
  }
  
@@ -59,7 +59,7 @@ index 37fa9460dd96e5d194b33b9bed545a304aece5d9..4d14ad2373b85c406a28af96e26d65e0
      return sd;
  }
  
-@@ -349,48 +327,15 @@ static int dir_set_sd( struct object *obj, const struct security_descriptor *sd,
+@@ -350,48 +328,15 @@ static int dir_set_sd( struct object *obj, const struct security_descriptor *sd,
                         unsigned int set_info )
  {
      struct dir *dir = (struct dir *)obj;
@@ -114,7 +114,7 @@ index 37fa9460dd96e5d194b33b9bed545a304aece5d9..4d14ad2373b85c406a28af96e26d65e0
  }
  
  static struct change_record *get_first_change_record( struct dir *dir )
-@@ -1119,7 +1064,8 @@ static void dir_add_to_existing_notify( struct dir *dir )
+@@ -1120,7 +1065,8 @@ static void dir_add_to_existing_notify( struct dir *dir )
  
  #endif  /* HAVE_SYS_INOTIFY_H */
  
@@ -124,7 +124,7 @@ index 37fa9460dd96e5d194b33b9bed545a304aece5d9..4d14ad2373b85c406a28af96e26d65e0
  {
      struct dir *dir;
  
-@@ -1140,6 +1086,11 @@ struct object *create_dir_obj( struct fd *fd, unsigned int access, mode_t mode )
+@@ -1141,6 +1087,11 @@ struct object *create_dir_obj( struct fd *fd, unsigned int access, mode_t mode )
      dir->client_process = NULL;
      set_fd_user( fd, &dir_fd_ops, &dir->obj );
  
@@ -137,7 +137,7 @@ index 37fa9460dd96e5d194b33b9bed545a304aece5d9..4d14ad2373b85c406a28af96e26d65e0
  
      return &dir->obj;
 diff --git a/server/file.c b/server/file.c
-index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466efd2f925c 100644
+index 6748ddf8940..d500d9f1a4a 100644
 --- a/server/file.c
 +++ b/server/file.c
 @@ -31,11 +31,22 @@
@@ -188,7 +188,7 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
  struct file
  {
      struct object       obj;            /* object header */
-@@ -169,7 +198,8 @@ struct file *create_file_for_fd_obj( struct fd *fd, unsigned int access, unsigne
+@@ -170,7 +199,8 @@ struct file *create_file_for_fd_obj( struct fd *fd, unsigned int access, unsigne
      return file;
  }
  
@@ -198,7 +198,7 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
  {
      struct file *file = alloc_object( &file_ops );
  
-@@ -181,6 +211,12 @@ static struct object *create_file_obj( struct fd *fd, unsigned int access, mode_
+@@ -182,6 +212,12 @@ static struct object *create_file_obj( struct fd *fd, unsigned int access, mode_
      list_init( &file->kernel_object );
      grab_object( fd );
      set_fd_user( fd, &file_fd_ops, &file->obj );
@@ -211,7 +211,7 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
      return &file->obj;
  }
  
-@@ -190,8 +226,74 @@ int is_file_executable( const char *name )
+@@ -191,6 +227,72 @@ int is_file_executable( const char *name )
      return len >= 4 && (!strcasecmp( name + len - 4, ".exe") || !strcasecmp( name + len - 4, ".com" ));
  }
  
@@ -284,9 +284,7 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
  static struct object *create_file( struct fd *root, const char *nameptr, data_size_t len,
                                     struct unicode_str nt_name, unsigned int access,
                                     unsigned int sharing, unsigned int disposition,
-                                    unsigned int options, unsigned int attrs,
-                                    const struct security_descriptor *sd )
-@@ -253,11 +355,11 @@ static struct object *create_file( struct fd *root, const char *nameptr, data_si
+@@ -239,11 +341,11 @@ static struct object *create_file( struct fd *root, const char *nameptr, data_si
      if (!fd) goto done;
  
      if (S_ISDIR(mode))
@@ -300,7 +298,7 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
  
      release_object( fd );
  
-@@ -367,37 +469,91 @@ struct security_descriptor *mode_to_sd( mode_t mode, const struct sid *user, con
+@@ -353,37 +455,91 @@ struct security_descriptor *mode_to_sd( mode_t mode, const struct sid *user, con
      return sd;
  }
  
@@ -405,7 +403,7 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
  static mode_t file_access_to_mode( unsigned int access )
  {
      mode_t mode = 0;
-@@ -441,7 +597,7 @@ mode_t sd_to_mode( const struct security_descriptor *sd, const struct sid *owner
+@@ -427,7 +583,7 @@ mode_t sd_to_mode( const struct security_descriptor *sd, const struct sid *owner
                      {
                          bits_to_set &= ~((mode << 6) | (mode << 3));  /* user + group */
                      }
@@ -414,7 +412,7 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
                      {
                          bits_to_set &= ~(mode << 6);  /* user only */
                      }
-@@ -460,7 +616,7 @@ mode_t sd_to_mode( const struct security_descriptor *sd, const struct sid *owner
+@@ -446,7 +602,7 @@ mode_t sd_to_mode( const struct security_descriptor *sd, const struct sid *owner
                          new_mode |= mode & bits_to_set;
                          bits_to_set &= ~mode;
                      }
@@ -423,7 +421,7 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
                      {
                          mode = (mode << 6);  /* user only */
                          new_mode |= mode & bits_to_set;
-@@ -477,54 +633,75 @@ mode_t sd_to_mode( const struct security_descriptor *sd, const struct sid *owner
+@@ -463,54 +619,75 @@ mode_t sd_to_mode( const struct security_descriptor *sd, const struct sid *owner
      return new_mode;
  }
  
@@ -537,7 +535,7 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
  }
  
  static struct object *file_lookup_name( struct object *obj, struct unicode_str *name,
-@@ -561,6 +738,21 @@ static struct list *file_get_kernel_obj_list( struct object *obj )
+@@ -547,6 +724,21 @@ static struct list *file_get_kernel_obj_list( struct object *obj )
      return &file->kernel_object;
  }
  
@@ -560,10 +558,10 @@ index 11f3b0ed6db9a06cd6f3db5d95bdf81db52ad5b7..e0b1e2218f6cfebd22f118c9f552466e
  {
      struct file *file = (struct file *)obj;
 diff --git a/server/file.h b/server/file.h
-index 61f570f7290ee78d1a882ec86e1f438b6edb1616..306538bc335f40020f432d40690e32375b19c4e1 100644
+index e00c5bb764d..63b0c00acfa 100644
 --- a/server/file.h
 +++ b/server/file.h
-@@ -163,6 +163,10 @@ extern void file_set_error(void);
+@@ -166,6 +166,10 @@ extern void file_set_error(void);
  extern struct security_descriptor *mode_to_sd( mode_t mode, const struct sid *user, const struct sid *group );
  extern mode_t sd_to_mode( const struct security_descriptor *sd, const struct sid *owner );
  extern int is_file_executable( const char *name );
@@ -574,7 +572,7 @@ index 61f570f7290ee78d1a882ec86e1f438b6edb1616..306538bc335f40020f432d40690e3237
  
  /* file mapping functions */
  
-@@ -224,7 +228,8 @@ extern struct object *create_unix_device( struct object *root, struct unicode_st
+@@ -226,7 +230,8 @@ extern struct object *create_unix_device( struct object *root, struct unicode_st
  
  extern void do_change_notify( int unix_fd );
  extern void sigio_callback(void);
@@ -586,7 +584,7 @@ index 61f570f7290ee78d1a882ec86e1f438b6edb1616..306538bc335f40020f432d40690e3237
  /* completion */
 diff --git a/server/fsync.c b/server/fsync.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..7d3ec646f9e5caf526dfb189b7ae0992e2f7e925
+index 00000000000..7d3ec646f9e
 --- /dev/null
 +++ b/server/fsync.c
 @@ -0,0 +1,368 @@
@@ -960,7 +958,7 @@ index 0000000000000000000000000000000000000000..7d3ec646f9e5caf526dfb189b7ae0992
 +}
 diff --git a/server/fsync.h b/server/fsync.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..c24e23b4895f3a3429a41f301dbc0518e5b46b97
+index 00000000000..c24e23b4895
 --- /dev/null
 +++ b/server/fsync.h
 @@ -0,0 +1,39 @@
@@ -1004,7 +1002,7 @@ index 0000000000000000000000000000000000000000..c24e23b4895f3a3429a41f301dbc0518
 +    return (do_fsync_cached = fsync_check_support());
 +}
 diff --git a/server/handle.c b/server/handle.c
-index 1933b2f6a43f5fc368c8a5b17f810660b1a6f41c..d64f1756ccafa3ea2486919f35df0717c947e084 100644
+index 1933b2f6a43..d64f1756cca 100644
 --- a/server/handle.c
 +++ b/server/handle.c
 @@ -848,6 +848,7 @@ static int enum_handles( struct process *process, void *user )
@@ -1016,7 +1014,7 @@ index 1933b2f6a43f5fc368c8a5b17f810660b1a6f41c..d64f1756ccafa3ea2486919f35df0717
          if (entry->access & RESERVED_CLOSE_PROTECT) handle->attributes |= OBJ_PROTECT_CLOSE;
          info->count--;
 diff --git a/server/inproc_sync.c b/server/inproc_sync.c
-index 522d9a4e3201705db0842c0e0ec156d53536e236..3a7ece6fdece5869ecac8ea7a67f5c8f72ca9172 100644
+index 522d9a4e320..3a7ece6fdec 100644
 --- a/server/inproc_sync.c
 +++ b/server/inproc_sync.c
 @@ -33,9 +33,9 @@
@@ -1192,7 +1190,7 @@ index 522d9a4e3201705db0842c0e0ec156d53536e236..3a7ece6fdece5869ecac8ea7a67f5c8f
  
      release_object( obj );
 diff --git a/server/main.c b/server/main.c
-index 46419a09cb44cc3dcd7fa620f1e99a8b9a853da4..7f6912bc01bcf23d7ea67fafffbda0a89a8ffac2 100644
+index 46419a09cb4..7f6912bc01b 100644
 --- a/server/main.c
 +++ b/server/main.c
 @@ -40,11 +40,14 @@
@@ -1227,7 +1225,7 @@ index 46419a09cb44cc3dcd7fa620f1e99a8b9a853da4..7f6912bc01bcf23d7ea67fafffbda0a8
      init_threading();
      init_registry();
 diff --git a/server/mapping.c b/server/mapping.c
-index a54e4639b11abf519d162233751405cceaeb1244..78dbe7f738572e0c225faf173733474309c0fe34 100644
+index 891d0001983..a9b78ff8c32 100644
 --- a/server/mapping.c
 +++ b/server/mapping.c
 @@ -21,6 +21,7 @@
@@ -1238,7 +1236,7 @@ index a54e4639b11abf519d162233751405cceaeb1244..78dbe7f738572e0c225faf1737334743
  #include <fcntl.h>
  #include <stdarg.h>
  #include <stdio.h>
-@@ -247,13 +247,35 @@ static unsigned int map_random(void)
+@@ -248,13 +249,35 @@ static unsigned int map_random(void)
      return data[--pos];
  }
  
@@ -1276,7 +1274,7 @@ index a54e4639b11abf519d162233751405cceaeb1244..78dbe7f738572e0c225faf1737334743
  
  static void ranges_dump( struct object *obj, int verbose )
 diff --git a/server/named_pipe.c b/server/named_pipe.c
-index 1e51158a1c0b19caa55d19bf82de9024cdedb477..fb511efb8a0f6a9bd07d38dbb6866025c0ff7be5 100644
+index 8096d1a373a..4785208b7c6 100644
 --- a/server/named_pipe.c
 +++ b/server/named_pipe.c
 @@ -33,6 +33,7 @@
@@ -1296,7 +1294,7 @@ index 1e51158a1c0b19caa55d19bf82de9024cdedb477..fb511efb8a0f6a9bd07d38dbb6866025
  };
  
  struct named_pipe_init_data
-@@ -281,6 +284,7 @@ static struct object *named_pipe_dir_lookup_name( struct object *obj, struct uni
+@@ -285,6 +288,7 @@ static struct object *named_pipe_dir_lookup_name( struct object *obj, struct uni
                                                    unsigned int attr, struct object *root );
  static struct object *named_pipe_dir_open_file( struct object *obj, unsigned int access,
                                                  unsigned int sharing, unsigned int options );
@@ -1304,7 +1302,7 @@ index 1e51158a1c0b19caa55d19bf82de9024cdedb477..fb511efb8a0f6a9bd07d38dbb6866025
  static void named_pipe_dir_destroy( struct object *obj );
  
  static const struct object_ops named_pipe_dir_ops =
-@@ -516,6 +520,8 @@ static struct object *named_pipe_device_lookup_name( struct object *obj, struct
+@@ -521,6 +525,8 @@ static struct object *named_pipe_device_lookup_name( struct object *obj, struct
  
          dir->fd = NULL;  /* defer alloc_pseudo_fd() until after we have options */
          dir->device = (struct named_pipe_device *)grab_object( obj );
@@ -1313,7 +1311,7 @@ index 1e51158a1c0b19caa55d19bf82de9024cdedb477..fb511efb8a0f6a9bd07d38dbb6866025
  
          return &dir->obj;
      }
-@@ -533,6 +539,8 @@ static struct object *named_pipe_device_open_file( struct object *obj, unsigned
+@@ -538,6 +544,8 @@ static struct object *named_pipe_device_open_file( struct object *obj, unsigned
  
      if (!(file = alloc_object( &named_pipe_device_file_ops ))) return NULL;
      file->device = (struct named_pipe_device *)grab_object( obj );
@@ -1322,7 +1320,7 @@ index 1e51158a1c0b19caa55d19bf82de9024cdedb477..fb511efb8a0f6a9bd07d38dbb6866025
      if (!(file->fd = alloc_pseudo_fd( &named_pipe_device_fd_ops, obj, options )))
      {
          release_object( file );
-@@ -582,10 +590,18 @@ static enum server_fd_type named_pipe_device_file_get_fd_type( struct fd *fd )
+@@ -587,10 +595,18 @@ static enum server_fd_type named_pipe_device_file_get_fd_type( struct fd *fd )
      return FD_TYPE_DEVICE;
  }
  
@@ -1341,7 +1339,7 @@ index 1e51158a1c0b19caa55d19bf82de9024cdedb477..fb511efb8a0f6a9bd07d38dbb6866025
      if (file->fd) release_object( file->fd );
      release_object( file->device );
  }
-@@ -655,10 +671,20 @@ static struct object *named_pipe_dir_open_file( struct object *obj, unsigned int
+@@ -660,10 +676,20 @@ static struct object *named_pipe_dir_open_file( struct object *obj, unsigned int
      return grab_object( obj );
  }
  
@@ -1362,8 +1360,8 @@ index 1e51158a1c0b19caa55d19bf82de9024cdedb477..fb511efb8a0f6a9bd07d38dbb6866025
      if (file->fd) release_object( file->fd );
      release_object( file->device );
  }
-@@ -1646,3 +1646,60 @@ DECL_HANDLER(create_named_pipe)
-
+@@ -1646,3 +1672,60 @@ DECL_HANDLER(create_named_pipe)
+ 
      release_object( pipe );
  }
 +
@@ -1425,7 +1423,7 @@ index 1e51158a1c0b19caa55d19bf82de9024cdedb477..fb511efb8a0f6a9bd07d38dbb6866025
 +}
 diff --git a/server/ntsync_tmp.h b/server/ntsync_tmp.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d06793512b150a80018618b698537a0e3793e54
+index 00000000000..6d06793512b
 --- /dev/null
 +++ b/server/ntsync_tmp.h
 @@ -0,0 +1,59 @@
@@ -1489,7 +1487,7 @@ index 0000000000000000000000000000000000000000..6d06793512b150a80018618b698537a0
 +
 +#endif
 diff --git a/server/object.c b/server/object.c
-index e977b89480626d426a0784d7bded5d99445928dd..005f714a450e83c9f5f9350bbab3243b79580799 100644
+index e977b894806..005f714a450 100644
 --- a/server/object.c
 +++ b/server/object.c
 @@ -652,8 +652,9 @@ struct object *get_obj_sync( struct object *obj )
@@ -1622,12 +1620,13 @@ index e977b89480626d426a0784d7bded5d99445928dd..005f714a450e83c9f5f9350bbab3243b
  
  /** Set the security descriptor using the current primary token for defaults. */
 diff --git a/server/object.h b/server/object.h
-index 3c19d1500cb08fa2bd0f5c40387ea7b2eda406c4..db2981935aad4b475b95854ab74b5318ef6d984e 100644
+index b0d88fb4942..5e584098492 100644
 --- a/server/object.h
 +++ b/server/object.h
-@@ -187,6 +187,9 @@ extern struct object *find_object_index( const struct namespace *namespace, unsi
+@@ -197,7 +197,10 @@ extern struct object *find_object_index( const struct namespace *namespace, unsi
  extern struct fd *get_obj_fd( struct object *obj );
  extern struct object *get_obj_sync( struct object *obj );
+ extern mach_port_t get_obj_mach_port( struct object *obj );
  extern int default_set_sd( struct object *obj, const struct security_descriptor *sd, unsigned int set_info );
 +extern struct security_descriptor *set_sd_from_token_internal( const struct security_descriptor *sd,
 +                                                               const struct security_descriptor *old_sd,
@@ -1636,7 +1635,7 @@ index 3c19d1500cb08fa2bd0f5c40387ea7b2eda406c4..db2981935aad4b475b95854ab74b5318
                                         unsigned int set_info, struct token *token );
  #ifdef DEBUG_OBJECTS
 diff --git a/server/process.c b/server/process.c
-index 510faf190ed822c633b6d07016088357bfc5feb0..701a216b584b61817deeb79d7b93746e5db5e1e5 100644
+index 6cef61d1ee9..1bbdfe548f7 100644
 --- a/server/process.c
 +++ b/server/process.c
 @@ -64,6 +64,8 @@
@@ -1664,15 +1663,15 @@ index 510faf190ed822c633b6d07016088357bfc5feb0..701a216b584b61817deeb79d7b93746e
  
      if (!(process = alloc_object( &process_ops )))
      {
-@@ -641,6 +645,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
-     process->rawinput_mouse  = NULL;
+@@ -642,6 +646,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
      process->rawinput_kbd    = NULL;
+     process->views_tree.root = NULL;
      memset( &process->image_info, 0, sizeof(process->image_info) );
 +    process->cpu_override.cpu_count = 0;
      list_init( &process->rawinput_entry );
      list_init( &process->kernel_object );
      list_init( &process->thread_list );
-@@ -676,9 +681,12 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+@@ -677,9 +682,12 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
      {
          obj_handle_t std_handles[3];
  
@@ -1688,7 +1687,7 @@ index 510faf190ed822c633b6d07016088357bfc5feb0..701a216b584b61817deeb79d7b93746e
  
          process->parent_id = parent->id;
          if (flags & PROCESS_CREATE_FLAGS_INHERIT_HANDLES)
-@@ -694,6 +702,22 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
+@@ -695,6 +703,22 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
      process->session_id = token_get_session_id( process->token );
  
      set_fd_events( process->msg_fd, POLLIN );  /* start listening to events */
@@ -1711,7 +1710,7 @@ index 510faf190ed822c633b6d07016088357bfc5feb0..701a216b584b61817deeb79d7b93746e
      return process;
  
   error:
-@@ -738,6 +762,7 @@ static void process_destroy( struct object *obj )
+@@ -739,6 +763,7 @@ static void process_destroy( struct object *obj )
      if (process->id) free_ptid( process->id );
      if (process->token) release_object( process->token );
      if (process->sync) release_object( process->sync );
@@ -1719,7 +1718,7 @@ index 510faf190ed822c633b6d07016088357bfc5feb0..701a216b584b61817deeb79d7b93746e
      list_remove( &process->rawinput_entry );
      free( process->rawinput_devices );
      free( process->dir_cache );
-@@ -1272,20 +1297,6 @@ DECL_HANDLER(new_process)
+@@ -1273,20 +1298,6 @@ DECL_HANDLER(new_process)
      process->machine = req->machine;
      process->startup_info = (struct startup_info *)grab_object( info );
  
@@ -1741,10 +1740,10 @@ index 510faf190ed822c633b6d07016088357bfc5feb0..701a216b584b61817deeb79d7b93746e
      {
          job = get_job_obj( current->process, job_handles[i], JOB_OBJECT_ASSIGN_PROCESS );
 diff --git a/server/process.h b/server/process.h
-index dff766d60d3c99361a19e7133420abfe22daeb09..2764a425065cb3675a8d704ff915181d2e783160 100644
+index a312d473156..0cce18a5a4a 100644
 --- a/server/process.h
 +++ b/server/process.h
-@@ -90,6 +90,8 @@ struct process
+@@ -92,6 +92,8 @@ struct process
      struct list          rawinput_entry;  /* entry in the rawinput process list */
      struct list          kernel_object;   /* list of kernel object pointers */
      struct pe_image_info image_info;      /* main exe image info */
@@ -1754,10 +1753,10 @@ index dff766d60d3c99361a19e7133420abfe22daeb09..2764a425065cb3675a8d704ff915181d
  
  /* process functions */
 diff --git a/server/protocol.def b/server/protocol.def
-index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a1d2001ad 100644
+index fb784d1a028..8b24e5a9190 100644
 --- a/server/protocol.def
 +++ b/server/protocol.def
-@@ -1007,6 +1007,12 @@ struct obj_locator
+@@ -1015,6 +1015,12 @@ struct obj_locator
  #define WH_WINEVENT      (WH_MAXHOOK + 1)
  #define NB_HOOKS         (WH_WINEVENT - WH_MINHOOK + 1)
  
@@ -1770,7 +1769,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  struct shared_cursor
  {
      int                  x;                /* cursor position */
-@@ -1182,10 +1188,18 @@ typedef volatile struct
+@@ -1196,10 +1202,18 @@ typedef volatile struct
  @END
  
  
@@ -1789,7 +1788,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  @REPLY
      int          suspend;      /* is process suspended? */
  @END
-@@ -1199,6 +1213,7 @@ typedef volatile struct
+@@ -1213,6 +1227,7 @@ typedef volatile struct
      int          reply_fd;     /* fd for reply pipe */
      int          wait_fd;      /* fd for blocking calls pipe */
      unsigned int page_size;    /* client page size */
@@ -1797,7 +1796,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  @REPLY
      process_id_t pid;          /* process id of the new thread's process */
      thread_id_t  tid;          /* thread id of the new thread */
-@@ -1373,9 +1388,11 @@ typedef volatile struct
+@@ -1387,9 +1402,11 @@ typedef volatile struct
  
  /* Suspend a thread */
  @REQ(suspend_thread)
@@ -1811,7 +1810,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  @END
  
  
-@@ -2125,6 +2142,18 @@ struct process_info
+@@ -2138,6 +2155,18 @@ struct process_info
  /* Flush a registry key */
  @REQ(flush_key)
      obj_handle_t hkey;         /* handle to the key */
@@ -1830,7 +1829,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  @END
  
  
-@@ -2205,11 +2234,19 @@ struct process_info
+@@ -2218,11 +2247,19 @@ struct process_info
  @END
  
  
@@ -1853,7 +1852,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  
  
  /* Add a registry key change notification */
-@@ -2446,6 +2483,17 @@ enum message_type
+@@ -2459,6 +2496,17 @@ enum message_type
  @END
  #define SEND_HWMSG_INJECTED    0x01  /* message is injected from application */
  #define SEND_HWMSG_RAWINPUT    0x02  /* don't generate WM_INPUT x / y updates */
@@ -1871,7 +1870,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  
  
  /* Get a message from the current queue */
-@@ -3114,6 +3162,7 @@ enum coords_relative
+@@ -3118,6 +3166,7 @@ enum coords_relative
      obj_handle_t handle;          /* handle to the object */
      unsigned int flags;           /* information to set/get */
      unsigned int obj_flags;       /* new object flags */
@@ -1879,7 +1878,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  @REPLY
      int          is_desktop;      /* is object a desktop? */
      unsigned int old_obj_flags;   /* old object flags */
-@@ -3121,6 +3170,7 @@ enum coords_relative
+@@ -3125,6 +3174,7 @@ enum coords_relative
  @END
  #define SET_USER_OBJECT_SET_FLAGS       1
  #define SET_USER_OBJECT_GET_FULL_NAME   2
@@ -1887,7 +1886,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  
  
  /* Register a hotkey */
-@@ -3637,11 +3687,13 @@ enum caret_state
+@@ -3641,11 +3691,13 @@ enum caret_state
  
  struct handle_info
  {
@@ -1901,7 +1900,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  };
  
  /* Return a list of all opened handles */
-@@ -3724,6 +3776,13 @@ struct handle_info
+@@ -3716,6 +3768,13 @@ struct handle_info
      VARARG(entries,directory_entries);
  @END
  
@@ -1915,7 +1914,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  
  /* Create a symbolic link object */
  @REQ(create_symlink)
-@@ -3886,6 +3945,7 @@ struct handle_info
+@@ -3869,6 +3928,7 @@ struct handle_info
  /* Make the current process a system process */
  @REQ(make_process_system)
      obj_handle_t handle;          /* handle to the process */
@@ -1923,7 +1922,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  @REPLY
      obj_handle_t event;           /* event signaled when all user processes have exited */
  @END
-@@ -4241,6 +4301,7 @@ enum inproc_sync_type
+@@ -4210,6 +4270,7 @@ enum inproc_sync_type
  @REPLY
      int           type;         /* inproc sync type */
      unsigned int access;        /* handle access rights */
@@ -1931,7 +1930,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  @END
  
  
-@@ -4248,6 +4309,7 @@ enum inproc_sync_type
+@@ -4217,6 +4278,7 @@ enum inproc_sync_type
  @REQ(get_inproc_alert_fd)
  @REPLY
      obj_handle_t handle;        /* alert fd is in flight with this handle */
@@ -1939,7 +1938,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
  @END
  
  
-@@ -4369,3 +4431,22 @@ enum inproc_sync_type
+@@ -4359,3 +4421,22 @@ struct fd_desc
  @REPLY
      obj_handle_t        handle;         /* handle to the ALPC port */
  @END
@@ -1963,7 +1962,7 @@ index c5901e237cb78ed7da7fe82623e52624be65f9ab..243c0a9b4d3429753392285fe62b4d0a
 +@REPLY
 +@END
 diff --git a/server/queue.c b/server/queue.c
-index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963efb75835f3 100644
+index 1d1a446a9ce..9594941f7fc 100644
 --- a/server/queue.c
 +++ b/server/queue.c
 @@ -105,6 +105,16 @@ struct timer
@@ -1991,7 +1990,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
      input_shm_t           *shared;        /* thread input in session shared memory */
  };
  
-@@ -226,6 +237,7 @@ static struct thread_input *create_thread_input( struct desktop *desktop )
+@@ -227,6 +238,7 @@ static struct thread_input *create_thread_input( struct desktop *desktop )
          list_init( &input->attachments );
          input->user_time = 0;
          input->shared = NULL;
@@ -1999,7 +1998,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
  
          memcpy( input->desktop_keystate, (const void *)input->desktop->shared->keystate,
                  sizeof(input->desktop_keystate) );
-@@ -906,6 +918,35 @@ static int merge_unique_message( struct thread_input *input, unsigned int messag
+@@ -908,6 +920,35 @@ static int merge_unique_message( struct thread_input *input, unsigned int messag
      return 1;
  }
  
@@ -2035,7 +2034,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
  /* try to merge a message with the messages in the list; return 1 if successful */
  static int merge_message( struct thread_input *input, const struct message *msg )
  {
-@@ -913,6 +954,7 @@ static int merge_message( struct thread_input *input, const struct message *msg
+@@ -915,6 +956,7 @@ static int merge_message( struct thread_input *input, const struct message *msg
      if (msg->msg == WM_MOUSEMOVE) return merge_mousemove( input, msg );
      if (msg->msg == WM_WINE_CLIPCURSOR) return merge_unique_message( input, WM_WINE_CLIPCURSOR, msg );
      if (msg->msg == WM_WINE_SETCURSOR) return merge_unique_message( input, WM_WINE_SETCURSOR, msg );
@@ -2043,7 +2042,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
      return 0;
  }
  
-@@ -1987,7 +2029,9 @@ static bool rawmouse_init( struct rawinput *header, RAWMOUSE *rawmouse, int x, i
+@@ -1989,7 +2031,9 @@ static bool rawmouse_init( struct rawinput *header, RAWMOUSE *rawmouse, int x, i
      header->wparam = 0;
      header->usage  = MAKELONG(HID_USAGE_GENERIC_MOUSE, HID_USAGE_PAGE_GENERIC);
  
@@ -2054,7 +2053,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
      rawmouse->usButtonFlags = 0;
      rawmouse->usButtonData  = 0;
      for (i = 1; i < ARRAY_SIZE(button_flags); ++i)
-@@ -2160,7 +2204,7 @@ static void dispatch_rawinput_message( struct desktop *desktop, const struct raw
+@@ -2162,7 +2206,7 @@ static void dispatch_rawinput_message( struct desktop *desktop, const struct raw
  
  /* queue a hardware message for a mouse event */
  static int queue_mouse_message( struct desktop *desktop, user_handle_t win, const union hw_input *input,
@@ -2063,7 +2062,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
  {
      static const POINT empty_raw = {0};
  
-@@ -2266,6 +2310,8 @@ static int queue_mouse_message( struct desktop *desktop, user_handle_t win, cons
+@@ -2268,6 +2312,8 @@ static int queue_mouse_message( struct desktop *desktop, user_handle_t win, cons
          release_object( foreground );
      }
  
@@ -2072,7 +2071,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
      for (i = 0; i < ARRAY_SIZE( messages ); i++)
      {
          if (!messages[i]) continue;
-@@ -2490,8 +2536,126 @@ struct pointer
+@@ -2492,8 +2538,126 @@ struct pointer
      user_handle_t win;
      int primary;
      union hw_input input;
@@ -2199,7 +2198,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
  static void queue_pointer_message( struct pointer *pointer, int repeated );
  
  static void pointer_message_timeout( void *private )
-@@ -2513,48 +2677,33 @@ static void queue_pointer_message( struct pointer *pointer, int repeated )
+@@ -2515,48 +2679,33 @@ static void queue_pointer_message( struct pointer *pointer, int repeated )
      desktop_shm_t *desktop_shm = desktop->shared;
      const union hw_input *input = &pointer->input;
      unsigned int i, wparam = input->hw.wparam;
@@ -2257,7 +2256,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
  
      if (input->hw.msg != WM_POINTERUP)
      {
-@@ -2569,22 +2718,6 @@ static void queue_pointer_message( struct pointer *pointer, int repeated )
+@@ -2571,22 +2720,6 @@ static void queue_pointer_message( struct pointer *pointer, int repeated )
      }
  }
  
@@ -2280,7 +2279,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
  /* queue a hardware message for a custom type of event */
  static void queue_custom_hardware_message( struct desktop *desktop, user_handle_t win,
                                             unsigned int origin, const union hw_input *input )
-@@ -2619,7 +2752,7 @@ static void queue_custom_hardware_message( struct desktop *desktop, user_handle_
+@@ -2621,7 +2754,7 @@ static void queue_custom_hardware_message( struct desktop *desktop, user_handle_
  
      if (input->hw.msg == WM_POINTERDOWN || input->hw.msg == WM_POINTERUP || input->hw.msg == WM_POINTERUPDATE)
      {
@@ -2289,7 +2288,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
          if (pointer->timeout) remove_timeout_user( pointer->timeout );
          pointer->input = *input;
          pointer->win = win;
-@@ -3221,6 +3354,7 @@ DECL_HANDLER(send_hardware_message)
+@@ -3223,6 +3356,7 @@ DECL_HANDLER(send_hardware_message)
      unsigned int origin = (req->flags & SEND_HWMSG_INJECTED ? IMO_INJECTED : IMO_HARDWARE);
      struct msg_queue *sender = req->flags & SEND_HWMSG_INJECTED ? get_current_queue() : NULL;
      bool rawinput = !!(req->flags & SEND_HWMSG_RAWINPUT);
@@ -2297,7 +2296,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
      desktop_shm_t *desktop_shm;
      int wait = 0;
  
-@@ -3240,7 +3374,7 @@ DECL_HANDLER(send_hardware_message)
+@@ -3242,7 +3376,7 @@ DECL_HANDLER(send_hardware_message)
      switch (req->input.type)
      {
      case INPUT_MOUSE:
@@ -2306,7 +2305,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
          break;
      case INPUT_KEYBOARD:
          wait = queue_keyboard_message( desktop, req->win, &req->input, origin, sender, 0 );
-@@ -4200,3 +4334,15 @@ DECL_HANDLER(set_keyboard_repeat)
+@@ -4202,3 +4336,15 @@ DECL_HANDLER(set_keyboard_repeat)
  
      release_object( desktop );
  }
@@ -2323,7 +2322,7 @@ index 2449f0c8ff39473b8b6829aebda8dbd4b5b0fb19..6908ab61a445b6ae49b2ec3f4c2963ef
 +    }
 +}
 diff --git a/server/registry.c b/server/registry.c
-index e71d02350b289b3a11ffa29b31ca6df93ddc4259..9ee6eb946543ac956896fbed3bf9ec6df7e26019 100644
+index e71d02350b2..9ee6eb94654 100644
 --- a/server/registry.c
 +++ b/server/registry.c
 @@ -93,6 +93,7 @@ struct key
@@ -2809,7 +2808,7 @@ index e71d02350b289b3a11ffa29b31ca6df93ddc4259..9ee6eb946543ac956896fbed3bf9ec6d
      }
  }
 diff --git a/server/request.c b/server/request.c
-index 5135ed50cfd899ed5ea7a14134858544d7eda00d..bf97ec53437cf0a67810847d5a5964fe2a745325 100644
+index 5135ed50cfd..bf97ec53437 100644
 --- a/server/request.c
 +++ b/server/request.c
 @@ -494,8 +494,8 @@ timeout_t monotonic_counter(void)
@@ -2864,7 +2863,7 @@ index 5135ed50cfd899ed5ea7a14134858544d7eda00d..bf97ec53437cf0a67810847d5a5964fe
              struct thread *thread = create_thread( -1, process, NULL );
              if (thread) add_process_thread( process, thread );
 diff --git a/server/request_handlers.h b/server/request_handlers.h
-index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f04604f8764dc 100644
+index e189afd1e29..32b8e738635 100644
 --- a/server/request_handlers.h
 +++ b/server/request_handlers.h
 @@ -98,6 +98,7 @@ DECL_HANDLER(create_key);
@@ -2883,7 +2882,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  DECL_HANDLER(get_message);
  DECL_HANDLER(reply_message);
  DECL_HANDLER(accept_hardware_message);
-@@ -251,6 +253,7 @@ DECL_HANDLER(set_mailslot_info);
+@@ -249,6 +251,7 @@ DECL_HANDLER(create_mailslot);
  DECL_HANDLER(create_directory);
  DECL_HANDLER(open_directory);
  DECL_HANDLER(get_directory_entries);
@@ -2891,7 +2890,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  DECL_HANDLER(create_symlink);
  DECL_HANDLER(open_symlink);
  DECL_HANDLER(query_symlink);
-@@ -318,6 +321,7 @@ DECL_HANDLER(d3dkmt_mutex_release);
+@@ -313,6 +316,7 @@ DECL_HANDLER(d3dkmt_mutex_release);
  DECL_HANDLER(d3dkmt_sync_wait);
  DECL_HANDLER(d3dkmt_sync_signal);
  DECL_HANDLER(alpc_create_port);
@@ -2899,7 +2898,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  
  typedef void (*req_handler)( const void *req, void *reply );
  static const req_handler req_handlers[REQ_NB_REQUESTS] =
-@@ -413,6 +417,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+@@ -408,6 +412,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
      (req_handler)req_open_key,
      (req_handler)req_delete_key,
      (req_handler)req_flush_key,
@@ -2907,7 +2906,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
      (req_handler)req_enum_key,
      (req_handler)req_set_key_value,
      (req_handler)req_get_key_value,
-@@ -445,6 +450,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+@@ -440,6 +445,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
      (req_handler)req_send_message,
      (req_handler)req_post_quit_message,
      (req_handler)req_send_hardware_message,
@@ -2915,7 +2914,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
      (req_handler)req_get_message,
      (req_handler)req_reply_message,
      (req_handler)req_accept_hardware_message,
-@@ -566,6 +572,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+@@ -559,6 +565,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
      (req_handler)req_create_directory,
      (req_handler)req_open_directory,
      (req_handler)req_get_directory_entries,
@@ -2923,7 +2922,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
      (req_handler)req_create_symlink,
      (req_handler)req_open_symlink,
      (req_handler)req_query_symlink,
-@@ -633,6 +640,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
+@@ -623,6 +630,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
      (req_handler)req_d3dkmt_sync_wait,
      (req_handler)req_d3dkmt_sync_signal,
      (req_handler)req_alpc_create_port,
@@ -2931,8 +2930,8 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  };
  
  C_ASSERT( sizeof(abstime_t) == 8 );
-@@ -659,7 +667,7 @@ C_ASSERT( sizeof(struct context_data) == 1720 );
- C_ASSERT( sizeof(struct cursor_pos) == 24 );
+@@ -650,7 +658,7 @@ C_ASSERT( sizeof(struct cursor_pos) == 24 );
+ C_ASSERT( sizeof(struct fd_desc) == 24 );
  C_ASSERT( sizeof(struct filesystem_event) == 12 );
  C_ASSERT( sizeof(struct generic_map) == 16 );
 -C_ASSERT( sizeof(struct handle_info) == 20 );
@@ -2940,7 +2939,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( sizeof(struct luid) == 8 );
  C_ASSERT( sizeof(struct luid_attr) == 12 );
  C_ASSERT( sizeof(struct obj_locator) == 16 );
-@@ -726,7 +734,8 @@ C_ASSERT( offsetof(struct get_startup_info_reply, machine) == 16 );
+@@ -717,7 +725,8 @@ C_ASSERT( offsetof(struct get_startup_info_reply, machine) == 16 );
  C_ASSERT( sizeof(struct get_startup_info_reply) == 24 );
  C_ASSERT( offsetof(struct init_process_done_request, teb) == 16 );
  C_ASSERT( offsetof(struct init_process_done_request, peb) == 24 );
@@ -2950,7 +2949,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( offsetof(struct init_process_done_reply, suspend) == 8 );
  C_ASSERT( sizeof(struct init_process_done_reply) == 16 );
  C_ASSERT( offsetof(struct init_first_thread_request, unix_pid) == 12 );
-@@ -838,8 +847,10 @@ C_ASSERT( offsetof(struct set_thread_info_request, disable_boost) == 52 );
+@@ -829,8 +838,10 @@ C_ASSERT( offsetof(struct set_thread_info_request, disable_boost) == 52 );
  C_ASSERT( offsetof(struct set_thread_info_request, mask) == 56 );
  C_ASSERT( sizeof(struct set_thread_info_request) == 64 );
  C_ASSERT( offsetof(struct suspend_thread_request, handle) == 12 );
@@ -2962,7 +2961,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( sizeof(struct suspend_thread_reply) == 16 );
  C_ASSERT( offsetof(struct resume_thread_request, handle) == 12 );
  C_ASSERT( sizeof(struct resume_thread_request) == 16 );
-@@ -1224,6 +1235,13 @@ C_ASSERT( offsetof(struct delete_key_request, hkey) == 12 );
+@@ -1213,6 +1224,13 @@ C_ASSERT( offsetof(struct delete_key_request, hkey) == 12 );
  C_ASSERT( sizeof(struct delete_key_request) == 16 );
  C_ASSERT( offsetof(struct flush_key_request, hkey) == 12 );
  C_ASSERT( sizeof(struct flush_key_request) == 16 );
@@ -2976,7 +2975,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( offsetof(struct enum_key_request, hkey) == 12 );
  C_ASSERT( offsetof(struct enum_key_request, index) == 16 );
  C_ASSERT( offsetof(struct enum_key_request, info_class) == 20 );
-@@ -1263,8 +1281,9 @@ C_ASSERT( offsetof(struct unload_registry_request, parent) == 12 );
+@@ -1252,8 +1270,9 @@ C_ASSERT( offsetof(struct unload_registry_request, parent) == 12 );
  C_ASSERT( offsetof(struct unload_registry_request, attributes) == 16 );
  C_ASSERT( sizeof(struct unload_registry_request) == 24 );
  C_ASSERT( offsetof(struct save_registry_request, hkey) == 12 );
@@ -2988,7 +2987,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( offsetof(struct set_registry_notification_request, hkey) == 12 );
  C_ASSERT( offsetof(struct set_registry_notification_request, event) == 16 );
  C_ASSERT( offsetof(struct set_registry_notification_request, subtree) == 20 );
-@@ -1381,6 +1400,12 @@ C_ASSERT( offsetof(struct send_hardware_message_reply, prev_y) == 16 );
+@@ -1370,6 +1389,12 @@ C_ASSERT( offsetof(struct send_hardware_message_reply, prev_y) == 16 );
  C_ASSERT( offsetof(struct send_hardware_message_reply, new_x) == 20 );
  C_ASSERT( offsetof(struct send_hardware_message_reply, new_y) == 24 );
  C_ASSERT( sizeof(struct send_hardware_message_reply) == 32 );
@@ -3001,7 +3000,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( offsetof(struct get_message_request, flags) == 12 );
  C_ASSERT( offsetof(struct get_message_request, get_win) == 16 );
  C_ASSERT( offsetof(struct get_message_request, get_first) == 20 );
-@@ -1736,7 +1761,8 @@ C_ASSERT( sizeof(struct set_thread_desktop_reply) == 24 );
+@@ -1719,7 +1744,8 @@ C_ASSERT( sizeof(struct set_thread_desktop_reply) == 24 );
  C_ASSERT( offsetof(struct set_user_object_info_request, handle) == 12 );
  C_ASSERT( offsetof(struct set_user_object_info_request, flags) == 16 );
  C_ASSERT( offsetof(struct set_user_object_info_request, obj_flags) == 20 );
@@ -3011,7 +3010,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( offsetof(struct set_user_object_info_reply, is_desktop) == 8 );
  C_ASSERT( offsetof(struct set_user_object_info_reply, old_obj_flags) == 12 );
  C_ASSERT( sizeof(struct set_user_object_info_reply) == 16 );
-@@ -2073,6 +2099,11 @@ C_ASSERT( sizeof(struct get_directory_entries_request) == 24 );
+@@ -2049,6 +2075,11 @@ C_ASSERT( sizeof(struct get_directory_entries_request) == 24 );
  C_ASSERT( offsetof(struct get_directory_entries_reply, total_len) == 8 );
  C_ASSERT( offsetof(struct get_directory_entries_reply, count) == 12 );
  C_ASSERT( sizeof(struct get_directory_entries_reply) == 16 );
@@ -3023,7 +3022,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( offsetof(struct create_symlink_request, access) == 12 );
  C_ASSERT( sizeof(struct create_symlink_request) == 16 );
  C_ASSERT( offsetof(struct create_symlink_reply, handle) == 8 );
-@@ -2154,7 +2185,8 @@ C_ASSERT( sizeof(struct get_kernel_object_handle_request) == 32 );
+@@ -2125,7 +2156,8 @@ C_ASSERT( sizeof(struct get_kernel_object_handle_request) == 32 );
  C_ASSERT( offsetof(struct get_kernel_object_handle_reply, handle) == 8 );
  C_ASSERT( sizeof(struct get_kernel_object_handle_reply) == 16 );
  C_ASSERT( offsetof(struct make_process_system_request, handle) == 12 );
@@ -3033,7 +3032,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( offsetof(struct make_process_system_reply, event) == 8 );
  C_ASSERT( sizeof(struct make_process_system_reply) == 16 );
  C_ASSERT( offsetof(struct grant_process_admin_token_request, handle) == 12 );
-@@ -2341,9 +2373,11 @@ C_ASSERT( offsetof(struct get_inproc_sync_fd_request, handle) == 12 );
+@@ -2306,9 +2338,11 @@ C_ASSERT( offsetof(struct get_inproc_sync_fd_request, handle) == 12 );
  C_ASSERT( sizeof(struct get_inproc_sync_fd_request) == 16 );
  C_ASSERT( offsetof(struct get_inproc_sync_fd_reply, type) == 8 );
  C_ASSERT( offsetof(struct get_inproc_sync_fd_reply, access) == 12 );
@@ -3046,7 +3045,7 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
  C_ASSERT( sizeof(struct get_inproc_alert_fd_reply) == 16 );
  C_ASSERT( offsetof(struct d3dkmt_object_create_request, type) == 12 );
  C_ASSERT( offsetof(struct d3dkmt_object_create_request, fd) == 16 );
-@@ -2413,3 +2447,6 @@ C_ASSERT( offsetof(struct alpc_create_port_request, max_msg_len) == 16 );
+@@ -2380,3 +2414,6 @@ C_ASSERT( offsetof(struct alpc_create_port_request, max_msg_len) == 16 );
  C_ASSERT( sizeof(struct alpc_create_port_request) == 24 );
  C_ASSERT( offsetof(struct alpc_create_port_reply, handle) == 8 );
  C_ASSERT( sizeof(struct alpc_create_port_reply) == 16 );
@@ -3054,10 +3053,10 @@ index af4b6169c6da973355f9c06c2f0b02ffb0a2c44c..b668c0ff38244d74c9d6bfca426f0460
 +C_ASSERT( sizeof(struct fsync_free_shm_idx_request) == 16 );
 +C_ASSERT( sizeof(struct fsync_free_shm_idx_reply) == 8 );
 diff --git a/server/request_trace.h b/server/request_trace.h
-index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c246db52efd 100644
+index 9718380da63..65b8da7c7fe 100644
 --- a/server/request_trace.h
 +++ b/server/request_trace.h
-@@ -24,9 +24,11 @@ static void dump_varargs_apc_result( const char *prefix, data_size_t size );
+@@ -25,9 +25,11 @@ static void dump_varargs_apc_result( const char *prefix, data_size_t size );
  static void dump_varargs_bytes( const char *prefix, data_size_t size );
  static void dump_varargs_class_info( const char *prefix, data_size_t size );
  static void dump_varargs_contexts( const char *prefix, data_size_t size );
@@ -3069,7 +3068,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  static void dump_varargs_filesystem_event( const char *prefix, data_size_t size );
  static void dump_varargs_handle_infos( const char *prefix, data_size_t size );
  static void dump_varargs_ints( const char *prefix, data_size_t size );
-@@ -130,6 +132,7 @@ static void dump_init_process_done_request( const struct init_process_done_reque
+@@ -132,6 +134,7 @@ static void dump_init_process_done_request( const struct init_process_done_reque
  {
      dump_uint64( " teb=", &req->teb );
      dump_uint64( ", peb=", &req->peb );
@@ -3077,7 +3076,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  }
  
  static void dump_init_process_done_reply( const struct init_process_done_reply *req )
-@@ -145,6 +148,7 @@ static void dump_init_first_thread_request( const struct init_first_thread_reque
+@@ -147,6 +150,7 @@ static void dump_init_first_thread_request( const struct init_first_thread_reque
      fprintf( stderr, ", reply_fd=%d", req->reply_fd );
      fprintf( stderr, ", wait_fd=%d", req->wait_fd );
      fprintf( stderr, ", page_size=%08x", req->page_size );
@@ -3085,7 +3084,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  }
  
  static void dump_init_first_thread_reply( const struct init_first_thread_reply *req )
-@@ -320,11 +324,13 @@ static void dump_set_thread_info_request( const struct set_thread_info_request *
+@@ -322,11 +326,13 @@ static void dump_set_thread_info_request( const struct set_thread_info_request *
  static void dump_suspend_thread_request( const struct suspend_thread_request *req )
  {
      fprintf( stderr, " handle=%04x", req->handle );
@@ -3099,7 +3098,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  }
  
  static void dump_resume_thread_request( const struct resume_thread_request *req )
-@@ -1134,6 +1140,20 @@ static void dump_flush_key_request( const struct flush_key_request *req )
+@@ -1133,6 +1139,20 @@ static void dump_flush_key_request( const struct flush_key_request *req )
      fprintf( stderr, " hkey=%04x", req->hkey );
  }
  
@@ -3120,7 +3119,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  static void dump_enum_key_request( const struct enum_key_request *req )
  {
      fprintf( stderr, " hkey=%04x", req->hkey );
-@@ -1216,7 +1236,12 @@ static void dump_unload_registry_request( const struct unload_registry_request *
+@@ -1215,7 +1235,12 @@ static void dump_unload_registry_request( const struct unload_registry_request *
  static void dump_save_registry_request( const struct save_registry_request *req )
  {
      fprintf( stderr, " hkey=%04x", req->hkey );
@@ -3134,7 +3133,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  }
  
  static void dump_set_registry_notification_request( const struct set_registry_notification_request *req )
-@@ -1473,6 +1498,18 @@ static void dump_send_hardware_message_reply( const struct send_hardware_message
+@@ -1472,6 +1497,18 @@ static void dump_send_hardware_message_reply( const struct send_hardware_message
      fprintf( stderr, ", new_y=%d", req->new_y );
  }
  
@@ -3153,7 +3152,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  static void dump_get_message_request( const struct get_message_request *req )
  {
      fprintf( stderr, " flags=%08x", req->flags );
-@@ -2181,6 +2218,7 @@ static void dump_set_user_object_info_request( const struct set_user_object_info
+@@ -2172,6 +2209,7 @@ static void dump_set_user_object_info_request( const struct set_user_object_info
      fprintf( stderr, " handle=%04x", req->handle );
      fprintf( stderr, ", flags=%08x", req->flags );
      fprintf( stderr, ", obj_flags=%08x", req->obj_flags );
@@ -3161,7 +3160,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  }
  
  static void dump_set_user_object_info_reply( const struct set_user_object_info_reply *req )
-@@ -2871,6 +2909,18 @@ static void dump_get_directory_entries_reply( const struct get_directory_entries
+@@ -2849,6 +2887,18 @@ static void dump_get_directory_entries_reply( const struct get_directory_entries
      dump_varargs_directory_entries( ", entries=", cur_size );
  }
  
@@ -3180,7 +3179,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  static void dump_create_symlink_request( const struct create_symlink_request *req )
  {
      fprintf( stderr, " access=%08x", req->access );
-@@ -3051,6 +3101,7 @@ static void dump_get_kernel_object_handle_reply( const struct get_kernel_object_
+@@ -3018,6 +3068,7 @@ static void dump_get_kernel_object_handle_reply( const struct get_kernel_object_
  static void dump_make_process_system_request( const struct make_process_system_request *req )
  {
      fprintf( stderr, " handle=%04x", req->handle );
@@ -3188,7 +3187,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  }
  
  static void dump_make_process_system_reply( const struct make_process_system_reply *req )
-@@ -3419,6 +3470,7 @@ static void dump_get_inproc_sync_fd_reply( const struct get_inproc_sync_fd_reply
+@@ -3374,6 +3425,7 @@ static void dump_get_inproc_sync_fd_reply( const struct get_inproc_sync_fd_reply
  {
      fprintf( stderr, " type=%d", req->type );
      fprintf( stderr, ", access=%08x", req->access );
@@ -3196,7 +3195,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  }
  
  static void dump_get_inproc_alert_fd_request( const struct get_inproc_alert_fd_request *req )
-@@ -3428,6 +3480,7 @@ static void dump_get_inproc_alert_fd_request( const struct get_inproc_alert_fd_r
+@@ -3383,6 +3435,7 @@ static void dump_get_inproc_alert_fd_request( const struct get_inproc_alert_fd_r
  static void dump_get_inproc_alert_fd_reply( const struct get_inproc_alert_fd_reply *req )
  {
      fprintf( stderr, " handle=%04x", req->handle );
@@ -3204,7 +3203,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  }
  
  static void dump_d3dkmt_object_create_request( const struct d3dkmt_object_create_request *req )
-@@ -3563,6 +3616,11 @@ static void dump_alpc_create_port_reply( const struct alpc_create_port_reply *re
+@@ -3520,6 +3573,11 @@ static void dump_alpc_create_port_reply( const struct alpc_create_port_reply *re
      fprintf( stderr, " handle=%04x", req->handle );
  }
  
@@ -3216,7 +3215,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  typedef void (*dump_func)( const void *req );
  
  static const dump_func req_dumpers[REQ_NB_REQUESTS] =
-@@ -3658,6 +3716,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+@@ -3615,6 +3673,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
      (dump_func)dump_open_key_request,
      (dump_func)dump_delete_key_request,
      (dump_func)dump_flush_key_request,
@@ -3224,7 +3223,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      (dump_func)dump_enum_key_request,
      (dump_func)dump_set_key_value_request,
      (dump_func)dump_get_key_value_request,
-@@ -3690,6 +3749,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+@@ -3647,6 +3706,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
      (dump_func)dump_send_message_request,
      (dump_func)dump_post_quit_message_request,
      (dump_func)dump_send_hardware_message_request,
@@ -3232,7 +3231,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      (dump_func)dump_get_message_request,
      (dump_func)dump_reply_message_request,
      (dump_func)dump_accept_hardware_message_request,
-@@ -3811,6 +3871,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+@@ -3766,6 +3826,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
      (dump_func)dump_create_directory_request,
      (dump_func)dump_open_directory_request,
      (dump_func)dump_get_directory_entries_request,
@@ -3240,7 +3239,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      (dump_func)dump_create_symlink_request,
      (dump_func)dump_open_symlink_request,
      (dump_func)dump_query_symlink_request,
-@@ -3878,6 +3939,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
+@@ -3830,6 +3891,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
      (dump_func)dump_d3dkmt_sync_wait_request,
      (dump_func)dump_d3dkmt_sync_signal_request,
      (dump_func)dump_alpc_create_port_request,
@@ -3248,7 +3247,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  };
  
  static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
-@@ -3972,6 +4034,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+@@ -3924,6 +3986,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
      (dump_func)dump_create_key_reply,
      (dump_func)dump_open_key_reply,
      NULL,
@@ -3256,7 +3255,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      NULL,
      (dump_func)dump_enum_key_reply,
      NULL,
-@@ -3980,7 +4043,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+@@ -3932,7 +3995,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
      NULL,
      NULL,
      NULL,
@@ -3265,7 +3264,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      NULL,
      NULL,
      (dump_func)dump_create_timer_reply,
-@@ -4005,6 +4068,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+@@ -3957,6 +4020,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
      NULL,
      NULL,
      (dump_func)dump_send_hardware_message_reply,
@@ -3273,7 +3272,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      (dump_func)dump_get_message_reply,
      NULL,
      NULL,
-@@ -4126,6 +4190,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+@@ -4076,6 +4140,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
      (dump_func)dump_create_directory_reply,
      (dump_func)dump_open_directory_reply,
      (dump_func)dump_get_directory_entries_reply,
@@ -3281,7 +3280,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      (dump_func)dump_create_symlink_reply,
      (dump_func)dump_open_symlink_reply,
      (dump_func)dump_query_symlink_reply,
-@@ -4193,6 +4258,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
+@@ -4140,6 +4205,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
      (dump_func)dump_d3dkmt_sync_wait_reply,
      NULL,
      (dump_func)dump_alpc_create_port_reply,
@@ -3289,7 +3288,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  };
  
  static const char * const req_names[REQ_NB_REQUESTS] =
-@@ -4288,6 +4354,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+@@ -4235,6 +4301,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
      "open_key",
      "delete_key",
      "flush_key",
@@ -3297,7 +3296,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      "enum_key",
      "set_key_value",
      "get_key_value",
-@@ -4320,6 +4387,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+@@ -4267,6 +4334,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
      "send_message",
      "post_quit_message",
      "send_hardware_message",
@@ -3305,7 +3304,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      "get_message",
      "reply_message",
      "accept_hardware_message",
-@@ -4441,6 +4509,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+@@ -4386,6 +4454,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
      "create_directory",
      "open_directory",
      "get_directory_entries",
@@ -3313,7 +3312,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      "create_symlink",
      "open_symlink",
      "query_symlink",
-@@ -4508,6 +4577,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
+@@ -4450,6 +4519,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
      "d3dkmt_sync_wait",
      "d3dkmt_sync_signal",
      "alpc_create_port",
@@ -3321,7 +3320,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
  };
  
  static const struct
-@@ -4614,6 +4684,7 @@ static const struct
+@@ -4557,6 +4627,7 @@ static const struct
      { "NO_IMPERSONATION_TOKEN",      STATUS_NO_IMPERSONATION_TOKEN },
      { "NO_MEMORY",                   STATUS_NO_MEMORY },
      { "NO_MORE_ENTRIES",             STATUS_NO_MORE_ENTRIES },
@@ -3330,7 +3329,7 @@ index 83ea9969f10961c3a88642d6dd9d0247b09811b5..50ae2444896b1ce06061ff556ced7c24
      { "NO_SUCH_FILE",                STATUS_NO_SUCH_FILE },
      { "NO_TOKEN",                    STATUS_NO_TOKEN },
 diff --git a/server/security.h b/server/security.h
-index f4dff67917910b06ccc7df67da24246f715678f7..7caccae24365a89d174036da178e7db2a42dcd0b 100644
+index f4dff679179..7caccae2436 100644
 --- a/server/security.h
 +++ b/server/security.h
 @@ -44,8 +44,9 @@ extern const struct luid SeManageVolumePrivilege;
@@ -3361,10 +3360,10 @@ index f4dff67917910b06ccc7df67da24246f715678f7..7caccae24365a89d174036da178e7db2
  
  static inline int thread_single_check_privilege( struct thread *thread, struct luid priv )
 diff --git a/server/sock.c b/server/sock.c
-index caa32a32df1988c059b4b0291136dc517b97fce7..7f90b8bc2e0b2a227d701e015bfd8479f5dd798d 100644
+index 087e1404dea..66e00e6f466 100644
 --- a/server/sock.c
 +++ b/server/sock.c
-@@ -3113,7 +3113,11 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
+@@ -3131,7 +3131,11 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
          }
          else
  #endif
@@ -3378,10 +3377,10 @@ index caa32a32df1988c059b4b0291136dc517b97fce7..7f90b8bc2e0b2a227d701e015bfd8479
              if (errno == EADDRINUSE && sock->reuseaddr)
                  errno = EACCES;
 diff --git a/server/thread.c b/server/thread.c
-index bb9728f6f2799d6b8a7fcb5d79a2d443201d02f6..b8a0b167ff3036cc5fb6acdbb2fdb65b9b33e6ca 100644
+index 83ce8dc43dc..3f52431e04e 100644
 --- a/server/thread.c
 +++ b/server/thread.c
-@@ -60,6 +60,7 @@
+@@ -58,6 +58,7 @@
  #include "user.h"
  #include "security.h"
  
@@ -3443,7 +3442,7 @@ index bb9728f6f2799d6b8a7fcb5d79a2d443201d02f6..b8a0b167ff3036cc5fb6acdbb2fdb65b
  }
  
  /* resume a thread */
-@@ -1734,6 +1759,29 @@ DECL_HANDLER(init_first_thread)
+@@ -1735,6 +1760,29 @@ DECL_HANDLER(init_first_thread)
  {
      struct process *process = current->process;
      int fd;
@@ -3473,7 +3472,7 @@ index bb9728f6f2799d6b8a7fcb5d79a2d443201d02f6..b8a0b167ff3036cc5fb6acdbb2fdb65b
  
      process->page_size = req->page_size;
      if (!init_thread( current, req->reply_fd, req->wait_fd )) return;
-@@ -1758,7 +1806,11 @@ DECL_HANDLER(init_first_thread)
+@@ -1759,7 +1807,11 @@ DECL_HANDLER(init_first_thread)
      set_reply_data( supported_machines,
                      min( supported_machines_count * sizeof(unsigned short), get_reply_max_size() ));
  
@@ -3486,7 +3485,7 @@ index bb9728f6f2799d6b8a7fcb5d79a2d443201d02f6..b8a0b167ff3036cc5fb6acdbb2fdb65b
      {
          reply->inproc_device = get_process_id( process ) | 1;
          send_client_fd( process, fd, reply->inproc_device );
-@@ -1894,12 +1946,32 @@ DECL_HANDLER(suspend_thread)
+@@ -1895,12 +1947,32 @@ DECL_HANDLER(suspend_thread)
  {
      struct thread *thread;
  
@@ -3523,7 +3522,7 @@ index bb9728f6f2799d6b8a7fcb5d79a2d443201d02f6..b8a0b167ff3036cc5fb6acdbb2fdb65b
  }
  
  /* resume a thread */
-@@ -2031,9 +2103,7 @@ DECL_HANDLER(select)
+@@ -2032,9 +2104,7 @@ DECL_HANDLER(select)
          {
              union apc_call *data;
              data_size_t size = sizeof(*data) + (ctx->regs[CTX_WOW].flags ? 2 : 1) * sizeof(struct context_data);
@@ -3533,7 +3532,7 @@ index bb9728f6f2799d6b8a7fcb5d79a2d443201d02f6..b8a0b167ff3036cc5fb6acdbb2fdb65b
              size = min( size, get_reply_max_size() );
              if ((data = set_reply_data_size( size )))
              {
-@@ -2305,7 +2375,7 @@ DECL_HANDLER(set_thread_context)
+@@ -2306,7 +2376,7 @@ DECL_HANDLER(set_thread_context)
          unsigned int flags = system_flags & contexts[CTX_NATIVE].flags;
  
          if (thread != current) stop_thread( thread );
@@ -3542,7 +3541,7 @@ index bb9728f6f2799d6b8a7fcb5d79a2d443201d02f6..b8a0b167ff3036cc5fb6acdbb2fdb65b
  
          if (thread->context && !get_error())
          {
-@@ -2395,6 +2465,7 @@ DECL_HANDLER(get_inproc_alert_fd)
+@@ -2396,6 +2466,7 @@ DECL_HANDLER(get_inproc_alert_fd)
      int fd;
  
      if ((fd = get_inproc_sync_fd( current->alert_sync )) < 0) set_error( STATUS_INVALID_PARAMETER );
@@ -3551,7 +3550,7 @@ index bb9728f6f2799d6b8a7fcb5d79a2d443201d02f6..b8a0b167ff3036cc5fb6acdbb2fdb65b
      {
          reply->handle = get_thread_id( current ) | 1; /* arbitrary token */
 diff --git a/server/token.c b/server/token.c
-index fc0b7bfd2224086870af98a3e5c7d9239a46c03e..aaf43ca8c618981fd1e75eacd141ec06f7f90b59 100644
+index 1a3374eef6e..c62c880767d 100644
 --- a/server/token.c
 +++ b/server/token.c
 @@ -23,11 +23,15 @@
@@ -3619,10 +3618,10 @@ index fc0b7bfd2224086870af98a3e5c7d9239a46c03e..aaf43ca8c618981fd1e75eacd141ec06
  {
      ULONG i;
 diff --git a/server/trace.c b/server/trace.c
-index b6c2f27ae09ff65a7fe12573de20ff64704b66a3..ffbe00298a5450cfb03109381a14708fa2c8ee65 100644
+index aac7719522f..408ad9611cd 100644
 --- a/server/trace.c
 +++ b/server/trace.c
-@@ -1536,6 +1536,47 @@ static void dump_varargs_handle_infos( const char *prefix, data_size_t size )
+@@ -1570,6 +1570,47 @@ static void dump_varargs_handle_infos( const char *prefix, data_size_t size )
      fputc( '}', stderr );
  }
  
@@ -3671,7 +3670,7 @@ index b6c2f27ae09ff65a7fe12573de20ff64704b66a3..ffbe00298a5450cfb03109381a14708f
  {
      static const char * const state_names[] = {
 diff --git a/server/user.h b/server/user.h
-index f1a1f07df6677337ab4c5c0e73f6b14008667da1..2d00d87b5e28f142dc6b184b51167c7779c3656c 100644
+index b0746a1666b..f501ac17c4e 100644
 --- a/server/user.h
 +++ b/server/user.h
 @@ -78,6 +78,7 @@ struct desktop
@@ -3683,7 +3682,7 @@ index f1a1f07df6677337ab4c5c0e73f6b14008667da1..2d00d87b5e28f142dc6b184b51167c77
      process_id_t         foreground_pid;   /* id of the foreground process */
      unsigned int         users;            /* processes and threads using this desktop */
 diff --git a/server/window.c b/server/window.c
-index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a93b520e4 100644
+index 086a77b37e9..de5053cc8cc 100644
 --- a/server/window.c
 +++ b/server/window.c
 @@ -22,6 +22,7 @@
@@ -3694,7 +3693,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
  
  #include "ntstatus.h"
  #include "windef.h"
-@@ -80,6 +81,8 @@ struct window
+@@ -76,6 +77,8 @@ struct window
      unsigned int     is_layered : 1;  /* has layered info been set? */
      unsigned int     is_orphan : 1;   /* is window orphaned */
      unsigned int     set_foreground : 1;/* has window been foreground once */
@@ -3703,7 +3702,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
      unsigned int     color_key;       /* color key for a layered window */
      unsigned int     alpha;           /* alpha value for a layered window */
      unsigned int     layered_flags;   /* flags for a layered window */
-@@ -1483,8 +1486,9 @@ done:
+@@ -1536,8 +1539,9 @@ done:
  
  
  /* set a region as new update region for the window */
@@ -3714,7 +3713,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
      if (region && !is_region_empty( region ))
      {
          if (!win->update_region) inc_window_paint_count( win, 1 );
-@@ -1513,7 +1517,7 @@ static int add_update_region( struct window *win, struct region *region )
+@@ -1566,7 +1570,7 @@ static int add_update_region( struct window *win, struct region *region )
          free_region( region );
          return 0;
      }
@@ -3723,7 +3722,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
      return 1;
  }
  
-@@ -1531,7 +1535,7 @@ static void crop_children_update_region( struct window *win, struct rectangle *r
+@@ -1584,7 +1588,7 @@ static void crop_children_update_region( struct window *win, struct rectangle *r
          if (!rect)  /* crop everything out */
          {
              crop_children_update_region( child, NULL );
@@ -3732,7 +3731,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
              continue;
          }
  
-@@ -1551,7 +1555,7 @@ static void crop_children_update_region( struct window *win, struct rectangle *r
+@@ -1604,7 +1608,7 @@ static void crop_children_update_region( struct window *win, struct rectangle *r
          if (!(tmp = create_empty_region())) continue;
          set_region_rect( tmp, rect );
          offset_region( tmp, -child->window_rect.left, -child->window_rect.top );
@@ -3741,7 +3740,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
          else free_region( tmp );
      }
  }
-@@ -1575,7 +1579,7 @@ static void validate_non_client( struct window *win )
+@@ -1628,7 +1632,7 @@ static void validate_non_client( struct window *win )
      {
          set_region_rect( tmp, &rect );
          if (intersect_region( tmp, win->update_region, tmp ))
@@ -3750,7 +3749,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
          else
              free_region( tmp );
      }
-@@ -1586,7 +1590,7 @@ static void validate_non_client( struct window *win )
+@@ -1639,7 +1643,7 @@ static void validate_non_client( struct window *win )
  /* validate a window completely so that we don't get any further paint messages for it */
  static void validate_whole_window( struct window *win )
  {
@@ -3759,7 +3758,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
  
      if (win->paint_flags & PAINT_INTERNAL)
      {
-@@ -1637,7 +1641,7 @@ static void validate_parents( struct window *child )
+@@ -1690,7 +1694,7 @@ static void validate_parents( struct window *child )
              offset_region( child->update_region, offset_x, offset_y );
              if (subtract_region( tmp, win->update_region, child->update_region ))
              {
@@ -3768,7 +3767,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
                  tmp = NULL;
              }
              /* restore child coords */
-@@ -1649,7 +1653,8 @@ static void validate_parents( struct window *child )
+@@ -1702,7 +1706,8 @@ static void validate_parents( struct window *child )
  
  
  /* add/subtract a region (in client coordinates) to the update region of the window */
@@ -3778,7 +3777,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
  {
      struct region *child_rgn, *tmp;
      struct window *child;
-@@ -1660,6 +1665,11 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
+@@ -1713,6 +1718,11 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
          if (!(tmp = crop_region_to_win_rect( win, region, frame ))) return;
  
          if (!add_update_region( win, tmp )) return;
@@ -3790,7 +3789,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
  
          if (flags & RDW_FRAME) win->paint_flags |= PAINT_NONCLIENT;
          if (flags & RDW_ERASE) win->paint_flags |= PAINT_ERASE;
-@@ -1668,7 +1678,7 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
+@@ -1721,7 +1731,7 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
      {
          if (!region && (flags & RDW_NOFRAME))  /* shortcut: validate everything */
          {
@@ -3799,7 +3798,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
          }
          else if (win->update_region)
          {
-@@ -1680,7 +1690,11 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
+@@ -1733,7 +1743,11 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
                      free_region( tmp );
                      return;
                  }
@@ -3812,7 +3811,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
              }
              if (flags & RDW_NOFRAME) validate_non_client( win );
              if (flags & RDW_NOERASE) win->paint_flags &= ~(PAINT_ERASE | PAINT_DELAYED_ERASE);
-@@ -1722,7 +1736,7 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
+@@ -1775,7 +1789,7 @@ static void redraw_window( struct window *win, struct region *region, unsigned i
              if (rect_in_region( child_rgn, &child->window_rect ))
              {
                  offset_region( child_rgn, -child->client_rect.left, -child->client_rect.top );
@@ -3821,7 +3820,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
              }
          }
          free_region( child_rgn );
-@@ -1919,7 +1933,7 @@ static struct region *expose_window( struct window *win, const struct rectangle
+@@ -1971,7 +1985,7 @@ static struct region *expose_window( struct window *win, const struct rectangle
              {
                  /* make it relative to parent */
                  offset_region( new_vis_rgn, old_window_rect->left, old_window_rect->top );
@@ -3830,7 +3829,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
              }
          }
      }
-@@ -1999,6 +2013,11 @@ static void set_window_pos( struct window *win, struct window *previous,
+@@ -2057,6 +2071,11 @@ static void set_window_pos( struct window *win, struct window *previous,
  
      if (win->update_region)
      {
@@ -3842,7 +3841,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
          if (get_window_visible_rect( win, &rect, 1 ))
          {
              struct region *tmp = create_empty_region();
-@@ -2006,12 +2025,12 @@ static void set_window_pos( struct window *win, struct window *previous,
+@@ -2064,12 +2083,12 @@ static void set_window_pos( struct window *win, struct window *previous,
              {
                  set_region_rect( tmp, &rect );
                  if (intersect_region( tmp, win->update_region, tmp ))
@@ -3857,7 +3856,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
      }
  
      /* crop children regions to the new window rect */
-@@ -2093,7 +2112,7 @@ static void set_window_pos( struct window *win, struct window *previous,
+@@ -2151,7 +2170,7 @@ static void set_window_pos( struct window *win, struct window *previous,
      }
  
      if (exposed_rgn)
@@ -3866,7 +3865,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
  
  done:
      if (old_vis_rgn) free_region( old_vis_rgn );
-@@ -2118,7 +2137,7 @@ static void set_window_region( struct window *win, struct region *region, int re
+@@ -2176,7 +2195,7 @@ static void set_window_region( struct window *win, struct region *region, int re
      /* expose anything revealed by the change */
      if (old_vis_rgn && ((exposed_rgn = expose_window( win, &win->window_rect, old_vis_rgn, 0 ))))
      {
@@ -3875,7 +3874,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
          free_region( exposed_rgn );
      }
  
-@@ -3144,7 +3163,7 @@ DECL_HANDLER(redraw_window)
+@@ -3246,7 +3265,7 @@ DECL_HANDLER(redraw_window)
          }
      }
  
@@ -3884,7 +3883,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
      if (region) free_region( region );
  }
  
-@@ -3323,7 +3342,7 @@ DECL_HANDLER(set_window_layered_info)
+@@ -3425,7 +3444,7 @@ DECL_HANDLER(set_window_layered_info)
          win->layered_flags = req->flags;
          win->is_layered    = 1;
          /* repaint since we know now it's not going to use UpdateLayeredWindow */
@@ -3894,7 +3893,7 @@ index 3cd82b0c3fd08ef0d3b9f917b3fdf5aca4f691db..513fb633d545703a1e3b4709b4908b0a
      else set_win32_error( ERROR_INVALID_WINDOW_HANDLE );
  }
 diff --git a/server/winstation.c b/server/winstation.c
-index e2aad1edeb1f9f15d47bc8aac5891ee298cab702..5006b1672f859083beeba219f1f48e54f1cbb6f1 100644
+index e2aad1edeb1..5006b1672f8 100644
 --- a/server/winstation.c
 +++ b/server/winstation.c
 @@ -423,7 +423,7 @@ static void remove_desktop_user( struct desktop *desktop, struct thread *thread

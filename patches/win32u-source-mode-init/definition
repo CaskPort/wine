@@ -1,0 +1,5 @@
+Feature: win32u-source-mode-init
+Description: Initialize local fallback display modes before partial registry reads.
+Author: FurDra64 <152027224+FurDra64@users.noreply.github.com>
+Upstream-Status: none
+Depends-On: ge-wineland-child-rendering
