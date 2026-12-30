@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "base": "a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b",
+  "head": "23f3440b107d487a287878dce21d79d123d4e51c",
+  "tree": "c720a39ca1160b31bc014028be9a597625fef5aa",
+  "merge": "ad8279c00a78d820ff2197358008b5d97ae8e7cf",
+  "branch": "dot/fix-wine68-mpeg2-read-idle-seek",
+  "pr": 87,
+  "run": 52005934067,
+  "job": 160796799536,
+  "workflow_id": 400219039,
+  "candidate": {
+    "id": 17936669741,
+    "bytes": 521220754,
+    "sha256": "36ace0c322bd1907b764cff081c10644519052a04ad69143f655f09a5f5ac3e0",
+    "expires": "2027-01-02T21:46:17Z"
+  },
+  "boot": {
+    "id": 17937690694,
+    "bytes": 861,
+    "sha256": "a68f3887a82fd7dd668058fc2faaec62d56f98d283baa796b3ba97def49e304c",
+    "expires": "2027-01-02T21:47:11Z"
+  },
+  "inner_bytes": null,
+  "inner_sha256": "bf7f7c26cc2ff02a2aee5e4bf03e5c4f4e303501ebef02d53fcdf9fb1b31ceb3"
+}
