@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "role": "candidate",
+  "base": "a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b",
+  "head": "239ffb8e040fd4c67782785a22b6df706b24ec5d",
+  "head_parent": "a6941b550cd151c31ba0e4f8d6ee0eb9e210b54b",
+  "tree": "161299a4f552fd3b97d896b7cc70a8b4d457c4d4",
+  "merge": "b89f25b6969c9be422a6d528827523cfa1943ebf",
+  "branch": "dot/fix-wine68-pulse-clock-units",
+  "pr": 88,
+  "run": 52008289115,
+  "job": 160804392222,
+  "workflow_id": 400219039,
+  "patch_tree": "ee0c548ae9f84674336dc4ef4a5330b8e064eb16",
+  "series_sha256": "07f8be1a222d6a0b231cf70e5e4e80c511e683921e021d82040a54b11b019b7f",
+  "candidate": {
+    "id": 17937784355,
+    "bytes": 521242462,
+    "sha256": "511d761d978f836532df7d0f636223808ecbccf1440e209bce690f74b8c52656",
+    "expires": "2027-01-02T22:08:39Z"
+  },
+  "boot": {
+    "id": 17938189267,
+    "bytes": 863,
+    "sha256": "0d33f0e0ae1fe37ef7345cc4241bee740c6e8ddaf7a78c186a47a50a22de9b15",
+    "expires": "2027-01-02T22:09:32Z"
+  },
+  "inner_bytes": null,
+  "inner_sha256": "0401d02182e865b46a6b912f37e571f5e106f3f3a27dcc6415e1b25d80b96433"
+}
