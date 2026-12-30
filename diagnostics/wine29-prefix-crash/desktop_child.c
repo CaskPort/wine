@@ -25,19 +25,63 @@ static LRESULT CALLBACK wndproc(HWND h,UINT m,WPARAM w,LPARAM l)
 {
     return DefWindowProcW(h,m,w,l);
 }
+/* Do not admit any new owner. Capture its bounded identity only if the
+ * assertion fails, using public APIs and the already disposable desktop. */
+static void foreign_identity(DWORD pid,DWORD tid,HWND h)
+{
+    char b[512];
+    WCHAR image[MAX_PATH],cls[128],name[128],expected[128];
+    char basename[128]="unknown";
+    DWORD n=ARRAYSIZE(image),needed=0,check_pid=0;
+    HANDLE process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,FALSE,pid);
+    unsigned named=0,named_known=0,same_window=0,class_console=0,live=0;
+    if (process) live=WaitForSingleObject(process,0)==WAIT_TIMEOUT;
+    if (live && QueryFullProcessImageNameW(process,0,image,&n))
+    {
+        const WCHAR *base=wcsrchr(image,L'\\');
+        if (base && wcslen(base+1)<sizeof(basename))
+        {
+            const WCHAR *v=base+1;size_t len=wcslen(v);
+            for (size_t i=0;i<len;i++)
+            {
+                WCHAR ch=v[i];
+                if (!((ch>=L'a'&&ch<=L'z')||(ch>=L'A'&&ch<=L'Z')||(ch>=L'0'&&ch<=L'9')||ch==L'.'||ch==L'_'||ch==L'-'))
+                {
+                    len=0;break;
+                }
+                basename[i]=(char)ch;
+            }
+            if (len) basename[len]=0;
+            else strcpy(basename,"unknown");
+        }
+    }
+    if (GetWindowThreadProcessId(h,&check_pid)==tid && check_pid==pid)
+    {
+        HDESK f=GetThreadDesktop(tid),own=GetThreadDesktop(GetCurrentThreadId());
+        same_window=1;
+        if (f && own && GetUserObjectInformationW(f,UOI_NAME,name,sizeof(name),&needed) &&
+            GetUserObjectInformationW(own,UOI_NAME,expected,sizeof(expected),&needed))
+        {named_known=1;named=!wcscmp(name,expected);}
+        if (GetClassNameW(h,cls,ARRAYSIZE(cls))) class_console=!wcscmp(cls,L"ConsoleWindowClass");
+    }
+    snprintf(b,sizeof(b),"FOREIGN_OWNER_IMAGE pid=%lu tid=%lu image=%s process_live=%u same_window=%u named_desktop_known=%u same_named_desktop=%u class_console=%u\n",
+             (unsigned long)pid,(unsigned long)tid,basename,live,same_window,named_known,named,class_console);
+    line(b);
+    if (process) CloseHandle(process);
+}
 struct enum_receipt
 {
-    DWORD owner, child, foreign_pid;
+    DWORD owner, child, foreign_pid, foreign_tid;
     HWND child_window, foreign_window;
     unsigned count, owner_windows, child_windows, saw_child, foreign_visible, invalid;
 };
 static BOOL CALLBACK enum_windows(HWND h,LPARAM param)
 {
     struct enum_receipt *r=(struct enum_receipt*)param;
-    DWORD pid=0;
+    DWORD pid=0,tid;
     r->count++;
     if (r->count>512) return FALSE;
-    if (!GetWindowThreadProcessId(h,&pid) || !pid) {r->invalid++;return TRUE;}
+    if (!(tid=GetWindowThreadProcessId(h,&pid)) || !pid) {r->invalid++;return TRUE;}
     if (pid==r->owner) r->owner_windows++;
     else if (pid==r->child)
     {
@@ -46,7 +90,7 @@ static BOOL CALLBACK enum_windows(HWND h,LPARAM param)
     }
     else if (!r->foreign_pid)
     {
-        r->foreign_pid=pid;r->foreign_window=h;r->foreign_visible=IsWindowVisible(h)!=0;
+        r->foreign_pid=pid;r->foreign_tid=tid;r->foreign_window=h;r->foreign_visible=IsWindowVisible(h)!=0;
     }
     return TRUE;
 }
@@ -67,7 +111,9 @@ static unsigned inspect_windows(HDESK read_desk,DWORD owner,HWND child_window)
         snprintf(b,sizeof(b),"ENUM_OWNER_FAILURE count=%u owner_windows=%u child_windows=%u saw_child=%u invalid=%u foreign_pid=%lu foreign_window=%llu foreign_visible=%u\n",
                  r.count,r.owner_windows,r.child_windows,r.saw_child,r.invalid,
                  (unsigned long)r.foreign_pid,(unsigned long long)(uintptr_t)r.foreign_window,r.foreign_visible);
-        line(b);fail("named desktop window identity");
+        line(b);
+        if (r.foreign_pid) foreign_identity(r.foreign_pid,r.foreign_tid,r.foreign_window);
+        fail("named desktop window identity");
     }
     return r.count;
 }
@@ -81,6 +127,10 @@ int wmain(int argc,wchar_t **argv)
           wcscmp(argv[1],L"default")==0,"delay argument");
     report=CreateFileW(argv[3],GENERIC_WRITE,FILE_SHARE_READ,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
     check(report!=INVALID_HANDLE_VALUE,"open report");
+    /* A file-reporting GUI witness must never itself allocate/inherit a
+     * console. A CUI image would start conhost.exe and introduce another
+     * process/window/thread into the very lifetime observation. */
+    check(GetConsoleWindow()==NULL && GetConsoleCP()==0,"unexpected inherited or allocated console");
     desk=GetThreadDesktop(GetCurrentThreadId());
     check(desk && GetUserObjectInformationW(desk,UOI_NAME,name,sizeof(name),&got) &&
           !wcscmp(name,argv[2]),"named desktop");
@@ -112,6 +162,7 @@ int wmain(int argc,wchar_t **argv)
         ms=!wcscmp(argv[1],L"explicit2500")?2500:0;
         check(SetUserObjectInformationW(desk,1000,&ms,sizeof(ms)),"explicit timeout setter");
     }
+    check(GetConsoleWindow()==NULL && GetConsoleCP()==0,"console appeared before ready");
     snprintf(b,sizeof(b),"DESKTOP_READY %ls %ls %lu %lu %llu %llu %lu %u\n",argv[1],argv[2],
              (unsigned long)GetCurrentProcessId(),(unsigned long)owner,
              (unsigned long long)(uintptr_t)desktop,(unsigned long long)(uintptr_t)window,(unsigned long)ms,pre_count);
@@ -123,6 +174,7 @@ int wmain(int argc,wchar_t **argv)
         check(IsWindow(window) && IsWindow(desktop) && WaitForSingleObject(manager,0)==WAIT_TIMEOUT,"manager/window lost while child active");
         Sleep(20);
     }
+    check(GetConsoleWindow()==NULL && GetConsoleCP()==0,"console appeared before exit");
     post_count=inspect_windows(read_desk,owner,window);
     check(CloseDesktop(read_desk),"close separate read handle");
     check(DestroyWindow(window),"normal window destruction");

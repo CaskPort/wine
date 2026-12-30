@@ -1,7 +1,20 @@
 """Strict named desktop lifetime receipts; no global server-idle inference."""
-import re
+import re,struct
 def req(ok,msg):
     if not ok:raise ValueError(msg)
+def pe64_gui(raw):
+    """Independent PE subsystem admission; a console probe is invalid."""
+    req(isinstance(raw,bytes) and 64<=len(raw)<=8*1024*1024 and raw[:2]==b'MZ','invalid DOS header')
+    pe=struct.unpack_from('<I',raw,0x3c)[0]
+    req(64<=pe<=len(raw)-24 and raw[pe:pe+4]==b'PE\0\0','invalid PE header')
+    machine=struct.unpack_from('<H',raw,pe+4)[0]
+    optsize,characteristics=struct.unpack_from('<HH',raw,pe+20)
+    req(machine==0x8664 and characteristics&2 and not characteristics&0x2000,'PE64 executable required')
+    opt=pe+24
+    req(70<=optsize<=len(raw)-opt and struct.unpack_from('<H',raw,opt)[0]==0x20b,'PE32+ optional header required')
+    req(struct.unpack_from('<H',raw,opt+68)[0]==2,'GUI subsystem required (console would introduce another process)')
+    return 2
+
 MODES=('explicit2500','explicit0','default')
 def receipt(raw,mode,name,done=False):
     req(len(raw)<=4096 and b'CHILD_FAIL' not in raw,'child report failure/cap')

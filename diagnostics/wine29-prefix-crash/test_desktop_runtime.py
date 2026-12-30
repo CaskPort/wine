@@ -1,5 +1,5 @@
 """Synthetic oracle controls, actual old trace parser and exact fixture source checks."""
-import argparse,copy,hashlib,io,json,unittest,zipfile
+import argparse,copy,hashlib,io,json,struct,unittest,zipfile
 from pathlib import Path
 import desktop_trace as t,desktop_oracle as o,desktop_archive as admission
 def fixture(mode='default',exit=True):
@@ -15,6 +15,18 @@ def fixture(mode='default',exit=True):
     if exit:e.extend([['self_exit',11,'ffffffff',0],['died',10]])
     return r,e
 class Oracle(unittest.TestCase):
+    def test_gui_subsystem(self):
+        raw=bytearray(512);raw[:2]=b'MZ';struct.pack_into('<I',raw,0x3c,0x80)
+        raw[0x80:0x84]=b'PE\0\0';struct.pack_into('<H',raw,0x84,0x8664)
+        struct.pack_into('<HH',raw,0x80+20,240,2)
+        struct.pack_into('<H',raw,0x80+24,0x20b)
+        struct.pack_into('<H',raw,0x80+24+68,2)
+        self.assertEqual(o.pe64_gui(bytes(raw)),2)
+        for off,val in [(0x80+24+68,3),(0x84,0x14c),(0x80+24,0x10b),(0x80+22,0x2002),(0x80+20,69)]:
+            bad=bytearray(raw);struct.pack_into('<H',bad,off,val)
+            with self.assertRaises(ValueError):o.pe64_gui(bytes(bad))
+        for bad in (bytes(raw[:80]), b'not a PE'):
+            with self.assertRaises(ValueError):o.pe64_gui(bad)
     def test_extracted_enumeration(self):
         import subprocess,tempfile
         child=Path(__file__).with_name('desktop_child.c').read_text()
@@ -45,6 +57,8 @@ static void SetLastError(DWORD e){err=e;}
 static DWORD GetLastError(void){return err;}
 static void line(const char *s){snprintf(message,sizeof(message),"%s",s);}
 static void fail(const char *s){snprintf(reason,sizeof(reason),"%s",s);longjmp(j,1);}
+static unsigned foreign_calls;
+static void foreign_identity(DWORD p,DWORD t,HWND h){assert(p==99&&t==1&&h==3);foreign_calls++;}
 static DWORD GetWindowThreadProcessId(HWND h,DWORD *p){
     if(h==4){*p=0;return 0;}*p=h==1?17:h==2?42:99;return 1;
 }
@@ -71,6 +85,7 @@ int main(void){
         if(kind==4)assert(strstr(message,"saw_child=0"));
         if(kind==5)assert(strstr(message,"invalid=1"));
     }
+    assert(foreign_calls==2);
     return 0;
 }
 """
@@ -151,23 +166,29 @@ def actual(path):
     print('authentic old server request/reply lifecycle parser PASS')
 def failed_fixture(path):
     raw=path.read_bytes()
-    assert len(raw)==14134 and hashlib.sha256(raw).hexdigest()=='58ee65e9ce6a9b9f79829937610a0843ef01df185b5918579f7bb0ee376ad2a2'
+    assert len(raw)==16814 and hashlib.sha256(raw).hexdigest()=='ff69e6002c9503da90d61d00334fe8a6f814224eefd27a2c79a9c645a0deb808'
     with zipfile.ZipFile(io.BytesIO(raw)) as outer:
         assert outer.namelist()==['desktop-evidence.zip']
         with zipfile.ZipFile(io.BytesIO(outer.read('desktop-evidence.zip'))) as z:
-            for role in ('baseline','candidate'):
+            assert b'PE32+ executable (console) x86-64' in z.read('pe.txt')
+            for role,visible in [('baseline',0),('candidate',1)]:
                 r=json.loads(z.read(role+'/result.json'))
                 b=z.read(role+'/explicit2500.txt')
-                assert b==b'CHILD_FAIL unexpected named desktop window owner 5\n'
+                assert b'ENUM_OWNER_FAILURE count=11 owner_windows=6 child_windows=3 saw_child=1 invalid=0 foreign_pid=400 ' in b
+                assert f'foreign_visible={visible}\nCHILD_FAIL named desktop window identity 0\n'.encode() in b
                 assert r['status']=='NOT_PROVEN' and r['cleanup_proven'] and r['frozen_before_cleanup']
-                assert r['failure']=='child report failure/cap' and len(r['cases'])==1 and not r['cases'][0]['samples']
+                assert r['failure']=='child ready missing' and len(r['cases'])==1 and not r['cases'][0]['samples']
+                events=json.loads(z.read(role+'/frozen-server-stream.json'))['process_events']
+                child=['self_exit',384,'ffffffff',2]; foreign=['self_exit',404,'ffffffff',0]
+                assert [e[1] for e in events if e[0]=='map' and e[2]==384]==[380]
+                assert [e[1] for e in events if e[0]=='map' and e[2]==404]==[400]
+                ci=next(i for i,e in enumerate(events) if e[:3]==['map',380,384])
+                fi=next(i for i,e in enumerate(events) if e[:3]==['map',400,404])
+                assert ci<fi<events.index(child)<events.index(foreign)
                 try:o.receipt(b,'explicit2500','dot-idle-explicit2500')
                 except ValueError:pass
                 else:raise AssertionError('old actual red became green')
-                if role=='candidate':
-                    assert r['archive_inner']==dict(inner_size=521554082,inner_size_pre_pinned=False,
-                        inner_sha='23b644930958b1f93d4c256c1d22bfef3de7ba74cc92ca5a4c1afaab1c3246ec')
-    print('authentic previous fixture red retained; actual candidate member count verified')
+    print('authentic CUI fixture red retained; observed foreign lifetime follows failed child, executable identity unproven')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--actual',type=Path);p.add_argument('--failed-fixture',type=Path);a=p.parse_args()
     if a.actual:actual(a.actual)

@@ -153,3 +153,60 @@ owner. Existing synthetic oracles plus authentic old failed receipt
 retained red; hosted rerun verifies same prior run/artifact and
 executes the prior fixture regression before the corrected runtime.
 No large package re-download locally or duplicate Wine build.
+
+## Second authentic fixture red: remove the observer's own console
+
+Run 52010824539 (diagnostic head `40a570f475571ff0178bbf1e175d05e423c6829d`)
+artifact 17935759891, 16,814-byte outer ZIP SHA256
+`ff69e6002c9503da90d61d00334fe8a6f814224eefd27a2c79a9c645a0deb808`
+has both exact package admissions and cleanup receipts. Both stop before
+READY at explicit2500; the callback actually ran. Each enumerated 11
+windows: 6 manager-owned, 3 child-owned, child present once, zero invalid
+owners, and foreign PID 400 (hidden in baseline, visible in candidate).
+No timer was measured and default/explicit0 did not run.
+
+The exact artifact's `pe.txt` records `PE32+ executable (console) x86-64`;
+the earlier compile command used -municode without -mwindows. This is an
+observer defect: it creates a console application to test a desktop with
+a known GUI child. At the pinned baseline and candidate merge objects,
+the pristine blobs for programs/explorer/desktop.c
+`ce70c5dd79dd41836deb5014c4fcf3d48b04f55d`,
+dlls/kernelbase/process.c
+`22ca5bac61d38249586207b8195c2b0b1abe9d64`, and
+dlls/kernelbase/console.c
+`8f9fa585ffcbc90d76978bcfa5f6469a6e0ca5d8` are identical.
+Explorer's manage_desktop creates its command with CreateProcessW flags=0.
+Kernelbase constructs process parameters using the parent's console or
+CONSOLE_HANDLE_ALLOC when absent. init_console invokes alloc_console only
+for IMAGE_SUBSYSTEM_WINDOWS_CUI in that case; alloc_console starts
+conhost.exe. These same source statements remain in the separately
+applied current integration tree. This is a concrete mechanism by which
+the witness can introduce an unexpected console window and extra users.
+The authentic server trace maps child PID 380 (normal self-exit request
+with code 2 due to the fixture assertion), then foreign PID 400 (self-exit
+request code 0 after the child's failing exit request), consistent with
+that mechanism. This receipt has no foreign image identity, so it cannot
+prove that PID 400 actually was conhost.exe.
+
+Correct the fixture by compiling the file-reporting witness explicitly as
+GUI subsystem with -municode -mwindows. Independently validate the
+actual linked PE optional header (x86-64 PE32+, executable, GUI subsystem
+2, not DLL); reject CUI subsystem 3, wrong machine/magic, malformed
+header and overlarge binary. Runtime rejects any attached or allocated
+console through both GetConsoleWindow and GetConsoleCP before setting the
+timer, on READY and before child exit. Strict named-desktop enumeration,
+owner identity, actual window count, source trace, process exits and
+time thresholds remain intact. No foreign PID/image/class exception was
+introduced. If a foreign owner remains, record only bounded public-API
+identity evidence (image basename, TID/PID, liveness, window ownership,
+named desktop identity query, ConsoleWindowClass match) before failing;
+the missing READY case now fails immediately when the completed child
+failure report is present. An image-name guess never changes admission.
+
+The local oracle regression rejects the old real console-fixture result
+and preserves its two failure rows; nine local tests cover the stricter
+PE admission, enumeration controls, historical evidence, and existing
+lifetime assertions. Host GCC with exact Wine headers verifies C syntax;
+the actual MinGW GUI link and same-package runtime remain hosted gates.
+Both package/boot pins are unchanged. No Wine rebuild, no changed
+product patches, no reliance on another user's desktop.

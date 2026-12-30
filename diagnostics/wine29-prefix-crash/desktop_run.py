@@ -110,6 +110,8 @@ def run_role(role,pin,archive,case,out,probe):
                 commands.append(q);c['launcher_host']=q.pid;deadline=time.monotonic()+20
                 while True:
                     stream();read_file(log);raw=read_file(report,4096)
+                    if b'CHILD_FAIL' in raw and raw.endswith(b'\n'):
+                        req(False,'child reported failure before READY; inspect bounded report')
                     if raw.endswith(b'\n') and raw.count(b'\n')==1:
                         r=desktop_oracle.receipt(raw,mode,name);break
                     req(time.monotonic()<deadline and q.poll() is None,'child ready missing')
@@ -197,7 +199,8 @@ def main():
     pins,downloads,work,out,probe=map(Path,sys.argv[1:])
     req(all(x.is_dir() and not x.is_symlink() and x.resolve()==x for x in (downloads,work,out)),'unsafe roots')
     req(len({downloads,work,out})==3 and all(a not in b.parents for a in (downloads,work,out) for b in (downloads,work,out) if a!=b),'overlapping roots')
-    req(probe.is_file() and not probe.is_symlink(),'invalid test binary')
+    req(probe.is_file() and not probe.is_symlink() and probe.stat().st_size<=8*1024**2,'invalid test binary')
+    desktop_oracle.pe64_gui(probe.read_bytes())
     pins=desktop_archive.read_pins(pins);rows=[]
     for role in ('baseline','candidate'):
         rows.append(run_role(role,pins[role],downloads/(role+'-package.zip'),work/'case',out/role,probe))
