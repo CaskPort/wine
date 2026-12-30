@@ -1,0 +1,85 @@
+Subject: [PATCH] ntdll: Use explicit thread data for native i386 debug registers
+
+The Valve kernel donor introduced cached hardware debug register accesses
+through the old zero-argument x86_thread_data helper. The native i386
+backend now requires explicit struct thread_data and already obtains a
+per-thread x86_data pointer in NtGetContextThread and thread_data in
+init_syscall_frame. Use those existing pointers at the 19 executable
+call sites; preserve the alternate-context, suspend, and cached-register
+conditions. Do not change assembly offset comments.
+
+The previous #69 donor (e852db9, valve-kernel/0001 blob
+50002ca9159b7c165c82934979d291747a0eee9b) uses these same explicit
+pointers at all 19 accesses. Retain that retarget without importing
+its unrelated changes.
+
+Native i386 hosted build 51629838492 failed compiling signal_i386.c on
+these obsolete helper calls before reaching the independent early-TEB
+linkage witness. No x86-64 or WOW64 source change.
+
+diff --git a/dlls/ntdll/unix/signal_i386.c b/dlls/ntdll/unix/signal_i386.c
+--- a/dlls/ntdll/unix/signal_i386.c
++++ b/dlls/ntdll/unix/signal_i386.c
+@@ -1051,7 +1051,7 @@
+     if (self && needed_flags & CONTEXT_DEBUG_REGISTERS)
+     {
+         /* debug registers require a server call if hw breakpoints are enabled */
+-        if (x86_thread_data()->dr7 & 0xff) self = FALSE;
++        if (x86_data->dr7 & 0xff) self = FALSE;
+         else use_cached_debug_regs = TRUE;
+     }
+ 
+@@ -1180,22 +1180,22 @@
+         {
+             if (use_cached_debug_regs)
+             {
+-                context->Dr0 = x86_thread_data()->dr0;
+-                context->Dr1 = x86_thread_data()->dr1;
+-                context->Dr2 = x86_thread_data()->dr2;
+-                context->Dr3 = x86_thread_data()->dr3;
+-                context->Dr6 = x86_thread_data()->dr6;
+-                context->Dr7 = x86_thread_data()->dr7;
++                context->Dr0 = x86_data->dr0;
++                context->Dr1 = x86_data->dr1;
++                context->Dr2 = x86_data->dr2;
++                context->Dr3 = x86_data->dr3;
++                context->Dr6 = x86_data->dr6;
++                context->Dr7 = x86_data->dr7;
+             }
+             else
+             {
+                 /* update the cached version of the debug registers */
+-                x86_thread_data()->dr0 = context->Dr0;
+-                x86_thread_data()->dr1 = context->Dr1;
+-                x86_thread_data()->dr2 = context->Dr2;
+-                x86_thread_data()->dr3 = context->Dr3;
+-                x86_thread_data()->dr6 = context->Dr6;
+-                x86_thread_data()->dr7 = context->Dr7;
++                x86_data->dr0 = context->Dr0;
++                x86_data->dr1 = context->Dr1;
++                x86_data->dr2 = context->Dr2;
++                x86_data->dr3 = context->Dr3;
++                x86_data->dr6 = context->Dr6;
++                x86_data->dr7 = context->Dr7;
+             }
+         }
+         set_context_exception_reporting_flags( &context->ContextFlags, CONTEXT_SERVICE_ACTIVE );
+@@ -2504,12 +2504,12 @@
+         wait_suspend( &context );
+         if (context.ContextFlags & CONTEXT_DEBUG_REGISTERS & ~CONTEXT_i386)
+         {
+-            x86_thread_data()->dr0 = context.Dr0;
+-            x86_thread_data()->dr1 = context.Dr1;
+-            x86_thread_data()->dr2 = context.Dr2;
+-            x86_thread_data()->dr3 = context.Dr3;
+-            x86_thread_data()->dr6 = context.Dr6;
+-            x86_thread_data()->dr7 = context.Dr7;
++            thread_data->dr0 = context.Dr0;
++            thread_data->dr1 = context.Dr1;
++            thread_data->dr2 = context.Dr2;
++            thread_data->dr3 = context.Dr3;
++            thread_data->dr6 = context.Dr6;
++            thread_data->dr7 = context.Dr7;
+         }
+     }
+ 

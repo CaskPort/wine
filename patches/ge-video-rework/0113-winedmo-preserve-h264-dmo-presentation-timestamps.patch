@@ -1,0 +1,72 @@
+diff --git a/include/wine/winedmo.h b/include/wine/winedmo.h
+index d07cd73..1ec4e4f 100644
+--- a/include/wine/winedmo.h
++++ b/include/wine/winedmo.h
+@@ -49,6 +49,8 @@ struct winedmo_transform { UINT64 handle; };
+ #define WINEDMO_SAMPLE_FLAG_DISCONTINUITY   0x02
+ /* Private marker for a synchronous DirectShow MPEG-2 timestamp pair. */
+ #define WINEDMO_PUSH_FLAG_MPEG2_PAIR         0x100
++/* DirectShow H264 DMO has presentation timestamps, not decode timestamps. */
++#define WINEDMO_PUSH_FLAG_H264_DMO_PTS        0x200
+ /* Flags returned by winedmo_transform_get_output */
+ #define WINEDMO_SAMPLE_FLAG_INCOMPLETE      0x04  /* more output pending without new input */
+ #define WINEDMO_SAMPLE_FLAG_FORMAT_CHANGED  0x08  /* output format changed; call get_output_format */
+diff --git a/dlls/winedmo/winedmo_quartz_parser.c b/dlls/winedmo/winedmo_quartz_parser.c
+index a9fc33d..e89f96c 100644
+--- a/dlls/winedmo/winedmo_quartz_parser.c
++++ b/dlls/winedmo/winedmo_quartz_parser.c
+@@ -1275,6 +1275,16 @@ static DWORD CALLBACK dmo_demux_thread(void *arg)
+         pkt->duration = output.rtTimelength;
+         pkt->timestamps = timestamps;
+ 
++        /* H264 access units arrive in decode order but the DirectShow sample
++         * time is their presentation time. The legacy DMO buffer chooses the
++         * earlier of PTS/DTS; that loses the B-frame presentation mapping. */
++        if (IsEqualGUID(&pin->stream_mt.majortype, &MEDIATYPE_Video)
++                && IsEqualGUID(&pin->stream_mt.subtype, &MEDIASUBTYPE_H264))
++        {
++            pkt->has_pts = timestamps.pts != INT64_MIN;
++            pkt->pts = timestamps.pts;
++        }
++
+         EnterCriticalSection(&pin->queue_cs);
+         list_add_tail(&pin->packet_queue, &pkt->entry);
+         ++pin->queued_packets;
+diff --git a/dlls/winedmo/video_decoder.c b/dlls/winedmo/video_decoder.c
+index ce7287e..a9d7d5c 100644
+--- a/dlls/winedmo/video_decoder.c
++++ b/dlls/winedmo/video_decoder.c
+@@ -2227,8 +2227,13 @@ static HRESULT WINAPI media_object_ProcessInput(IMediaObject *iface, DWORD index
+     if (flags & DMO_INPUT_DATA_BUFFERF_SYNCPOINT) push_flags |= WINEDMO_SAMPLE_FLAG_SYNC_POINT;
+     if (flags & DMO_INPUT_DATA_BUFFERF_DISCONTINUITY) push_flags |= WINEDMO_SAMPLE_FLAG_DISCONTINUITY;
+ 
+-    if ((flags & DMO_INPUT_DATA_BUFFERF_TIME) && decoder->sample_time != -1
+-            && timestamp + 2000000 < decoder->sample_time)
++    /* B-frame reordering can move an H264 input PTS backwards without
++     * indicating a seek. Flush/Discontinuity already delimit DMO segments. */
++    if (dmo_is_h264(decoder))
++        push_flags |= WINEDMO_PUSH_FLAG_H264_DMO_PTS;
++
++    if (!dmo_is_h264(decoder) && (flags & DMO_INPUT_DATA_BUFFERF_TIME)
++            && decoder->sample_time != -1 && timestamp + 2000000 < decoder->sample_time)
+     {
+         TRACE("Resetting decoder timeline on backward DMO input timestamp %s -> %s.\n",
+                 wine_dbgstr_longlong(decoder->sample_time), wine_dbgstr_longlong(timestamp));
+diff --git a/dlls/winedmo/unix_transform.c b/dlls/winedmo/unix_transform.c
+index eab6b08..b5bc975 100644
+--- a/dlls/winedmo/unix_transform.c
++++ b/dlls/winedmo/unix_transform.c
+@@ -1299,8 +1299,12 @@ NTSTATUS transform_push_input( void *arg )
+         }
+     }
+ 
++    /* The H264 DMO supplies presentation timestamps only. Do not invent
++     * decode timestamps from reordered PTS; let libavcodec reorder them. */
+     t->packet->dts = explicit_pair ? params->dts : (params->dts != INT64_MIN) ? params->dts
+-            : is_wmv_video_codec( t->avctx->codec_id ) ? AV_NOPTS_VALUE : t->packet->pts;
++            : (is_wmv_video_codec( t->avctx->codec_id )
++            || (t->avctx->codec_id == AV_CODEC_ID_H264 && (params->flags & WINEDMO_PUSH_FLAG_H264_DMO_PTS)))
++            ? AV_NOPTS_VALUE : t->packet->pts;
+     t->packet->duration = params->duration != INT64_MIN ? params->duration : 0;
+     if (!t->is_audio)
+     {

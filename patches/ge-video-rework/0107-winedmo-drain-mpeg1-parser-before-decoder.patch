@@ -1,0 +1,240 @@
+Subject: [PATCH] winedmo: Drain the MPEG-1 parser before the decoder.
+
+A parser may retain the last picture until a zero-length input. Sending
+the decoder a NULL packet first prevents it from accepting that picture.
+Keep input ownership through backpressure, then finish parsing before
+entering decoder drain. Quartz asks for drain once and pulls output, so
+resume pending sends on receive instead of returning busy after consuming
+the caller's sample. Keep the parser's timestamps and existing fallback.
+
+Use the parser's byte offset to associate the first input timestamp.
+Latch non-retryable failures until flush, including parser recreation
+failure. Keep non-MPEG-1 decoder drain and manual ES assembly untouched.
+
+diff --git a/dlls/winedmo/unix_transform.c b/dlls/winedmo/unix_transform.c
+index dfadf3329dc4ac7a907e75075ee90aae9eff641e..69bdc0453518fb7eb82bb4790ae5721288c70015 100644
+--- a/dlls/winedmo/unix_transform.c
++++ b/dlls/winedmo/unix_transform.c
+@@ -63,6 +63,8 @@ struct unix_transform
+     bool preserve_audio_timestamps;
+     bool is_raw_video;
+     bool draining;       /* NULL packet sent — flushing decoder */
++    NTSTATUS mpeg1_error; /* consumed input cannot be retried after a fatal error */
++    bool mpeg1_eos;      /* input closed, parser or decoder send may still be pending */
+     bool frame_pending;  /* frame holds undispatched output */
+
+     /* Audio output conversion */
+@@ -1043,6 +1045,92 @@ NTSTATUS transform_destroy( void *arg )
+     return STATUS_SUCCESS;
+ }
+
++static NTSTATUS copy_parsed_packet( struct unix_transform *t, const uint8_t *data, int size )
++{
++    AVPacket *pkt = t->parsed_packet;
++
++    av_packet_unref( pkt );
++    if (av_new_packet( pkt, size ) < 0) return STATUS_NO_MEMORY;
++    memcpy( pkt->data, data, size );
++    pkt->pts = t->parser->pts != AV_NOPTS_VALUE ? t->parser->pts : t->packet->pts;
++    pkt->dts = t->parser->dts != AV_NOPTS_VALUE ? t->parser->dts : t->packet->dts;
++    pkt->duration = t->packet->duration;
++    pkt->flags = t->packet->flags;
++    return STATUS_SUCCESS;
++}
++
++static bool uses_mpeg1_parser( const struct unix_transform *t )
++{
++    return t->parser_codec_id == AV_CODEC_ID_MPEG1VIDEO && !t->mpeg_es_assemble;
++}
++
++/* The input is already owned by the transform. On EAGAIN leave both the parsed
++ * packet and the unconsumed input in place until receive_frame makes room. */
++static NTSTATUS feed_mpeg1_decoder( struct unix_transform *t )
++{
++    AVPacket *in = t->packet, *pkt = t->parsed_packet;
++    NTSTATUS status;
++    int ret;
++
++    for (;;)
++    {
++        if (pkt->size)
++        {
++            ret = avcodec_send_packet( t->avctx, pkt );
++            if (ret == AVERROR(EAGAIN)) return STATUS_SUCCESS;
++            if (ret < 0) break;
++            if (t->mpeg1_eos)
++                TRACE( "transform %p MPEG-1 packet accepted size %d pts %"PRId64" dts %"PRId64"\n",
++                       t, pkt->size, (INT64)pkt->pts, (INT64)pkt->dts );
++            av_packet_unref( pkt );
++        }
++        else if (in->size || (t->mpeg1_eos && in->buf))
++        {
++            uint8_t *data;
++            int size, used;
++
++            /* Keep the last input reference for timestamp fallback until the
++             * parser has returned no more pictures at EOF.
++             * The parser associates timestamps with byte offsets. Start at
++             * offset zero to allow matching the first input PTS. */
++            used = av_parser_parse2( t->parser, t->avctx, &data, &size,
++                    in->size ? in->data : NULL, in->size,
++                    in->size ? in->pts : AV_NOPTS_VALUE, in->size ? in->dts : AV_NOPTS_VALUE,
++                    t->parser->cur_offset );
++            if (used < 0 || used > in->size) goto parse_error;
++            if (!in->size) TRACE( "transform %p MPEG-1 parser EOF size %d\n", t, size );
++            if (!used && !size)
++            {
++                if (in->size) goto parse_error;
++                av_packet_unref( in );
++                continue;
++            }
++            in->data += used;
++            in->size -= used;
++            if (size && (status = copy_parsed_packet( t, data, size )))
++            {
++                t->mpeg1_error = status;
++                return status;
++            }
++        }
++        else if (t->mpeg1_eos)
++        {
++            ret = avcodec_send_packet( t->avctx, NULL );
++            if (ret == AVERROR(EAGAIN)) return STATUS_SUCCESS;
++            if (ret < 0) break;
++            t->draining = true;
++            TRACE( "transform %p MPEG-1 decoder drain accepted\n", t );
++            return STATUS_SUCCESS;
++        }
++        else return STATUS_SUCCESS;
++    }
++
++    WARN( "avcodec_send_packet: %d\n", ret );
++parse_error:
++    t->mpeg1_error = STATUS_UNSUCCESSFUL;
++    return t->mpeg1_error;
++}
++
+ NTSTATUS transform_push_input( void *arg )
+ {
+     struct transform_push_input_params *params = arg;
+@@ -1074,7 +1162,14 @@ NTSTATUS transform_push_input( void *arg )
+         return STATUS_SUCCESS;
+     }
+
+-    if (t->draining) return STATUS_DEVICE_BUSY;
++    if (t->mpeg1_error) return t->mpeg1_error;
++    if (t->draining || t->mpeg1_eos) return STATUS_DEVICE_BUSY;
++    if (uses_mpeg1_parser( t ))
++    {
++        if (t->parsed_packet->size) return STATUS_DEVICE_BUSY;
++        if (!params->size) return STATUS_SUCCESS;
++        if (!in) return STATUS_INVALID_PARAMETER;
++    }
+
+     if (!t->is_audio)
+     {
+@@ -1193,6 +1288,8 @@ NTSTATUS transform_push_input( void *arg )
+         t->audio_started = false;
+     }
+
++    if (uses_mpeg1_parser( t )) return feed_mpeg1_decoder( t );
++
+     if (t->parser && in && params->size)
+     {
+         const uint8_t *data = t->packet->data;
+@@ -1203,6 +1300,7 @@ NTSTATUS transform_push_input( void *arg )
+             uint8_t *parsed_data = NULL;
+             int parsed_size = 0;
+             int consumed;
++            NTSTATUS status;
+
+             consumed = av_parser_parse2( t->parser, t->avctx, &parsed_data, &parsed_size,
+                                          data, size, t->packet->pts, t->packet->dts, AV_NOPTS_VALUE );
+@@ -1219,14 +1317,8 @@ NTSTATUS transform_push_input( void *arg )
+                 continue;
+             }
+
+-            av_packet_unref( t->parsed_packet );
+-            if ((ret = av_new_packet( t->parsed_packet, parsed_size )) < 0)
+-                return STATUS_NO_MEMORY;
+-            memcpy( t->parsed_packet->data, parsed_data, parsed_size );
+-            t->parsed_packet->pts = t->parser->pts != AV_NOPTS_VALUE ? t->parser->pts : t->packet->pts;
+-            t->parsed_packet->dts = t->parser->dts != AV_NOPTS_VALUE ? t->parser->dts : t->packet->dts;
+-            t->parsed_packet->duration = t->packet->duration;
+-            t->parsed_packet->flags = t->packet->flags;
++            status = copy_parsed_packet( t, parsed_data, parsed_size );
++            if (status) return status;
+
+             if ((ret = avcodec_send_packet( t->avctx, t->parsed_packet )) < 0)
+             {
+@@ -1386,6 +1478,8 @@ NTSTATUS transform_get_output( void *arg )
+         return STATUS_SUCCESS;
+     }
+
++    if (t->mpeg1_error) return t->mpeg1_error;
++
+     /* ---- Receive next frame if none pending ---- */
+
+     if (!t->frame_pending)
+@@ -1409,6 +1503,13 @@ NTSTATUS transform_get_output( void *arg )
+             break;
+         }
+         t->frame_pending = true;
++
++        /* Quartz calls drain only once and then pulls until end of stream. */
++        if (uses_mpeg1_parser( t ) && !t->draining && (t->parsed_packet->size || t->mpeg1_eos))
++        {
++            NTSTATUS status = feed_mpeg1_decoder( t );
++            if (status) return status;
++        }
+     }
+
+     /* ---- Detect format change ---- */
+@@ -1672,6 +1773,15 @@ NTSTATUS transform_drain( void *arg )
+         return STATUS_SUCCESS;
+     }
+
++    if (t->mpeg1_error) return t->mpeg1_error;
++    if (uses_mpeg1_parser( t ))
++    {
++        if (t->mpeg1_eos) return STATUS_SUCCESS;
++        t->mpeg1_eos = true;
++        if (t->parsed_packet->size) return STATUS_SUCCESS;
++        return feed_mpeg1_decoder( t );
++    }
++
+     if (!t->draining)
+     {
+         if (t->mpeg_es_assemble && t->mpeg_es_size)
+@@ -1701,9 +1811,9 @@ NTSTATUS transform_flush( void *arg )
+     TRACE( "transform %p\n", t );
+
+     if (t->avctx) avcodec_flush_buffers( t->avctx );
+-    if (t->parser)
++    if (t->parser || uses_mpeg1_parser( t ))
+     {
+-        av_parser_close( t->parser );
++        if (t->parser) av_parser_close( t->parser );
+         t->parser = av_parser_init( t->parser_codec_id );
+     }
+     if (t->frame) av_frame_unref( t->frame );
+@@ -1711,6 +1821,10 @@ NTSTATUS transform_flush( void *arg )
+     if (t->parsed_packet) av_packet_unref( t->parsed_packet );
+     t->frame_pending      = false;
+     t->draining           = false;
++    t->mpeg1_eos          = false;
++    t->mpeg1_error        = STATUS_SUCCESS;
++    if (uses_mpeg1_parser( t ) && !t->parser)
++        t->mpeg1_error = STATUS_NO_MEMORY;
+     t->audio_buf_filled   = 0;
+     t->audio_buf_pos      = 0;
+     t->video_buf_filled   = 0;
+@@ -1730,7 +1844,7 @@ NTSTATUS transform_flush( void *arg )
+     t->video_pts_offset   = INT64_MIN;
+     t->cumulative_samples = 0;
+     /* Don't free swr/sws — parameters haven't changed */
+-    return STATUS_SUCCESS;
++    return t->mpeg1_error;
+ }
+
+ NTSTATUS transform_get_output_format( void *arg )

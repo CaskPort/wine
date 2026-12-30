@@ -1,0 +1,183 @@
+diff --git a/dlls/winedmo/video_decoder.c b/dlls/winedmo/video_decoder.c
+index 4ffd0b79e7f2249107972b1398f5888499b20c5c..ce7287efef3cd97198f0a8191fe12ab9a0aac232 100644
+--- a/dlls/winedmo/video_decoder.c
++++ b/dlls/winedmo/video_decoder.c
+@@ -98,6 +98,14 @@
+     &MFVideoFormat_YV12,
+ };
+ 
++enum dmo_drain_state
++{
++    DMO_DRAIN_EMPTY,
++    DMO_DRAIN_ACTIVE,
++    DMO_DRAIN_REQUESTED,
++    DMO_DRAINING,
++};
++
+ struct video_decoder
+ {
+     IUnknown IUnknown_inner;
+@@ -134,6 +142,7 @@
+ 
+     DMO_MEDIA_TYPE dmo_input_type;
+     DMO_MEDIA_TYPE dmo_output_type;
++    enum dmo_drain_state dmo_drain;
+ 
+     INT32 previous_stride;
+     LONGLONG last_output_pts;
+@@ -1884,6 +1893,29 @@
+     return S_OK;
+ }
+ 
++static BOOL dmo_is_h264(const struct video_decoder *decoder)
++{
++    /* Annex-B elementary streams have a separate parser EOS requirement.
++     * Only change the H264 sample-oriented DMO path here, not the MFT. */
++    return IsEqualGUID(&decoder->dmo_input_type.subtype, &MFVideoFormat_H264);
++}
++
++static BOOL dmo_drain_pending(const struct video_decoder *decoder)
++{
++    return decoder->dmo_drain == DMO_DRAIN_REQUESTED || decoder->dmo_drain == DMO_DRAINING;
++}
++
++static void dmo_reset_drain(struct video_decoder *decoder)
++{
++    decoder->dmo_drain = DMO_DRAIN_EMPTY;
++    if (dmo_is_h264(decoder))
++    {
++        decoder->sample_time = -1;
++        decoder->last_output_pts = INT64_MIN;
++        decoder->observed_output_duration = 0;
++    }
++}
++
+ static HRESULT WINAPI media_object_SetInputType(IMediaObject *iface, DWORD index,
+         const DMO_MEDIA_TYPE *type, DWORD flags)
+ {
+@@ -1900,6 +1932,7 @@
+     {
+         if (flags & DMO_SET_TYPEF_CLEAR)
+         {
++            dmo_reset_drain(decoder);
+             FreeMediaType(&decoder->dmo_input_type);
+             memset(&decoder->dmo_input_type, 0, sizeof(decoder->dmo_input_type));
+             if (decoder->winedmo_transform.handle)
+@@ -1931,6 +1964,7 @@
+ 
+     FreeMediaType(&decoder->dmo_input_type);
+     CopyMediaType(&decoder->dmo_input_type, type);
++    dmo_reset_drain(decoder);
+     if (decoder->winedmo_transform.handle)
+     {
+         winedmo_transform_destroy(decoder->winedmo_transform);
+@@ -1957,6 +1991,7 @@
+     {
+         if (flags & DMO_SET_TYPEF_CLEAR)
+         {
++            dmo_reset_drain(decoder);
+             FreeMediaType(&decoder->dmo_output_type);
+             memset(&decoder->dmo_output_type, 0, sizeof(decoder->dmo_output_type));
+             if (decoder->winedmo_transform.handle)
+@@ -1991,6 +2026,7 @@
+ 
+     FreeMediaType(&decoder->dmo_output_type);
+     CopyMediaType(&decoder->dmo_output_type, type);
++    dmo_reset_drain(decoder);
+ 
+     /* Set up winedmo transform. */
+     if (decoder->winedmo_transform.handle)
+@@ -2119,17 +2155,24 @@
+     decoder->sample_time = -1;
+     if (winedmo_transform_flush(decoder->winedmo_transform))
+         return E_FAIL;
++    dmo_reset_drain(decoder);
+ 
+     return S_OK;
+ }
+ 
+ static HRESULT WINAPI media_object_Discontinuity(IMediaObject *iface, DWORD index)
+ {
++    struct video_decoder *decoder = impl_from_IMediaObject(iface);
++
+     TRACE("iface %p, index %lu.\n", iface, index);
+ 
+     if (index > 0)
+         return DMO_E_INVALIDSTREAMINDEX;
+ 
++    /* The wrapper also calls this before the first sample and on ordinary
++     * discontinuities. Do not drain an empty decoder or drain twice. */
++    if (dmo_is_h264(decoder) && decoder->dmo_drain == DMO_DRAIN_ACTIVE)
++        decoder->dmo_drain = DMO_DRAIN_REQUESTED;
+     return S_OK;
+ }
+ 
+@@ -2154,7 +2197,7 @@
+     if (!flags)
+         return E_POINTER;
+ 
+-    *flags = DMO_INPUT_STATUSF_ACCEPT_DATA;
++    *flags = dmo_drain_pending(impl_from_IMediaObject(iface)) ? 0 : DMO_INPUT_STATUSF_ACCEPT_DATA;
+ 
+     return S_OK;
+ }
+@@ -2174,6 +2217,9 @@
+ 
+     if (!decoder->winedmo_transform.handle)
+         return DMO_E_TYPE_NOT_SET;
++
++    if (dmo_drain_pending(decoder))
++        return DMO_E_NOTACCEPTING;
+ 
+     if (FAILED(hr = IMediaBuffer_GetBufferAndLength(buffer, &data, &size)))
+         return hr;
+@@ -2197,6 +2243,8 @@
+             (flags & DMO_INPUT_DATA_BUFFERF_TIMELENGTH) ? timelength : INT64_MIN,
+             push_flags);
+     if (status == STATUS_DEVICE_BUSY) return S_FALSE;
++    if (!status && dmo_is_h264(decoder))
++        decoder->dmo_drain = DMO_DRAIN_ACTIVE;
+     return status ? E_FAIL : S_OK;
+ }
+ 
+@@ -2233,6 +2281,22 @@
+ 
+     if (!ntstatus && (out_flags & WINEDMO_SAMPLE_FLAG_FORMAT_CHANGED))
+         goto retry;
++
++    if (ntstatus == STATUS_MORE_PROCESSING_REQUIRED && decoder->dmo_drain == DMO_DRAIN_REQUESTED)
++    {
++        /* First exhaust already available frames. For this receive/send
++         * decoder, EAGAIN on receive means the drain packet can be sent. */
++        if (winedmo_transform_drain(decoder->winedmo_transform))
++            return E_FAIL;
++        decoder->dmo_drain = DMO_DRAINING;
++        goto retry;
++    }
++    if (ntstatus == STATUS_END_OF_FILE && decoder->dmo_drain == DMO_DRAINING)
++    {
++        /* A later discontinuous sample is legal after the caller has received
++         * all pending output: restore the decoder to its input-ready state. */
++        return FAILED(hr = media_object_Flush(iface)) ? hr : S_FALSE;
++    }
+ 
+     if (!ntstatus)
+     {
+@@ -2254,12 +2318,15 @@
+             buffers[0].rtTimelength = output_dur;
+             buffers[0].dwStatus |= DMO_OUTPUT_DATA_BUFFERF_TIMELENGTH;
+         }
+-        if (out_flags & WINEDMO_SAMPLE_FLAG_INCOMPLETE)
++        if ((out_flags & WINEDMO_SAMPLE_FLAG_INCOMPLETE) || dmo_drain_pending(decoder))
+             buffers[0].dwStatus |= DMO_OUTPUT_DATA_BUFFERF_INCOMPLETE;
+         return S_OK;
+     }
+-    else if (ntstatus == STATUS_MORE_PROCESSING_REQUIRED)
++    else if (ntstatus == STATUS_MORE_PROCESSING_REQUIRED && !dmo_drain_pending(decoder))
+         return S_FALSE;
++
++    /* EAGAIN after entering drain is not an end-of-stream witness. Preserve
++     * the pending state and report failure instead of accepting new input. */
+ 
+     return E_FAIL;
+ }

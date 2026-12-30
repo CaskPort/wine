@@ -1,0 +1,352 @@
+diff --git a/dlls/winedmo/main.c b/dlls/winedmo/main.c
+index ad1cf2431b3a919a891f828010c86290c8a9cef1..e0e4f31a1ffb3860abbef6201ce22d7458fec20a 100644
+--- a/dlls/winedmo/main.c
++++ b/dlls/winedmo/main.c
+@@ -27,6 +27,7 @@
+ #define WIN32_NO_STATUS
+ #include "initguid.h"
+ #include "winedmo_private.h"
++#include "wine/exception.h"
+ #include "winternl.h"
+ #include "rpcproxy.h"
+ #include "dmoreg.h"
+@@ -228,6 +229,77 @@ bool winedmo_video_format_is_rgb(enum winedmo_video_format format)
+  * DllMain — merged: DisableThreadLibraryCalls + __wine_init_unix_call
+  * ------------------------------------------------------------------------- */
+ 
++static DWORD mpeg2_delivery_tls = TLS_OUT_OF_INDEXES;
++
++struct mpeg2_delivery
++{
++    IMemInputPin *receiver;
++    IMediaSample *sample;
++    struct winedmo_demuxer_timestamps timestamps;
++    struct mpeg2_delivery *previous;
++    BOOL consumed;
++};
++
++/* INT64_MIN represents missing, not a timestamp. Reject unrepresentable
++ * segment-relative values rather than turning them into another picture's time. */
++static BOOL rebase_mpeg2_timestamp(INT64 value, INT64 segment_start, INT64 *result)
++{
++    if (value == INT64_MIN)
++    {
++        *result = value;
++        return TRUE;
++    }
++    if ((segment_start > 0 && value <= INT64_MIN + segment_start)
++            || (segment_start < 0 && value > INT64_MAX + segment_start))
++        return FALSE;
++    *result = value - segment_start;
++    return TRUE;
++}
++
++static void CALLBACK restore_mpeg2_delivery(BOOL normal, void *context)
++{
++    struct mpeg2_delivery *delivery = context;
++
++    /* The TLS slot remains allocated throughout this synchronous call. */
++    TlsSetValue(mpeg2_delivery_tls, delivery->previous);
++}
++
++HRESULT winedmo_receive_mpeg2_sample(IMemInputPin *receiver, IMediaSample *sample,
++        const struct winedmo_demuxer_timestamps *timestamps, REFERENCE_TIME segment_start)
++{
++    struct mpeg2_delivery delivery = { .receiver = receiver, .sample = sample };
++    HRESULT hr = E_FAIL;
++
++    if (mpeg2_delivery_tls == TLS_OUT_OF_INDEXES)
++        return IMemInputPin_Receive(receiver, sample);
++    if (!rebase_mpeg2_timestamp(timestamps->pts, segment_start, &delivery.timestamps.pts)
++            || !rebase_mpeg2_timestamp(timestamps->dts, segment_start, &delivery.timestamps.dts))
++        return E_INVALIDARG;
++    delivery.previous = TlsGetValue(mpeg2_delivery_tls);
++    if (!TlsSetValue(mpeg2_delivery_tls, &delivery)) return E_OUTOFMEMORY;
++
++    __TRY
++    {
++        hr = IMemInputPin_Receive(receiver, sample);
++    }
++    __FINALLY_CTX(restore_mpeg2_delivery, &delivery);
++    return hr;
++}
++
++BOOL winedmo_take_mpeg2_timestamps(IMemInputPin *receiver, IMediaSample *sample,
++        struct winedmo_demuxer_timestamps *timestamps)
++{
++    struct mpeg2_delivery *delivery;
++
++    if (mpeg2_delivery_tls == TLS_OUT_OF_INDEXES) return FALSE;
++    delivery = TlsGetValue(mpeg2_delivery_tls);
++    if (!delivery || delivery->consumed || delivery->receiver != receiver || delivery->sample != sample)
++        return FALSE;
++    delivery->consumed = TRUE;
++    *timestamps = delivery->timestamps;
++    return TRUE;
++}
++
+ BOOL WINAPI DllMain( HINSTANCE instance, DWORD reason, void *reserved )
+ {
+     TRACE( "instance %p, reason %lu, reserved %p\n", instance, reason, reserved );
+@@ -242,11 +314,14 @@ BOOL WINAPI DllMain( HINSTANCE instance, DWORD reason, void *reserved )
+         NTSTATUS status;
+ 
+         DisableThreadLibraryCalls( instance );
++        mpeg2_delivery_tls = TlsAlloc();
+ 
+         status = __wine_init_unix_call();
+         if (!status) status = UNIX_CALL( process_attach, &params );
+         if (status) WARN( "Failed to init unixlib, status %#lx\n", status );
+     }
++    else if (reason == DLL_PROCESS_DETACH && !reserved && mpeg2_delivery_tls != TLS_OUT_OF_INDEXES)
++        TlsFree(mpeg2_delivery_tls);
+ 
+     return TRUE;
+ }
+diff --git a/dlls/winedmo/quartz_transform.c b/dlls/winedmo/quartz_transform.c
+index 174e680f3299fb12de37a078c621b2774c9c9d19..f067c3773774b154361d52bb53586725f4a0a3e2 100644
+--- a/dlls/winedmo/quartz_transform.c
++++ b/dlls/winedmo/quartz_transform.c
+@@ -116,7 +116,7 @@ static BOOL is_mpeg4_part2_video_subtype(const GUID *subtype)
+     return FALSE;
+ }
+ 
+-static BOOL is_mpeg2_video_subtype(const GUID *subtype)
++BOOL winedmo_is_mpeg2_video_subtype(const GUID *subtype)
+ {
+     static const GUID MEDIASUBTYPE_mpg2 = {MAKEFOURCC('m','p','g','2'),0x0000,0x0010,{0x80,0x00,0x00,0xaa,0x00,0x38,0x9b,0x71}};
+ 
+@@ -653,7 +653,8 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+ {
+     struct transform *filter = impl_from_strmbase_filter(pin->pin.filter);
+     REFERENCE_TIME start_time = 0, end_time = 0;
+-    INT64 pts = INT64_MIN, duration = INT64_MIN;
++    INT64 pts = INT64_MIN, dts = INT64_MIN, duration = INT64_MIN;
++    struct winedmo_demuxer_timestamps timestamps;
+     DWORD push_flags = 0;
+     NTSTATUS status;
+     BOOL delivered;
+@@ -728,6 +729,15 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+         }
+     }
+ 
++    if (IsEqualGUID(&filter->sink.pin.mt.majortype, &MEDIATYPE_Video)
++            && winedmo_is_mpeg2_video_subtype(&filter->sink.pin.mt.subtype)
++            && winedmo_take_mpeg2_timestamps(&pin->IMemInputPin_iface, sample, &timestamps))
++    {
++        pts = timestamps.pts;
++        dts = timestamps.dts;
++        push_flags |= WINEDMO_PUSH_FLAG_MPEG2_PAIR;
++    }
++
+     for (;;)
+     {
+         EnterCriticalSection(&filter->filter.stream_cs);
+@@ -738,7 +748,7 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+             goto done;
+         }
+         status = winedmo_transform_push_input(filter->winedmo_transform, data, size,
+-                pts, INT64_MIN, duration, push_flags);
++                pts, dts, duration, push_flags);
+         LeaveCriticalSection(&filter->filter.stream_cs);
+         if (status != STATUS_DEVICE_BUSY)
+             break;
+@@ -1499,7 +1509,7 @@ static HRESULT mpeg_video_codec_sink_query_accept(struct transform *filter, cons
+ {
+     if (!IsEqualGUID(&mt->majortype, &MEDIATYPE_Video)
+             || (!IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_MPEG1Payload)
+-                    && !is_mpeg2_video_subtype(&mt->subtype)
++                    && !winedmo_is_mpeg2_video_subtype(&mt->subtype)
+                     && !is_mpeg4_part2_video_subtype(&mt->subtype))
+             || !mt->pbFormat)
+         return S_FALSE;
+diff --git a/dlls/winedmo/unix_transform.c b/dlls/winedmo/unix_transform.c
+index 0e24164620aaee6cc5c80b06e4e1b8a38702e7dd..eab6b08c5f7c15f99f89d54aaf439bc15981288d 100644
+--- a/dlls/winedmo/unix_transform.c
++++ b/dlls/winedmo/unix_transform.c
+@@ -64,6 +64,7 @@ struct unix_transform
+     bool is_raw_video;
+     bool draining;       /* NULL packet sent — flushing decoder */
+     NTSTATUS mpeg_video_error; /* consumed input cannot be retried after a fatal error */
++    enum { MPEG_PAIR_UNSET, MPEG_PAIR_LEGACY, MPEG_PAIR_EXPLICIT } mpeg_pair_mode;
+     bool mpeg_video_eos;      /* input closed, parser or decoder send may still be pending */
+     bool frame_pending;  /* frame holds undispatched output */
+ 
+@@ -1052,8 +1053,18 @@ static NTSTATUS copy_parsed_packet( struct unix_transform *t, const uint8_t *dat
+     av_packet_unref( pkt );
+     if (av_new_packet( pkt, size ) < 0) return STATUS_NO_MEMORY;
+     memcpy( pkt->data, data, size );
+-    pkt->pts = t->parser->pts != AV_NOPTS_VALUE ? t->parser->pts : t->packet->pts;
+-    pkt->dts = t->parser->dts != AV_NOPTS_VALUE ? t->parser->dts : t->packet->dts;
++    if (t->mpeg_pair_mode == MPEG_PAIR_EXPLICIT)
++    {
++        /* Missing is a real parser result. Current input may have completed
++         * another picture, so it is not a valid timestamp substitute. */
++        pkt->pts = t->parser->pts;
++        pkt->dts = t->parser->dts;
++    }
++    else
++    {
++        pkt->pts = t->parser->pts != AV_NOPTS_VALUE ? t->parser->pts : t->packet->pts;
++        pkt->dts = t->parser->dts != AV_NOPTS_VALUE ? t->parser->dts : t->packet->dts;
++    }
+     pkt->duration = t->packet->duration;
+     pkt->flags = t->packet->flags;
+     return STATUS_SUCCESS;
+@@ -1140,10 +1151,30 @@ NTSTATUS transform_push_input( void *arg )
+     const BYTE            *in = (void *)(UINT_PTR)params->data;
+     const INT64 prev_input_pts = t->last_input_pts;
+     int ret;
++    bool explicit_pair = !!(params->flags & WINEDMO_PUSH_FLAG_MPEG2_PAIR);
++    struct transform_push_input_params legacy_params;
+ 
+     TRACE( "transform %p size %u pts %"PRId64" flags %#lx\n",
+            t, params->size, (INT64)params->pts, (unsigned long)params->flags );
+ 
++    if (explicit_pair)
++    {
++        if (t->parser_codec_id != AV_CODEC_ID_MPEG2VIDEO) return STATUS_INVALID_PARAMETER;
++        if (!uses_mpeg_video_parser( t ))
++        {
++            /* A build without the MPEG video parser still uses its original
++             * elementary-stream assembly path and public sample time. */
++            legacy_params = *params;
++            if (legacy_params.pts == INT64_MIN || (legacy_params.dts != INT64_MIN
++                    && legacy_params.dts < legacy_params.pts))
++                legacy_params.pts = legacy_params.dts;
++            legacy_params.dts = INT64_MIN;
++            legacy_params.flags &= ~WINEDMO_PUSH_FLAG_MPEG2_PAIR;
++            params = &legacy_params;
++            explicit_pair = false;
++        }
++    }
++
+     if (t->is_raw_video)
+     {
+         void *buf;
+@@ -1191,6 +1222,15 @@ NTSTATUS transform_push_input( void *arg )
+         }
+     }
+ 
++    /* A parser may buffer data across calls. Do not switch from paired to
++     * legacy timestamps within a segment; flush resets the mode. */
++    if (t->parser_codec_id == AV_CODEC_ID_MPEG2VIDEO && uses_mpeg_video_parser( t ))
++    {
++        if (t->mpeg_pair_mode != MPEG_PAIR_UNSET &&
++                (t->mpeg_pair_mode == MPEG_PAIR_EXPLICIT) != explicit_pair)
++            return STATUS_INVALID_PARAMETER;
++    }
++
+     av_packet_unref( t->packet );
+ 
+     if (in && params->size)
+@@ -1199,7 +1239,9 @@ NTSTATUS transform_push_input( void *arg )
+         memcpy( t->packet->data, in, params->size );
+     }
+ 
+-    t->packet->pts = (params->pts != INT64_MIN) ? params->pts
++    if (t->parser_codec_id == AV_CODEC_ID_MPEG2VIDEO && uses_mpeg_video_parser( t ))
++        t->mpeg_pair_mode = explicit_pair ? MPEG_PAIR_EXPLICIT : MPEG_PAIR_LEGACY;
++    t->packet->pts = explicit_pair ? params->pts : (params->pts != INT64_MIN) ? params->pts
+             : (params->dts != INT64_MIN && (t->is_audio || t->avctx->codec_id != AV_CODEC_ID_VC1))
+             ? params->dts : AV_NOPTS_VALUE;
+ 
+@@ -1257,7 +1299,7 @@ NTSTATUS transform_push_input( void *arg )
+         }
+     }
+ 
+-    t->packet->dts = (params->dts != INT64_MIN) ? params->dts
++    t->packet->dts = explicit_pair ? params->dts : (params->dts != INT64_MIN) ? params->dts
+             : is_wmv_video_codec( t->avctx->codec_id ) ? AV_NOPTS_VALUE : t->packet->pts;
+     t->packet->duration = params->duration != INT64_MIN ? params->duration : 0;
+     if (!t->is_audio)
+@@ -1823,6 +1865,7 @@ NTSTATUS transform_flush( void *arg )
+     if (t->parsed_packet) av_packet_unref( t->parsed_packet );
+     t->frame_pending      = false;
+     t->draining           = false;
++    t->mpeg_pair_mode          = MPEG_PAIR_UNSET;
+     t->mpeg_video_eos          = false;
+     t->mpeg_video_error        = STATUS_SUCCESS;
+     if (uses_mpeg_video_parser( t ) && !t->parser)
+diff --git a/dlls/winedmo/winedmo_private.h b/dlls/winedmo/winedmo_private.h
+index 9b8547ed20590884a4a9dc5f48a1d4bc73d10db4..81617ff9592e7a23e61b291cdf797bebed13d94a 100644
+--- a/dlls/winedmo/winedmo_private.h
++++ b/dlls/winedmo/winedmo_private.h
+@@ -49,6 +49,13 @@ struct winedmo_demuxer_timestamps
+ NTSTATUS winedmo_demuxer_read_with_timestamps(struct winedmo_demuxer demuxer, UINT *stream,
+         DMO_OUTPUT_DATA_BUFFER *buffer, UINT *buffer_size, struct winedmo_demuxer_timestamps *timestamps);
+ 
++/* Private, synchronous DirectShow delivery; do not alter IMediaSample time. */
++BOOL winedmo_is_mpeg2_video_subtype(const GUID *subtype);
++HRESULT winedmo_receive_mpeg2_sample(IMemInputPin *receiver, IMediaSample *sample,
++        const struct winedmo_demuxer_timestamps *timestamps, REFERENCE_TIME segment_start);
++BOOL winedmo_take_mpeg2_timestamps(IMemInputPin *receiver, IMediaSample *sample,
++        struct winedmo_demuxer_timestamps *timestamps);
++
+ union winedmo_format;
+ struct winedmo_transform;
+ NTSTATUS winedmo_transform_create_with_latency(GUID major_type,
+diff --git a/dlls/winedmo/winedmo_quartz_parser.c b/dlls/winedmo/winedmo_quartz_parser.c
+index 0a311fd68f08fcb5110340dc1cee35d6dbe4ab5d..a9fc33d9e8102e8a2e47628142f8cc60bae249c5 100644
+--- a/dlls/winedmo/winedmo_quartz_parser.c
++++ b/dlls/winedmo/winedmo_quartz_parser.c
+@@ -142,6 +142,7 @@ struct dmo_packet
+     unsigned int generation;
+     bool has_pts, has_duration, sync_point;
+     REFERENCE_TIME pts, duration;
++    struct winedmo_demuxer_timestamps timestamps;
+ };
+ 
+ static void dmo_packet_free(struct dmo_packet *pkt)
+@@ -1107,6 +1108,7 @@ static DWORD CALLBACK dmo_demux_thread(void *arg)
+     {
+         struct simple_buffer *sbuf;
+         DMO_OUTPUT_DATA_BUFFER output;
++        struct winedmo_demuxer_timestamps timestamps;
+         UINT stream_idx;
+         UINT needed_size;
+         NTSTATUS status;
+@@ -1149,7 +1151,8 @@ static DWORD CALLBACK dmo_demux_thread(void *arg)
+         stream_idx = 0;
+         needed_size = buffer_size;
+ 
+-        status = winedmo_demuxer_read(filter->winedmo_demuxer, &stream_idx, &output, &needed_size);
++        status = winedmo_demuxer_read_with_timestamps(filter->winedmo_demuxer, &stream_idx,
++                &output, &needed_size, &timestamps);
+ 
+         EnterCriticalSection(&filter->streaming_cs);
+         if (!filter->streaming || filter->flushing || flush_generation != filter->read_flush_generation)
+@@ -1270,6 +1273,7 @@ static DWORD CALLBACK dmo_demux_thread(void *arg)
+         pkt->sync_point = !!(output.dwStatus & DMO_OUTPUT_DATA_BUFFERF_SYNCPOINT);
+         pkt->pts = output.rtTimestamp;
+         pkt->duration = output.rtTimelength;
++        pkt->timestamps = timestamps;
+ 
+         EnterCriticalSection(&pin->queue_cs);
+         list_add_tail(&pin->packet_queue, &pkt->entry);
+@@ -1482,7 +1486,12 @@ static DWORD CALLBACK dmo_stream_thread(void *arg)
+                 IMediaSample_SetDiscontinuity(sample, discontinuity);
+                 IMediaSample_SetPreroll(sample, FALSE);
+ 
+-                hr = IMemInputPin_Receive(pin->pin.pMemInputPin, sample);
++                if (IsEqualGUID(&pin->stream_mt.majortype, &MEDIATYPE_Video)
++                        && winedmo_is_mpeg2_video_subtype(&pin->stream_mt.subtype))
++                    hr = winedmo_receive_mpeg2_sample(pin->pin.pMemInputPin, sample,
++                            &pkt->timestamps, pin->seek.llCurrent);
++                else
++                    hr = IMemInputPin_Receive(pin->pin.pMemInputPin, sample);
+                 if (FAILED(hr) && hr != VFW_E_FLUSHING)
+                 {
+                     WARN("Receive failed, hr %#lx.\n", hr);
+diff --git a/include/wine/winedmo.h b/include/wine/winedmo.h
+--- a/include/wine/winedmo.h
++++ b/include/wine/winedmo.h
+@@ -47,6 +47,8 @@
+ /* Flags for winedmo_transform_push_input */
+ #define WINEDMO_SAMPLE_FLAG_SYNC_POINT      0x01
+ #define WINEDMO_SAMPLE_FLAG_DISCONTINUITY   0x02
++/* Private marker for a synchronous DirectShow MPEG-2 timestamp pair. */
++#define WINEDMO_PUSH_FLAG_MPEG2_PAIR         0x100
+ /* Flags returned by winedmo_transform_get_output */
+ #define WINEDMO_SAMPLE_FLAG_INCOMPLETE      0x04  /* more output pending without new input */
+ #define WINEDMO_SAMPLE_FLAG_FORMAT_CHANGED  0x08  /* output format changed; call get_output_format */

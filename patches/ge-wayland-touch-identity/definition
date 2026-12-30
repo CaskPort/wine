@@ -1,0 +1,5 @@
+Feature: ge-wayland-touch-identity
+Description: Allocate desktop-wide Win32 pointer IDs for Wayland touch contacts without signed wire ID truncation or reserved mouse ID collisions.
+Author: CaskPort contributors
+Upstream-Status: none
+Depends-On: ge-wine-wayland, valve-runtime-server

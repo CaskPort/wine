@@ -1,0 +1,267 @@
+Subject: [PATCH] winewayland: Reconcile left-button ownership on compositor move/resize
+
+An accepted xdg-shell interactive move/resize loses device focus, and the
+physical release may not be delivered to the client. Reconcile the Windows
+left button only on a matching native focus leave after a request tied to
+its still-active press serial. A request alone is not acknowledgement.
+Do not clear other buttons or suppress releases for a new press/other HWND.
+Observed on Sway 1.11, PE32 and PE64, CI 51955141441.
+---
+diff --git a/dlls/winewayland.drv/waylanddrv.h b/dlls/winewayland.drv/waylanddrv.h
+--- a/dlls/winewayland.drv/waylanddrv.h
++++ b/dlls/winewayland.drv/waylanddrv.h
+@@ -179,6 +179,11 @@
+     POINT warp;
+     uint32_t enter_serial;
+     uint32_t button_serial;
++    uint32_t left_button_serial;
++    HWND left_button_hwnd;
++    uint32_t moveresize_serial;
++    HWND moveresize_hwnd;
++    HWND moveresize_left_up_hwnd;
+     uint32_t popup_serial;
+     HWND popup_serial_hwnd;
+     UINT64 popup_serial_time;
+@@ -735,6 +740,7 @@
+ 
+ void wayland_pointer_init(struct wl_pointer *wl_pointer);
+ void wayland_pointer_deinit(void);
++BOOL wayland_pointer_prepare_moveresize(HWND hwnd, uint32_t serial);
+ void wayland_pointer_clear_constraint(void);
+ 
+ 
+diff --git a/dlls/winewayland.drv/wayland_pointer.c b/dlls/winewayland.drv/wayland_pointer.c
+--- a/dlls/winewayland.drv/wayland_pointer.c
++++ b/dlls/winewayland.drv/wayland_pointer.c
+@@ -227,21 +227,105 @@
+     pointer_handle_frame(NULL, pointer->wl_pointer);
+ }
+ 
++/* The xdg-shell request may be ignored. Arm only the exact currently focused
++ * press serial, while the caller owns pointer.mutex. A matching leave while
++ * that press is still active confirms the compositor took pointer ownership. */
++BOOL wayland_pointer_prepare_moveresize(HWND hwnd, uint32_t serial)
++{
++    struct wayland_pointer *pointer = &process_wayland.pointer;
++
++    if (!serial || pointer->focused_hwnd != hwnd || pointer->button_serial != serial) return FALSE;
++    if (pointer->left_button_serial == serial && pointer->left_button_hwnd == hwnd)
++    {
++        pointer->moveresize_hwnd = hwnd;
++        pointer->moveresize_serial = serial;
++    }
++    return TRUE;
++}
++
++/* All called under pointer.mutex. A later native up belongs to this logical
++ * cancellation only on the same HWND and without an intervening left press. */
++static BOOL pointer_moveresize_button(struct wayland_pointer *pointer, HWND hwnd,
++                                      uint32_t serial, uint32_t button, uint32_t state)
++{
++    BOOL suppress;
++
++    if (button != BTN_LEFT) return FALSE;
++    pointer->moveresize_hwnd = NULL;
++    pointer->moveresize_serial = 0;
++    suppress = state == WL_POINTER_BUTTON_STATE_RELEASED && hwnd &&
++               pointer->moveresize_left_up_hwnd == hwnd;
++    pointer->moveresize_left_up_hwnd = NULL;
++    pointer->left_button_hwnd = state == WL_POINTER_BUTTON_STATE_PRESSED ? hwnd : NULL;
++    pointer->left_button_serial = pointer->left_button_hwnd ? serial : 0;
++    return suppress;
++}
++
++static BOOL pointer_moveresize_leave(struct wayland_pointer *pointer, HWND hwnd)
++{
++    uint32_t serial = pointer->moveresize_serial;
++
++    if (!hwnd || pointer->focused_hwnd != hwnd || pointer->moveresize_hwnd != hwnd ||
++        !serial || pointer->left_button_serial != serial || pointer->left_button_hwnd != hwnd) return FALSE;
++
++    pointer->moveresize_hwnd = NULL;
++    pointer->moveresize_serial = 0;
++    pointer->left_button_serial = 0;
++    pointer->left_button_hwnd = NULL;
++    pointer->moveresize_left_up_hwnd = hwnd;
++    if (pointer->button_serial == serial) pointer->button_serial = 0;
++    if (pointer->popup_serial == serial && pointer->popup_serial_hwnd == hwnd)
++    {
++        pointer->popup_serial = 0;
++        pointer->popup_serial_hwnd = NULL;
++        pointer->popup_serial_time = 0;
++    }
++    return TRUE;
++}
++
+ static void pointer_handle_leave(void *data, struct wl_pointer *wl_pointer,
+                                  uint32_t serial, struct wl_surface *wl_surface)
+ {
+     struct wayland_pointer *pointer = &process_wayland.pointer;
++    INPUT input = { .type = INPUT_MOUSE, .mi.dwFlags = MOUSEEVENTF_LEFTUP };
++    BOOL release;
++    HWND hwnd;
+ 
+     InterlockedExchange(&process_wayland.input_serial, serial);
+ 
+     if (!wl_surface) return;
+-
+-    TRACE("hwnd=%p\n", wl_surface_get_user_data(wl_surface));
++    hwnd = wl_surface_get_user_data(wl_surface);
++
++    TRACE("hwnd=%p\n", hwnd);
+ 
+     pthread_mutex_lock(&pointer->mutex);
++    if (pointer->focused_hwnd != hwnd)
++    {
++        pthread_mutex_unlock(&pointer->mutex);
++        return;
++    }
++    release = pointer_moveresize_leave(pointer, hwnd);
++    /* Ordinary leave also invalidates eligibility for a later request on
++     * a different focus, but does not synthesize a button release. */
++    if (pointer->left_button_hwnd == hwnd)
++    {
++        pointer->left_button_serial = 0;
++        pointer->left_button_hwnd = NULL;
++    }
++    if (pointer->moveresize_hwnd == hwnd)
++    {
++        pointer->moveresize_serial = 0;
++        pointer->moveresize_hwnd = NULL;
++    }
+     pointer->focused_hwnd = NULL;
+     pointer->enter_serial = 0;
+     pthread_mutex_unlock(&pointer->mutex);
++
++    /* During a compositor-owned interactive move/resize the client loses
++     * pointer focus and may never receive the physical release or re-enter.
++     * Cancel only the initiating Windows left-button state, not any other
++     * held button. Do not report this as a physical device release. */
++    if (release) NtUserSendHardwareInput(hwnd, SEND_HWMSG_RAWINPUT, &input, 0);
+ }
+ 
+ static void pointer_handle_button(void *data, struct wl_pointer *wl_pointer,
+@@ -251,10 +335,9 @@
+     struct wayland_pointer *pointer = &process_wayland.pointer;
+     INPUT input = {0};
+     HWND hwnd;
++    BOOL suppress;
+ 
+     InterlockedExchange(&process_wayland.input_serial, serial);
+-
+-    if (!(hwnd = wayland_pointer_get_focused_hwnd())) return;
+ 
+     input.type = INPUT_MOUSE;
+ 
+@@ -273,22 +356,30 @@
+         input.mi.dwFlags = MOUSEEVENTF_XDOWN;
+         input.mi.mouseData = XBUTTON2;
+         break;
+-    default: break;
+-    }
++    default: return;
++    }
++
++    /* Dismiss layer menus before updating popup_serial, as for normal input. */
++    if (state == WL_POINTER_BUTTON_STATE_PRESSED && (hwnd = wayland_pointer_get_focused_hwnd()))
++        wayland_cancel_layer_menu_if_needed(hwnd);
++
++    pthread_mutex_lock(&pointer->mutex);
++    hwnd = pointer->focused_hwnd;
++    suppress = pointer_moveresize_button(pointer, hwnd, serial, button, state);
++    if (hwnd && !suppress)
++    {
++        pointer->button_serial = state == WL_POINTER_BUTTON_STATE_PRESSED ? serial : 0;
++        if (state == WL_POINTER_BUTTON_STATE_PRESSED)
++        {
++            pointer->popup_serial = serial;
++            pointer->popup_serial_hwnd = hwnd;
++            pointer->popup_serial_time = wayland_time_ms();
++        }
++    }
++    pthread_mutex_unlock(&pointer->mutex);
++    if (!hwnd || suppress) return;
+ 
+     if (state == WL_POINTER_BUTTON_STATE_RELEASED) input.mi.dwFlags <<= 1;
+-    else wayland_cancel_layer_menu_if_needed(hwnd);
+-
+-    pthread_mutex_lock(&pointer->mutex);
+-    pointer->button_serial = state == WL_POINTER_BUTTON_STATE_PRESSED ?
+-                             serial : 0;
+-    if (state == WL_POINTER_BUTTON_STATE_PRESSED)
+-    {
+-        pointer->popup_serial = serial;
+-        pointer->popup_serial_hwnd = hwnd;
+-        pointer->popup_serial_time = wayland_time_ms();
+-    }
+-    pthread_mutex_unlock(&pointer->mutex);
+ 
+     TRACE("hwnd=%p button=%#x state=%u\n", hwnd, button, state);
+ 
+@@ -589,6 +680,10 @@
+     pthread_mutex_lock(&pointer->mutex);
+     pointer->wl_pointer = wl_pointer;
+     pointer->focused_hwnd = NULL;
++    pointer->button_serial = pointer->left_button_serial = 0;
++    pointer->left_button_hwnd = NULL;
++    pointer->moveresize_serial = 0;
++    pointer->moveresize_hwnd = pointer->moveresize_left_up_hwnd = NULL;
+     pointer->enter_serial = 0;
+     if (process_wayland.zwp_relative_pointer_manager_v1)
+     {
+@@ -636,6 +731,10 @@
+     wl_pointer_release(pointer->wl_pointer);
+     pointer->wl_pointer = NULL;
+     pointer->focused_hwnd = NULL;
++    pointer->button_serial = pointer->left_button_serial = 0;
++    pointer->left_button_hwnd = NULL;
++    pointer->moveresize_serial = 0;
++    pointer->moveresize_hwnd = pointer->moveresize_left_up_hwnd = NULL;
+     pointer->enter_serial = 0;
+     pthread_mutex_unlock(&pointer->mutex);
+ }
+diff --git a/dlls/winewayland.drv/window.c b/dlls/winewayland.drv/window.c
+--- a/dlls/winewayland.drv/window.c
++++ b/dlls/winewayland.drv/window.c
+@@ -1455,8 +1455,10 @@
+         {
+             pthread_mutex_lock(&process_wayland.seat.mutex);
+             wl_seat = process_wayland.seat.wl_seat;
++            pthread_mutex_lock(&process_wayland.pointer.mutex);
+             if (wl_seat && (surface = data->wayland_surface) &&
+-                wayland_surface_is_toplevel(surface) && button_serial)
++                wayland_surface_is_toplevel(surface) &&
++                wayland_pointer_prepare_moveresize(hwnd, button_serial))
+             {
+                 if (command == SC_MOVE)
+                 {
+@@ -1468,6 +1470,7 @@
+                                         hittest_to_resize_edge(wparam & 0x0f));
+                 }
+             }
++            pthread_mutex_unlock(&process_wayland.pointer.mutex);
+             pthread_mutex_unlock(&process_wayland.seat.mutex);
+             wayland_win_data_release(data);
+             ret = 0;
+diff --git a/dlls/winewayland.drv/wayland_surface.c b/dlls/winewayland.drv/wayland_surface.c
+--- a/dlls/winewayland.drv/wayland_surface.c
++++ b/dlls/winewayland.drv/wayland_surface.c
+@@ -1455,6 +1455,18 @@
+         process_wayland.pointer.focused_hwnd = NULL;
+         process_wayland.pointer.enter_serial = 0;
+     }
++    if (process_wayland.pointer.left_button_hwnd == surface->hwnd)
++    {
++        process_wayland.pointer.left_button_hwnd = NULL;
++        process_wayland.pointer.left_button_serial = 0;
++    }
++    if (process_wayland.pointer.moveresize_hwnd == surface->hwnd)
++    {
++        process_wayland.pointer.moveresize_hwnd = NULL;
++        process_wayland.pointer.moveresize_serial = 0;
++    }
++    if (process_wayland.pointer.moveresize_left_up_hwnd == surface->hwnd)
++        process_wayland.pointer.moveresize_left_up_hwnd = NULL;
+     if (process_wayland.pointer.constraint_hwnd == surface->hwnd)
+         wayland_pointer_clear_constraint();
+     if (process_wayland.pointer.popup_serial_hwnd == surface->hwnd)
